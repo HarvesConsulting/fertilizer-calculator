@@ -1,5 +1,6 @@
 {
   "name": "Agrochemical Fertilizer Calculator",
   "description": "A multifunctional calculator for determining fertilizer needs for various vegetable crops based on soil analysis, planned yield, and fertigation programs.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

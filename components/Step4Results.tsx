@@ -32,8 +32,8 @@ interface Step4Props {
     isGroupMode: boolean;
     onSaveAllTxt: () => void;
     lang: Language;
+    onOpenAnalysis?: () => void;
     // Optional props for group mode
-    // Added onRecord to fix TypeScript error in App.tsx
     onRecord?: () => void;
     onOpenSaveModal?: () => void;
     onContinue?: () => void;
@@ -85,6 +85,7 @@ export const Step4Results: React.FC<Step4Props> = ({
     isGroupMode,
     onSaveAllTxt,
     lang,
+    onOpenAnalysis,
     // Destructure onRecord and other group mode props
     onRecord,
     onOpenSaveModal,
@@ -269,9 +270,9 @@ export const Step4Results: React.FC<Step4Props> = ({
                             {onOpenSaveModal && (
                                 <button
                                     onClick={onOpenSaveModal}
-                                    className={`w-full sm:w-auto flex items-center justify-center gap-2 font-bold py-3 px-6 rounded-lg transition duration-300 shadow-lg text-lg ${
+                                    className={`w-full sm:w-auto flex items-center justify-center gap-2 font-bold py-3 px-6 rounded-lg transition duration-300 shadow-sm ${
                                       hasRecordings 
-                                      ? 'bg-indigo-600 text-white hover:bg-indigo-700 ring-4 ring-indigo-500/20' 
+                                      ? 'bg-emerald-600 text-white hover:bg-emerald-700' 
                                       : 'bg-slate-300 text-slate-500 cursor-not-allowed'
                                     }`}
                                     disabled={!hasRecordings}
@@ -280,12 +281,30 @@ export const Step4Results: React.FC<Step4Props> = ({
                                     <span>{t('saveXlsxButton', lang, { count: recordedIndices?.size || 0 })}</span>
                                 </button>
                             )}
+                            {onOpenAnalysis && (
+                                <button
+                                    type="button"
+                                    onClick={onOpenAnalysis}
+                                    className="w-full sm:w-auto flex items-center justify-center gap-2 bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold py-3 px-5 rounded-lg hover:bg-emerald-100 transition-colors"
+                                >
+                                    <span>{t('navAnalysis', lang)}</span>
+                                </button>
+                            )}
                         </div>
                     ) : (
-                        <div className="flex flex-col sm:flex-row gap-4">
+                        <div className="flex flex-col sm:flex-row gap-3 flex-wrap">
+                            {onOpenAnalysis && (
+                                <button
+                                    type="button"
+                                    onClick={onOpenAnalysis}
+                                    className="flex items-center justify-center gap-2 bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold py-3 px-5 rounded-lg hover:bg-emerald-100 transition-colors"
+                                >
+                                    <span>{t('analysisTitle', lang)}</span>
+                                </button>
+                            )}
                             <button
                                 onClick={onSaveToHistory}
-                                className="flex items-center justify-center gap-2 bg-indigo-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-indigo-700 transition-colors duration-300 shadow-md ring-4 ring-indigo-500/20"
+                                className="flex items-center justify-center gap-2 bg-emerald-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-emerald-700 transition-colors duration-300 shadow-sm"
                             >
                                 <HistoryIcon />
                                 <span>{t('saveToHistory', lang)}</span>

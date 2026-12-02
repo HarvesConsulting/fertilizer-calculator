@@ -1,0 +1,1631 @@
+import React, { useMemo, useState } from 'react';
+import type {
+  CurrencyCode,
+  FertilizerCatalogItem,
+  FertilizerPriceItem,
+  ParsedWebOffer,
+  PriceSourceType,
+} from '../../types';
+import { Language } from '../../i18n';
+
+declare const XLSX: any;
+
+interface PricesDatabaseTabProps {
+  catalog: FertilizerCatalogItem[];
+  prices: FertilizerPriceItem[];
+  onAddPrice: (item: Omit<FertilizerPriceItem, 'id' | 'history' | 'updatedAt'> & { date: string }) => void;
+  onUpsertPrice: (item: Omit<FertilizerPriceItem, 'id' | 'history' | 'updatedAt'> & { date: string }) => void;
+  onLogPriceUpdate: (
+    priceId: string,
+    newPrice: number,
+    date: string,
+    supplier: string,
+    meta?: {
+      sourceType?: PriceSourceType;
+      sourceUrl?: string;
+      packagingInfo?: string;
+      lastParsedAt?: string;
+    }
+  ) => void;
+  onDeletePrice: (id: string) => void;
+  lang: Language;
+}
+
+type InputPanelMode = 'none' | 'parse_web' | 'manual';
+type WebParseSubMode = 'url' | 'search';
+type PackagingUnitKey = 'ton' | 'bigbag_1000' | 'bag_50' | 'bag_25' | 'kg_1' | 'custom';
+
+const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
+  UAH: '₴',
+  USD: '$',
+  EUR: '€',
+};
+
+const PACKAGING_UNITS: { key: PackagingUnitKey; labelUk: string; labelEn: string; weightKg: number | null }[] = [
+  { key: 'ton', labelUk: 'За 1 тонну (1000 кг)', labelEn: 'Per 1 ton (1000 kg)', weightKg: 1000 },
+  { key: 'bigbag_1000', labelUk: 'За біг-бег (1000 кг)', labelEn: 'Per big-bag (1000 kg)', weightKg: 1000 },
+  { key: 'bag_50', labelUk: 'За мішок 50 кг', labelEn: 'Per 50 kg bag', weightKg: 50 },
+  { key: 'bag_25', labelUk: 'За мішок 25 кг', labelEn: 'Per 25 kg bag', weightKg: 25 },
+  { key: 'kg_1', labelUk: 'За 1 кг / 1 л', labelEn: 'Per 1 kg / 1 L', weightKg: 1 },
+  { key: 'custom', labelUk: 'Інше фасування (кг)', labelEn: 'Custom weight (kg)', weightKg: null },
+];
+
+const POPULAR_SEARCH_IDS = [
+  'ammonium-nitrate',
+  'urea',
+  'kas-32',
+  'calcium-nitrate',
+  'potassium-sulfate',
+  'nitroammophoska-16',
+];
+
+function getSafeExternalUrl(raw?: string): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function getDomainLabel(raw?: string): string {
+  const safe = getSafeExternalUrl(raw);
+  if (!safe) return '';
+  try {
+    return new URL(safe).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+
+function getPriceDelta(item: FertilizerPriceItem): { diff: number; pct: number } | null {
+  if (item.history.length < 2) return null;
+  const sorted = [...item.history].sort((a, b) => a.date.localeCompare(b.date));
+  const prev = sorted[sorted.length - 2].price;
+  const curr = sorted[sorted.length - 1].price;
+  if (!prev) return null;
+  const diff = curr - prev;
+  const pct = (diff / prev) * 100;
+  return { diff, pct };
+}
+
+function getActiveNutrientCost(
+  pricePerTon: number,
+  fert: FertilizerCatalogItem | undefined
+): { costPerKg: number; label: string } | null {
+  if (!fert || pricePerTon <= 0) return null;
+  const { n, p2o5, k2o, cao, mgo } = fert.composition;
+  const sumNpk = n + p2o5 + k2o;
+  const totalAi = sumNpk > 0 ? sumNpk : cao + mgo;
+  if (totalAi <= 0) return null;
+  const kgAiPerTon = totalAi * 10;
+  const costPerKg = pricePerTon / kgAiPerTon;
+  const primaryLabel =
+    n > 0 && p2o5 === 0 && k2o === 0
+      ? 'N'
+      : p2o5 > 0 && n === 0 && k2o === 0
+        ? 'P₂O₅'
+        : k2o > 0 && n === 0 && p2o5 === 0
+          ? 'K₂O'
+          : sumNpk > 0
+            ? 'NPK'
+            : 'CaO+MgO';
+  return { costPerKg, label: primaryLabel };
+}
+
+function computePricePerTon(
+  rawAmountStr: string,
+  unitKey: PackagingUnitKey,
+  customWeightStr: string
+): { perTon: number | null; unitWeightKg: number | null; packagingLabel: string } {
+  const raw = parseFloat(rawAmountStr);
+  if (Number.isNaN(raw) || raw <= 0) {
+    return { perTon: null, unitWeightKg: null, packagingLabel: '' };
+  }
+  const unitDef = PACKAGING_UNITS.find((u) => u.key === unitKey);
+  const weightKg = unitDef?.weightKg ?? parseFloat(customWeightStr);
+  if (!weightKg || Number.isNaN(weightKg) || weightKg <= 0) {
+    return { perTon: null, unitWeightKg: null, packagingLabel: '' };
+  }
+  const perTon = Math.round((raw / weightKg) * 1000);
+  const packagingLabel =
+    unitKey === 'ton'
+      ? '1 т'
+      : unitKey === 'bigbag_1000'
+        ? 'біг-бег 1000 кг'
+        : unitKey === 'kg_1'
+          ? `${raw} за 1 кг`
+          : `${raw} за ${weightKg} кг`;
+  return { perTon, unitWeightKg: weightKg, packagingLabel };
+}
+
+interface ReviewOfferDraft extends ParsedWebOffer {
+  draftId: string;
+  selectedFertId: string;
+  editedPricePerTon: string;
+  saved?: boolean;
+}
+
+export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
+  catalog,
+  prices,
+  onAddPrice,
+  onUpsertPrice,
+  onLogPriceUpdate,
+  onDeletePrice,
+  lang,
+}) => {
+  const loc = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
+
+  const [panelMode, setPanelMode] = useState<InputPanelMode>(() =>
+    prices.length === 0 ? 'parse_web' : 'none'
+  );
+  const [webSubMode, setWebSubMode] = useState<WebParseSubMode>('url');
+
+  // Filtering & selection
+  const [search, setSearch] = useState('');
+  const [supplierFilter, setSupplierFilter] = useState('all');
+  const [sourceFilter, setSourceFilter] = useState<'all' | PriceSourceType>('all');
+  const [sortBy, setSortBy] = useState<'name' | 'price_asc' | 'price_desc' | 'delta_desc'>('name');
+  const [selectedPriceId, setSelectedPriceId] = useState<string>(prices[0]?.id || '');
+
+  // Manual Entry State
+  const [manualFertId, setManualFertId] = useState(catalog[0]?.id || '');
+  const [manualSupplier, setManualSupplier] = useState('');
+  const [manualCurrency, setManualCurrency] = useState<CurrencyCode>('UAH');
+  const [manualRawPrice, setManualRawPrice] = useState('');
+  const [manualUnit, setManualUnit] = useState<PackagingUnitKey>('ton');
+  const [manualCustomWeight, setManualCustomWeight] = useState('25');
+  const [manualDate, setManualDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [manualNotes, setManualNotes] = useState('');
+
+  // Web URL Parsing State
+  const [parseUrlInput, setParseUrlInput] = useState('');
+  const [isParsingUrl, setIsParsingUrl] = useState(false);
+
+  // Web Search Parsing State
+  const [selectedSearchIds, setSelectedSearchIds] = useState<string[]>(() =>
+    POPULAR_SEARCH_IDS.filter((id) => catalog.some((c) => c.id === id))
+  );
+  const [searchRegion, setSearchRegion] = useState('Україна');
+  const [isSearchingWeb, setIsSearchingWeb] = useState(false);
+
+  // Parsed offers review state
+  const [parsedDrafts, setParsedDrafts] = useState<ReviewOfferDraft[]>([]);
+  const [webSources, setWebSources] = useState<{ title: string; uri: string }[]>([]);
+  const [parseFeedback, setParseFeedback] = useState<{ type: 'error' | 'info' | 'success'; text: string } | null>(null);
+  const [refreshingRowId, setRefreshingRowId] = useState<string | null>(null);
+
+  // Quick update panel (right column)
+  const [updateMode, setUpdateMode] = useState<'manual' | 'url'>('manual');
+  const [logPriceVal, setLogPriceVal] = useState('');
+  const [logUnit, setLogUnit] = useState<PackagingUnitKey>('ton');
+  const [logCustomWeight, setLogCustomWeight] = useState('25');
+  const [logDateVal, setLogDateVal] = useState(() => new Date().toISOString().slice(0, 10));
+  const [logSupplierVal, setLogSupplierVal] = useState('');
+  const [logParseUrlVal, setLogParseUrlVal] = useState('');
+  const [isUpdatingFromUrl, setIsUpdatingFromUrl] = useState(false);
+
+  const catalogMap = useMemo(() => {
+    const map = new Map<string, FertilizerCatalogItem>();
+    catalog.forEach((c) => map.set(c.id, c));
+    return map;
+  }, [catalog]);
+
+  const suppliers = useMemo(() => {
+    return Array.from(new Set(prices.map((p) => p.supplier).filter(Boolean)));
+  }, [prices]);
+
+  const summary = useMemo(() => {
+    let rising = 0;
+    let falling = 0;
+    let webParsedCount = 0;
+    let manualCount = 0;
+    prices.forEach((p) => {
+      if (p.sourceType === 'web_parsed') webParsedCount += 1;
+      else manualCount += 1;
+      const d = getPriceDelta(p);
+      if (d) {
+        if (d.diff > 0) rising += 1;
+        else if (d.diff < 0) falling += 1;
+      }
+    });
+    return {
+      total: prices.length,
+      webParsedCount,
+      manualCount,
+      rising,
+      falling,
+    };
+  }, [prices]);
+
+  const filteredPrices = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = prices.filter((item) => {
+      const fertName = catalogMap.get(item.fertilizerId)?.name || item.fertilizerId;
+      if (supplierFilter !== 'all' && item.supplier !== supplierFilter) return false;
+      if (sourceFilter !== 'all' && (item.sourceType || 'manual') !== sourceFilter) return false;
+      if (!q) return true;
+      return (
+        fertName.toLowerCase().includes(q) ||
+        item.supplier.toLowerCase().includes(q) ||
+        (item.notes || '').toLowerCase().includes(q) ||
+        (item.sourceUrl || '').toLowerCase().includes(q)
+      );
+    });
+
+    return list.sort((a, b) => {
+      if (sortBy === 'price_asc') return a.currentPricePerTon - b.currentPricePerTon;
+      if (sortBy === 'price_desc') return b.currentPricePerTon - a.currentPricePerTon;
+      if (sortBy === 'delta_desc') {
+        const da = getPriceDelta(a)?.pct ?? -999;
+        const db = getPriceDelta(b)?.pct ?? -999;
+        return db - da;
+      }
+      const na = catalogMap.get(a.fertilizerId)?.name || a.fertilizerId;
+      const nb = catalogMap.get(b.fertilizerId)?.name || b.fertilizerId;
+      return na.localeCompare(nb, 'uk');
+    });
+  }, [prices, catalogMap, supplierFilter, sourceFilter, search, sortBy]);
+
+  const selectedItem = useMemo(
+    () => prices.find((p) => p.id === selectedPriceId) || filteredPrices[0] || null,
+    [prices, selectedPriceId, filteredPrices]
+  );
+
+  const manualConversion = useMemo(
+    () => computePricePerTon(manualRawPrice, manualUnit, manualCustomWeight),
+    [manualRawPrice, manualUnit, manualCustomWeight]
+  );
+
+  const quickLogConversion = useMemo(
+    () => computePricePerTon(logPriceVal, logUnit, logCustomWeight),
+    [logPriceVal, logUnit, logCustomWeight]
+  );
+
+  const handleSelectRow = (item: FertilizerPriceItem) => {
+    setSelectedPriceId(item.id);
+    setLogPriceVal(item.currentPricePerTon.toString());
+    setLogUnit('ton');
+    setLogSupplierVal(item.supplier);
+    setLogParseUrlVal(item.sourceUrl || '');
+  };
+
+  // Manual entry submit
+  const handleManualSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualFertId || !manualSupplier.trim() || !manualConversion.perTon) return;
+    const packagingNote =
+      manualUnit !== 'ton' && manualUnit !== 'bigbag_1000'
+        ? `${manualRawPrice} ${CURRENCY_SYMBOLS[manualCurrency]} (${manualConversion.packagingLabel}) -> ${manualConversion.perTon.toLocaleString('uk-UA')} / т`
+        : undefined;
+
+    onUpsertPrice({
+      fertilizerId: manualFertId,
+      supplier: manualSupplier.trim(),
+      currency: manualCurrency,
+      currentPricePerTon: manualConversion.perTon,
+      date: manualDate,
+      sourceType: 'manual',
+      packagingInfo: packagingNote,
+      notes: manualNotes.trim() || undefined,
+    });
+    setManualRawPrice('');
+    setManualNotes('');
+    setPanelMode('none');
+    setParseFeedback({
+      type: 'success',
+      text: loc === 'uk' ? 'Ціну, введену вручну, збережено в базу.' : 'Manual price saved.',
+    });
+  };
+
+  // Parse prices from pasted URL
+  const handleParseUrlSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!parseUrlInput.trim()) return;
+    setIsParsingUrl(true);
+    setParseFeedback(null);
+    setParsedDrafts([]);
+    setWebSources([]);
+
+    try {
+      const resp = await fetch('/api/prices/parse-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url: parseUrlInput.trim(),
+          catalog: catalog.map((c) => ({ id: c.id, name: c.name })),
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        setParseFeedback({ type: 'error', text: data?.error || 'Не вдалося розпарсити сторінку.' });
+        return;
+      }
+
+      const offers: ParsedWebOffer[] = Array.isArray(data?.offers) ? data.offers : [];
+      if (offers.length === 0) {
+        setParseFeedback({
+          type: 'info',
+          text:
+            loc === 'uk'
+              ? 'На цій сторінці не знайдено чіткої числової ціни добрива (можливо, «ціна за запитом» або динамічне завантаження). Спробуйте інше посилання або введіть ціну вручну.'
+              : 'No explicit numeric fertilizer price found on this page.',
+        });
+        return;
+      }
+
+      setParsedDrafts(
+        offers.map((o, idx) => ({
+          ...o,
+          draftId: `draft-url-${Date.now()}-${idx}`,
+          selectedFertId: o.matchedFertilizerId || catalog[0]?.id || '',
+          editedPricePerTon: o.pricePerTon.toString(),
+          saved: false,
+        }))
+      );
+      if (data.finalUrl) {
+        setWebSources([{ title: data.pageTitle || getDomainLabel(data.finalUrl), uri: data.finalUrl }]);
+      }
+      setParseFeedback({
+        type: 'success',
+        text:
+          loc === 'uk'
+            ? `Знайдено пропозицій: ${offers.length}. Перевірте зіставлення та збережіть потрібні в базу.`
+            : `Found ${offers.length} offer(s). Review and save to the database.`,
+      });
+    } catch {
+      setParseFeedback({
+        type: 'error',
+        text: loc === 'uk' ? 'Помилка зʼєднання з сервером парсингу.' : 'Network error connecting to parser.',
+      });
+    } finally {
+      setIsParsingUrl(false);
+    }
+  };
+
+  // Search live prices across web resources
+  const handleSearchWebSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selectedSearchIds.length === 0) return;
+    setIsSearchingWeb(true);
+    setParseFeedback(null);
+    setParsedDrafts([]);
+    setWebSources([]);
+
+    try {
+      const queries = selectedSearchIds
+        .map((id) => ({
+          fertilizerId: id,
+          name: catalogMap.get(id)?.name || id,
+        }))
+        .slice(0, 10);
+
+      const resp = await fetch('/api/prices/search-web', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ queries, region: searchRegion.trim() || 'Україна' }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        setParseFeedback({ type: 'error', text: data?.error || 'Не вдалося виконати веб-пошук цін.' });
+        return;
+      }
+
+      const offers: ParsedWebOffer[] = Array.isArray(data?.offers) ? data.offers : [];
+      const sources: { title: string; uri: string }[] = Array.isArray(data?.sources) ? data.sources : [];
+      setWebSources(sources);
+
+      if (offers.length === 0) {
+        setParseFeedback({
+          type: 'info',
+          text:
+            loc === 'uk'
+              ? 'Веб-пошук не повернув конкретних прайсових цифр для обраних позицій. Спробуйте вставити пряме посилання на інтернет-магазин або введіть ціну вручну.'
+              : 'No concrete price quotes found via web search.',
+        });
+        return;
+      }
+
+      setParsedDrafts(
+        offers.map((o, idx) => ({
+          ...o,
+          draftId: `draft-search-${Date.now()}-${idx}`,
+          selectedFertId: o.matchedFertilizerId || catalog[0]?.id || '',
+          editedPricePerTon: o.pricePerTon.toString(),
+          saved: false,
+        }))
+      );
+      setParseFeedback({
+        type: 'success',
+        text:
+          loc === 'uk'
+            ? `Знайдено реальних веб-пропозицій: ${offers.length}. Збережіть потрібні позиції в базу.`
+            : `Found ${offers.length} live web offer(s).`,
+      });
+    } catch {
+      setParseFeedback({
+        type: 'error',
+        text: loc === 'uk' ? 'Помилка зʼєднання під час веб-пошуку.' : 'Network error during web search.',
+      });
+    } finally {
+      setIsSearchingWeb(false);
+    }
+  };
+
+  const handleSaveDraftOffer = (draftId: string) => {
+    const draft = parsedDrafts.find((d) => d.draftId === draftId);
+    if (!draft) return;
+    const priceNum = parseFloat(draft.editedPricePerTon);
+    if (!draft.selectedFertId || Number.isNaN(priceNum) || priceNum <= 0) return;
+
+    const today = new Date().toISOString().slice(0, 10);
+    const nowIso = new Date().toISOString();
+    const pkgText =
+      draft.unitWeightKg !== 1000
+        ? `${draft.rawPrice} ${CURRENCY_SYMBOLS[draft.currency]} / ${draft.unitLabel} -> ${Math.round(priceNum).toLocaleString('uk-UA')} / т`
+        : `${draft.rawPrice} ${CURRENCY_SYMBOLS[draft.currency]} / ${draft.unitLabel}`;
+
+    onUpsertPrice({
+      fertilizerId: draft.selectedFertId,
+      supplier: draft.supplier,
+      currency: draft.currency,
+      currentPricePerTon: Math.round(priceNum),
+      date: today,
+      sourceType: 'web_parsed',
+      sourceUrl: getSafeExternalUrl(draft.sourceUrl) || undefined,
+      sourceTitle: draft.sourceTitle || draft.productName,
+      packagingInfo: pkgText,
+      lastParsedAt: nowIso,
+      notes: draft.notes || draft.productName,
+    });
+
+    setParsedDrafts((prev) => prev.map((d) => (d.draftId === draftId ? { ...d, saved: true } : d)));
+  };
+
+  const handleSaveAllDraftOffers = () => {
+    parsedDrafts.forEach((d) => {
+      if (!d.saved && d.selectedFertId && parseFloat(d.editedPricePerTon) > 0) {
+        handleSaveDraftOffer(d.draftId);
+      }
+    });
+  };
+
+  // Re-parse single row or right-panel selected item from URL
+  const handleRefreshItemFromUrl = async (item: FertilizerPriceItem, targetUrl?: string) => {
+    const urlToUse = (targetUrl || item.sourceUrl || '').trim();
+    if (!urlToUse) return;
+    setRefreshingRowId(item.id);
+    setIsUpdatingFromUrl(true);
+    setParseFeedback(null);
+
+    try {
+      const resp = await fetch('/api/prices/parse-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url: urlToUse,
+          catalog: catalog.map((c) => ({ id: c.id, name: c.name })),
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        setParseFeedback({ type: 'error', text: data?.error || 'Не вдалося оновити ціну за URL.' });
+        return;
+      }
+
+      const offers: ParsedWebOffer[] = Array.isArray(data?.offers) ? data.offers : [];
+      const matching =
+        offers.find((o) => o.matchedFertilizerId === item.fertilizerId) || offers[0];
+
+      if (!matching) {
+        setParseFeedback({
+          type: 'info',
+          text:
+            loc === 'uk'
+              ? 'Ціна на сторінці не знайдена — запис не змінено.'
+              : 'No price found on that page.',
+        });
+        return;
+      }
+
+      const today = new Date().toISOString().slice(0, 10);
+      const pkgText =
+        matching.unitWeightKg !== 1000
+          ? `${matching.rawPrice} ${CURRENCY_SYMBOLS[matching.currency]} / ${matching.unitLabel} -> ${matching.pricePerTon.toLocaleString('uk-UA')} / т`
+          : `${matching.rawPrice} ${CURRENCY_SYMBOLS[matching.currency]} / ${matching.unitLabel}`;
+
+      onLogPriceUpdate(item.id, matching.pricePerTon, today, matching.supplier || item.supplier, {
+        sourceType: 'web_parsed',
+        sourceUrl: getSafeExternalUrl(matching.sourceUrl) || urlToUse,
+        packagingInfo: pkgText,
+        lastParsedAt: new Date().toISOString(),
+      });
+
+      setParseFeedback({
+        type: 'success',
+        text: `Оновлено: ${catalogMap.get(item.fertilizerId)?.name || item.fertilizerId} — ${matching.pricePerTon.toLocaleString('uk-UA')} ${CURRENCY_SYMBOLS[matching.currency]}/т.`,
+      });
+    } catch {
+      setParseFeedback({
+        type: 'error',
+        text: loc === 'uk' ? 'Помилка мережі при оновленні з URL.' : 'Network error updating from URL.',
+      });
+    } finally {
+      setRefreshingRowId(null);
+      setIsUpdatingFromUrl(false);
+    }
+  };
+
+  // Manual update submit for selected item
+  const handleLogManualSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedItem || !quickLogConversion.perTon) return;
+    const pkgText =
+      logUnit !== 'ton' && logUnit !== 'bigbag_1000'
+        ? `${logPriceVal} ${CURRENCY_SYMBOLS[selectedItem.currency]} (${quickLogConversion.packagingLabel}) -> ${quickLogConversion.perTon.toLocaleString('uk-UA')} / т`
+        : undefined;
+
+    onLogPriceUpdate(
+      selectedItem.id,
+      quickLogConversion.perTon,
+      logDateVal,
+      logSupplierVal.trim() || selectedItem.supplier,
+      {
+        sourceType: 'manual',
+        packagingInfo: pkgText,
+      }
+    );
+    setLogPriceVal('');
+  };
+
+  const toggleSearchId = (id: string) => {
+    setSelectedSearchIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length >= 10) return prev;
+      return [...prev, id];
+    });
+  };
+
+  const handleExportXlsx = () => {
+    if (typeof XLSX === 'undefined') return;
+    const rows = filteredPrices.map((item) => {
+      const fert = catalogMap.get(item.fertilizerId);
+      const delta = getPriceDelta(item);
+      const aiCost = getActiveNutrientCost(item.currentPricePerTon, fert);
+      return {
+        'Добриво': fert?.name || item.fertilizerId,
+        'Постачальник': item.supplier,
+        'Ціна за 1 т': item.currentPricePerTon,
+        'Валюта': item.currency,
+        'Вартість 1 кг д.р.': aiCost ? Number(aiCost.costPerKg.toFixed(2)) : '',
+        'Елемент д.р.': aiCost ? aiCost.label : '',
+        'Зміна (%)': delta ? Number(delta.pct.toFixed(1)) : 0,
+        'Джерело': item.sourceType === 'web_parsed' ? 'Веб-парсинг' : 'Введено вручну',
+        'Посилання (URL)': item.sourceUrl || '',
+        'Фасування / деталі': item.packagingInfo || '',
+        'Оновлено': item.updatedAt,
+        'Примітка': item.notes || '',
+      };
+    });
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Ціни та моніторинг');
+    XLSX.writeFile(wb, 'baza_tsin_monitoryng.xlsx');
+  };
+
+  const chartData = useMemo(() => {
+    if (!selectedItem) return null;
+    const sorted = [...selectedItem.history].sort((a, b) => a.date.localeCompare(b.date));
+    if (sorted.length === 0) return null;
+    const vals = sorted.map((p) => p.price);
+    const min = Math.min(...vals);
+    const max = Math.max(...vals);
+    const pad = max === min ? Math.max(100, min * 0.05) : (max - min) * 0.15;
+    const yMin = Math.max(0, min - pad);
+    const yMax = max + pad;
+
+    const width = 460;
+    const height = 140;
+    const paddingX = 24;
+    const paddingY = 16;
+
+    const points = sorted.map((pt, idx) => {
+      const x =
+        sorted.length === 1
+          ? width / 2
+          : paddingX + (idx / (sorted.length - 1)) * (width - paddingX * 2);
+      const y =
+        height -
+        paddingY -
+        ((pt.price - yMin) / (yMax - yMin || 1)) * (height - paddingY * 2);
+      return { x, y, ...pt };
+    });
+
+    return { points, width, height, min, max };
+  }, [selectedItem]);
+
+  return (
+    <div className="space-y-6">
+      {/* Header with 2 clear options */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h3 className="text-lg font-bold text-slate-900">
+            {loc === 'uk' ? 'База реальних цін та моніторинг' : 'Real Price Database & Monitoring'}
+          </h3>
+          <p className="text-sm text-slate-600 mt-0.5">
+            {loc === 'uk'
+              ? 'Отримуйте актуальні ціни парсингом веб-ресурсів (за посиланням або пошуком) чи вводьте вручну з перерахунком на тонну.'
+              : 'Collect real fertilizer prices via web resource parsing or manual entry.'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setPanelMode((prev) => (prev === 'parse_web' ? 'none' : 'parse_web'))}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg transition-colors whitespace-nowrap ${
+              panelMode === 'parse_web'
+                ? 'bg-indigo-700 text-white shadow-sm'
+                : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+            }`}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9" />
+            </svg>
+            <span>{loc === 'uk' ? 'Парсинг з веб-ресурсів' : 'Parse Web Resources'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setPanelMode((prev) => (prev === 'manual' ? 'none' : 'manual'))}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+              panelMode === 'manual'
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
+            }`}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+            </svg>
+            <span>{loc === 'uk' ? 'Ввести ціну вручну' : 'Enter Manually'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportXlsx}
+            disabled={filteredPrices.length === 0}
+            className="px-3.5 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap"
+          >
+            {loc === 'uk' ? 'Експорт XLSX' : 'Export XLSX'}
+          </button>
+        </div>
+      </div>
+
+      {/* KPIs */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
+        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70">
+          <div className="text-xs text-slate-500">{loc === 'uk' ? 'Реальних позицій у базі' : 'Tracked Items'}</div>
+          <div className="text-2xl font-bold text-slate-900 mt-1">{summary.total}</div>
+        </div>
+        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70">
+          <div className="text-xs text-slate-500">{loc === 'uk' ? 'З веб-ресурсів' : 'Web Parsed'}</div>
+          <div className="text-2xl font-bold text-indigo-700 mt-1">{summary.webParsedCount}</div>
+        </div>
+        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70">
+          <div className="text-xs text-slate-500">{loc === 'uk' ? 'Введено вручну' : 'Manual Entries'}</div>
+          <div className="text-2xl font-bold text-slate-900 mt-1">{summary.manualCount}</div>
+        </div>
+        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70">
+          <div className="text-xs text-slate-500">{loc === 'uk' ? 'Зростання / Зниження' : 'Up / Down'}</div>
+          <div className="text-2xl font-bold text-slate-900 mt-1">
+            <span className="text-rose-600">{summary.rising}</span>
+            <span className="text-slate-400 mx-1.5">/</span>
+            <span className="text-emerald-600">{summary.falling}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Feedback Banner */}
+      {parseFeedback && (
+        <div
+          className={`p-3.5 rounded-xl border text-sm flex items-start justify-between gap-3 ${
+            parseFeedback.type === 'error'
+              ? 'bg-rose-50 border-rose-200 text-rose-800'
+              : parseFeedback.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-amber-50 border-amber-200 text-amber-900'
+          }`}
+        >
+          <span>{parseFeedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setParseFeedback(null)}
+            className="text-xs font-semibold opacity-70 hover:opacity-100 shrink-0"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* OPTION 1: Web Resource Parsing Panel */}
+      {panelMode === 'parse_web' && (
+        <div className="border border-indigo-200 bg-indigo-50/30 rounded-xl p-4 md:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-indigo-100 pb-3">
+            <div>
+              <h4 className="font-bold text-slate-900">
+                {loc === 'uk' ? 'Варіант 1: Парсинг цін на веб-ресурсах' : 'Option 1: Parse Web Resources'}
+              </h4>
+              <p className="text-xs text-slate-600 mt-0.5">
+                {loc === 'uk'
+                  ? 'Вкажіть пряме посилання на сторінку постачальника або запустіть пошук актуальних пропозицій по ринку.'
+                  : 'Provide a supplier page URL or search live market offers.'}
+              </p>
+            </div>
+            <div className="flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-lg w-fit">
+              <button
+                type="button"
+                onClick={() => setWebSubMode('url')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                  webSubMode === 'url'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {loc === 'uk' ? 'За посиланням (URL)' : 'By URL'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setWebSubMode('search')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                  webSubMode === 'search'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {loc === 'uk' ? 'Пошук в інтернеті' : 'Web Search'}
+              </button>
+            </div>
+          </div>
+
+          {webSubMode === 'url' ? (
+            <form onSubmit={handleParseUrlSubmit} className="space-y-3">
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <input
+                  type="text"
+                  required
+                  value={parseUrlInput}
+                  onChange={(e) => setParseUrlInput(e.target.value)}
+                  placeholder="https://bigl.ua/ua/p2657510960-ammiachnaya-selitra-nitrat або URL прайсу"
+                  className="flex-1 px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
+                />
+                <button
+                  type="submit"
+                  disabled={isParsingUrl}
+                  className="px-5 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  {isParsingUrl
+                    ? loc === 'uk'
+                      ? 'Парсинг сторінки...'
+                      : 'Parsing...'
+                    : loc === 'uk'
+                      ? 'Отримати ціну з URL'
+                      : 'Parse URL'}
+                </button>
+              </div>
+              <p className="text-xs text-slate-500">
+                {loc === 'uk'
+                  ? 'Підтримуються картки товарів та пошук (bigl.ua, epicentrk.ua, інтернет-магазини з JSON-LD/OpenGraph і табличні прайси з автоматичним перерахунком у ₴/т).'
+                  : 'Supports both individual product pages and multi-row supplier price lists.'}
+              </p>
+            </form>
+          ) : (
+            <form onSubmit={handleSearchWebSubmit} className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700">
+                  {loc === 'uk'
+                    ? `Оберіть добрива для пошуку цін (${selectedSearchIds.length}/10):`
+                    : `Select fertilizers to search (${selectedSearchIds.length}/10):`}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedSearchIds(
+                        POPULAR_SEARCH_IDS.filter((id) => catalog.some((c) => c.id === id))
+                      )
+                    }
+                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+                  >
+                    {loc === 'uk' ? 'Популярні (6)' : 'Popular (6)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSearchIds([])}
+                    className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+                  >
+                    {loc === 'uk' ? 'Очистити' : 'Clear'}
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto p-2.5 bg-white border border-slate-200 rounded-lg">
+                {catalog.map((c) => {
+                  const checked = selectedSearchIds.includes(c.id);
+                  const disabled = !checked && selectedSearchIds.length >= 10;
+                  return (
+                    <label
+                      key={c.id}
+                      className={`flex items-center gap-2 px-2 py-1.5 rounded text-xs cursor-pointer ${
+                        checked
+                          ? 'bg-indigo-50 text-indigo-900 font-semibold'
+                          : disabled
+                            ? 'opacity-40 cursor-not-allowed text-slate-400'
+                            : 'hover:bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={disabled}
+                        onChange={() => toggleSearchId(c.id)}
+                        className="rounded border-slate-300 text-indigo-600"
+                      />
+                      <span className="truncate">{c.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <input
+                  type="text"
+                  value={searchRegion}
+                  onChange={(e) => setSearchRegion(e.target.value)}
+                  placeholder="Україна"
+                  className="sm:w-56 px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-sm"
+                />
+                <button
+                  type="submit"
+                  disabled={isSearchingWeb || selectedSearchIds.length === 0}
+                  className="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  {isSearchingWeb
+                    ? loc === 'uk'
+                      ? 'Пошук на веб-ресурсах...'
+                      : 'Searching web...'
+                    : loc === 'uk'
+                      ? 'Знайти актуальні ціни в інтернеті'
+                      : 'Find Live Market Prices'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Review Extracted Real Offers */}
+          {parsedDrafts.length > 0 && (
+            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden space-y-3 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h5 className="text-sm font-bold text-slate-900">
+                  {loc === 'uk' ? 'Знайдені цінові пропозиції (перевірка перед збереженням)' : 'Extracted Offers'}
+                </h5>
+                <button
+                  type="button"
+                  onClick={handleSaveAllDraftOffers}
+                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors"
+                >
+                  {loc === 'uk' ? 'Зберегти всі в базу' : 'Save All'}
+                </button>
+              </div>
+
+              <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                <table className="min-w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th className="py-2.5 px-3 text-left font-semibold">{loc === 'uk' ? 'Товар на сайті / Зіставлення з каталогом' : 'Product / Match'}</th>
+                      <th className="py-2.5 px-3 text-left font-semibold">{loc === 'uk' ? 'Постачальник і джерело' : 'Supplier & Source'}</th>
+                      <th className="py-2.5 px-3 text-right font-semibold">{loc === 'uk' ? 'Ціна на сайті' : 'Quoted'}</th>
+                      <th className="py-2.5 px-3 text-right font-semibold">{loc === 'uk' ? 'Ціна за 1 т' : 'Price / t'}</th>
+                      <th className="py-2.5 px-3 text-right font-semibold">{loc === 'uk' ? 'Дія' : 'Action'}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 tabular-nums">
+                    {parsedDrafts.map((draft) => {
+                      const safeHref = getSafeExternalUrl(draft.sourceUrl);
+                      const sym = CURRENCY_SYMBOLS[draft.currency];
+                      return (
+                        <tr key={draft.draftId} className={draft.saved ? 'bg-emerald-50/50' : ''}>
+                          <td className="py-2.5 px-3 space-y-1">
+                            <div className="font-semibold text-slate-900">{draft.productName}</div>
+                            <select
+                              value={draft.selectedFertId}
+                              onChange={(e) =>
+                                setParsedDrafts((prev) =>
+                                  prev.map((d) =>
+                                    d.draftId === draft.draftId ? { ...d, selectedFertId: e.target.value } : d
+                                  )
+                                )
+                              }
+                              className="w-full max-w-xs px-2 py-1 bg-slate-50 border border-slate-300 rounded text-xs"
+                            >
+                              {catalog.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.name}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <div className="font-medium text-slate-800">{draft.supplier}</div>
+                            {safeHref && (
+                              <a
+                                href={safeHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] text-indigo-600 hover:underline mt-0.5"
+                              >
+                                <span>{getDomainLabel(safeHref)}</span>
+                                <span>↗</span>
+                              </a>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-slate-600 whitespace-nowrap">
+                            {draft.rawPrice.toLocaleString('uk-UA')} {sym} / {draft.unitLabel}
+                          </td>
+                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={draft.editedPricePerTon}
+                                onChange={(e) =>
+                                  setParsedDrafts((prev) =>
+                                    prev.map((d) =>
+                                      d.draftId === draft.draftId ? { ...d, editedPricePerTon: e.target.value } : d
+                                    )
+                                  )
+                                }
+                                className="w-24 px-2 py-1 text-right font-bold bg-white border border-slate-300 rounded"
+                              />
+                              <span className="text-slate-500">{sym}/т</span>
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                            {draft.saved ? (
+                              <span className="text-xs font-semibold text-emerald-700">✓ Збережено</span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleSaveDraftOffer(draft.draftId)}
+                                className="px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded"
+                              >
+                                {loc === 'uk' ? 'Зберегти' : 'Save'}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {webSources.length > 0 && (
+                <div className="text-xs text-slate-600 pt-1">
+                  <span className="font-semibold text-slate-700 mr-2">
+                    {loc === 'uk' ? 'Використані веб-джерела:' : 'Web sources:'}
+                  </span>
+                  <span className="inline-flex flex-wrap gap-x-3 gap-y-1">
+                    {webSources.map((s, idx) => {
+                      const safe = getSafeExternalUrl(s.uri);
+                      if (!safe) return null;
+                      return (
+                        <a
+                          key={idx}
+                          href={safe}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-indigo-600 hover:underline"
+                        >
+                          {s.title || getDomainLabel(safe)} ↗
+                        </a>
+                      );
+                    })}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* OPTION 2: Manual Price Entry Panel */}
+      {panelMode === 'manual' && (
+        <form onSubmit={handleManualSubmit} className="p-4 md:p-5 border border-slate-300 bg-slate-50/70 rounded-xl space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+            <div>
+              <h4 className="font-bold text-slate-900">
+                {loc === 'uk' ? 'Варіант 2: Введення ціни вручну' : 'Option 2: Manual Price Entry'}
+              </h4>
+              <p className="text-xs text-slate-600 mt-0.5">
+                {loc === 'uk'
+                  ? 'Вкажіть ціну з комерційної пропозиції постачальника за тонну, мішок або 1 кг.'
+                  : 'Enter a supplier quote manually per ton, bag, or kg.'}
+              </p>
+            </div>
+            <button type="button" onClick={() => setPanelMode('none')} className="text-xs text-slate-500 hover:text-slate-800">
+              {loc === 'uk' ? 'Закрити' : 'Close'}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <label className="block text-xs font-medium text-slate-700 lg:col-span-2">
+              <span className="block mb-1">{loc === 'uk' ? 'Добриво з бази *' : 'Fertilizer *'}</span>
+              <select
+                value={manualFertId}
+                onChange={(e) => setManualFertId(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
+              >
+                {catalog.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs font-medium text-slate-700">
+              <span className="block mb-1">{loc === 'uk' ? 'Постачальник *' : 'Supplier *'}</span>
+              <input
+                type="text"
+                required
+                value={manualSupplier}
+                onChange={(e) => setManualSupplier(e.target.value)}
+                placeholder="АгроХімСервіс / дистрибʼютор"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
+              />
+            </label>
+            <label className="block text-xs font-medium text-slate-700">
+              <span className="block mb-1">{loc === 'uk' ? 'Дата прайсу *' : 'Date *'}</span>
+              <input
+                type="date"
+                required
+                value={manualDate}
+                onChange={(e) => setManualDate(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+            <label className="block text-xs font-medium text-slate-700">
+              <span className="block mb-1">{loc === 'uk' ? 'Ціна *' : 'Amount *'}</span>
+              <div className="flex gap-1.5">
+                <input
+                  type="number"
+                  min="0.01"
+                  step="any"
+                  required
+                  value={manualRawPrice}
+                  onChange={(e) => setManualRawPrice(e.target.value)}
+                  placeholder="21500"
+                  className="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm tabular-nums"
+                />
+                <select
+                  value={manualCurrency}
+                  onChange={(e) => setManualCurrency(e.target.value as CurrencyCode)}
+                  className="px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-sm"
+                >
+                  <option value="UAH">UAH (₴)</option>
+                  <option value="USD">USD ($)</option>
+                  <option value="EUR">EUR (€)</option>
+                </select>
+              </div>
+            </label>
+
+            <label className="block text-xs font-medium text-slate-700">
+              <span className="block mb-1">{loc === 'uk' ? 'Одиниця / фасування' : 'Unit / Package'}</span>
+              <select
+                value={manualUnit}
+                onChange={(e) => setManualUnit(e.target.value as PackagingUnitKey)}
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
+              >
+                {PACKAGING_UNITS.map((u) => (
+                  <option key={u.key} value={u.key}>
+                    {loc === 'uk' ? u.labelUk : u.labelEn}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {manualUnit === 'custom' && (
+              <label className="block text-xs font-medium text-slate-700">
+                <span className="block mb-1">{loc === 'uk' ? 'Вага упаковки (кг) *' : 'Package weight (kg) *'}</span>
+                <input
+                  type="number"
+                  min="0.1"
+                  step="any"
+                  required
+                  value={manualCustomWeight}
+                  onChange={(e) => setManualCustomWeight(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm tabular-nums"
+                />
+              </label>
+            )}
+
+            <div className="p-2.5 bg-white border border-slate-200 rounded-lg text-xs tabular-nums">
+              <span className="text-slate-500 block">{loc === 'uk' ? 'Перерахунок на 1 тонну:' : 'Converted per ton:'}</span>
+              <span className="font-bold text-indigo-700 text-sm">
+                {manualConversion.perTon
+                  ? `${manualConversion.perTon.toLocaleString('uk-UA')} ${CURRENCY_SYMBOLS[manualCurrency]} / т`
+                  : '—'}
+              </span>
+            </div>
+          </div>
+
+          <label className="block text-xs font-medium text-slate-700">
+            <span className="block mb-1">{loc === 'uk' ? 'Умови поставки / Примітка' : 'Delivery terms / Notes'}</span>
+            <input
+              type="text"
+              value={manualNotes}
+              onChange={(e) => setManualNotes(e.target.value)}
+              placeholder="FCA склад / доставка, біг-бег або мішок"
+              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
+            />
+          </label>
+
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setPanelMode('none')} className="px-4 py-2 text-sm bg-white border border-slate-300 rounded-lg">
+              {loc === 'uk' ? 'Скасувати' : 'Cancel'}
+            </button>
+            <button type="submit" className="px-5 py-2 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg">
+              {loc === 'uk' ? 'Зберегти ціну' : 'Save Price'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Filters */}
+      <div className="flex flex-col sm:flex-row gap-3">
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={loc === 'uk' ? 'Пошук добрива, постачальника або домену...' : 'Search fertilizer, supplier, or URL...'}
+          className="flex-1 px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+        />
+        <select
+          value={sourceFilter}
+          onChange={(e) => setSourceFilter(e.target.value as 'all' | PriceSourceType)}
+          className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+        >
+          <option value="all">{loc === 'uk' ? 'Усі джерела' : 'All sources'}</option>
+          <option value="web_parsed">{loc === 'uk' ? 'Веб-парсинг' : 'Web Parsed'}</option>
+          <option value="manual">{loc === 'uk' ? 'Вручну' : 'Manual'}</option>
+        </select>
+        <select
+          value={supplierFilter}
+          onChange={(e) => setSupplierFilter(e.target.value)}
+          className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+        >
+          <option value="all">{loc === 'uk' ? 'Усі постачальники' : 'All suppliers'}</option>
+          {suppliers.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+        <select
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+          className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+        >
+          <option value="name">{loc === 'uk' ? 'За назвою' : 'By Name'}</option>
+          <option value="price_asc">{loc === 'uk' ? 'Ціна: від нижчої' : 'Price: Low to High'}</option>
+          <option value="price_desc">{loc === 'uk' ? 'Ціна: від вищої' : 'Price: High to Low'}</option>
+          <option value="delta_desc">{loc === 'uk' ? 'Найбільше зростання %' : 'Biggest Increase %'}</option>
+        </select>
+      </div>
+
+      {/* Empty state if no prices yet */}
+      {prices.length === 0 ? (
+        <div className="border border-dashed border-slate-300 rounded-xl p-8 md:p-10 text-center bg-slate-50/50 space-y-4">
+          <div className="max-w-lg mx-auto space-y-2">
+            <h4 className="text-base font-bold text-slate-900">
+              {loc === 'uk' ? 'У базі ще немає реальних цінових записів' : 'No real price records yet'}
+            </h4>
+            <p className="text-sm text-slate-600">
+              {loc === 'uk'
+                ? 'Щоб база містила лише достовірні актуальні дані, оберіть спосіб додавання: автоматичний парсинг із веб-ресурсів або ручне введення за прайсом постачальника.'
+                : 'Choose how to populate real prices: parse live web resources or enter supplier quotes manually.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => setPanelMode('parse_web')}
+              className="px-4 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors"
+            >
+              {loc === 'uk' ? 'Парсинг цін з веб-ресурсів' : 'Parse Web Resources'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPanelMode('manual')}
+              className="px-4 py-2.5 text-sm font-semibold text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors"
+            >
+              {loc === 'uk' ? 'Ввести ціну вручну' : 'Enter Price Manually'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        /* Main split: Prices table + Selected Item Monitoring Panel */
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          <div className="xl:col-span-7 overflow-x-auto border border-slate-200 rounded-xl">
+            <table className="min-w-full text-sm">
+              <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <tr>
+                  <th className="py-3 px-4 text-left font-semibold">{loc === 'uk' ? 'Добриво / Джерело' : 'Fertilizer / Source'}</th>
+                  <th className="py-3 px-3 text-right font-semibold">{loc === 'uk' ? 'Ціна / т' : 'Price / t'}</th>
+                  <th className="py-3 px-3 text-right font-semibold">{loc === 'uk' ? '1 кг д.р.' : '1 kg a.i.'}</th>
+                  <th className="py-3 px-3 text-right font-semibold">{loc === 'uk' ? 'Динаміка' : 'Trend'}</th>
+                  <th className="py-3 px-3 text-right font-semibold">{loc === 'uk' ? 'Дії' : 'Actions'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 tabular-nums">
+                {filteredPrices.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-10 text-center text-slate-500">
+                      {loc === 'uk' ? 'За фільтром записів не знайдено.' : 'No matching price records found.'}
+                    </td>
+                  </tr>
+                ) : (
+                  filteredPrices.map((item) => {
+                    const fert = catalogMap.get(item.fertilizerId);
+                    const delta = getPriceDelta(item);
+                    const aiCost = getActiveNutrientCost(item.currentPricePerTon, fert);
+                    const symbol = CURRENCY_SYMBOLS[item.currency];
+                    const isSelected = selectedItem?.id === item.id;
+                    const safeSourceUrl = getSafeExternalUrl(item.sourceUrl);
+                    const isWeb = item.sourceType === 'web_parsed';
+                    return (
+                      <tr
+                        key={item.id}
+                        onClick={() => handleSelectRow(item)}
+                        className={`cursor-pointer transition-colors ${
+                          isSelected ? 'bg-indigo-50/70' : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-slate-900">{fert?.name || item.fertilizerId}</div>
+                          <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span>{item.supplier} · {item.updatedAt}</span>
+                            {isWeb ? (
+                              safeSourceUrl ? (
+                                <a
+                                  href={safeSourceUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="text-indigo-600 hover:underline font-medium"
+                                >
+                                  Веб: {getDomainLabel(safeSourceUrl)} ↗
+                                </a>
+                              ) : (
+                                <span className="text-indigo-600 font-medium">Веб-парсинг</span>
+                              )
+                            ) : (
+                              <span className="text-slate-600 font-medium">Вручну</span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-right font-bold text-slate-900 whitespace-nowrap">
+                          <div>{item.currentPricePerTon.toLocaleString('uk-UA')} {symbol}</div>
+                          {item.packagingInfo && (
+                            <div className="text-[11px] font-normal text-slate-500">{item.packagingInfo}</div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-right whitespace-nowrap">
+                          {aiCost ? (
+                            <div>
+                              <div className="font-semibold text-indigo-700">
+                                {aiCost.costPerKg.toFixed(1)} {symbol}
+                              </div>
+                              <div className="text-[11px] text-slate-500">за 1 кг {aiCost.label}</div>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-right whitespace-nowrap">
+                          {delta ? (
+                            <span
+                              className={`text-xs font-semibold ${
+                                delta.diff > 0
+                                  ? 'text-rose-700'
+                                  : delta.diff < 0
+                                    ? 'text-emerald-700'
+                                    : 'text-slate-500'
+                              }`}
+                            >
+                              {delta.diff > 0 ? '▲ +' : delta.diff < 0 ? '▼ ' : ''}
+                              {delta.pct.toFixed(1)}%
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          <div className="inline-flex items-center gap-1">
+                            {safeSourceUrl && (
+                              <button
+                                type="button"
+                                disabled={refreshingRowId === item.id}
+                                onClick={() => handleRefreshItemFromUrl(item)}
+                                title={loc === 'uk' ? 'Оновити ціну парсингом з URL' : 'Refresh from URL'}
+                                className="px-2 py-1 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 rounded disabled:opacity-50"
+                              >
+                                {refreshingRowId === item.id ? '...' : '↻'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onDeletePrice(item.id)}
+                              className="px-2 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded"
+                            >
+                              {loc === 'uk' ? 'Видалити' : 'Delete'}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Right: Monitoring, Trend Chart & Two Update Modes */}
+          <div className="xl:col-span-5 border border-slate-200 rounded-xl p-4 md:p-5 bg-slate-50/60 space-y-4">
+            {selectedItem ? (
+              <>
+                <div>
+                  <div className="text-xs text-slate-500 flex items-center justify-between gap-2">
+                    <span>{loc === 'uk' ? 'Моніторинг ціни' : 'Price Monitoring'}</span>
+                    <span className="font-semibold text-slate-700">
+                      {selectedItem.sourceType === 'web_parsed'
+                        ? loc === 'uk'
+                          ? 'Джерело: веб-парсинг'
+                          : 'Source: web parsed'
+                        : loc === 'uk'
+                          ? 'Джерело: введено вручну'
+                          : 'Source: manual'}
+                    </span>
+                  </div>
+                  <h4 className="text-base font-bold text-slate-900 mt-0.5">
+                    {catalogMap.get(selectedItem.fertilizerId)?.name || selectedItem.fertilizerId}
+                  </h4>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    {selectedItem.supplier}
+                    {selectedItem.notes ? ` · ${selectedItem.notes}` : ''}
+                  </p>
+                  {getSafeExternalUrl(selectedItem.sourceUrl) && (
+                    <a
+                      href={getSafeExternalUrl(selectedItem.sourceUrl)!}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs text-indigo-600 hover:underline mt-1 break-all"
+                    >
+                      <span>{selectedItem.sourceUrl}</span>
+                      <span>↗</span>
+                    </a>
+                  )}
+                </div>
+
+                {/* SVG Trend Chart */}
+                {chartData && (
+                  <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
+                    <div className="flex justify-between text-[11px] text-slate-500 tabular-nums">
+                      <span>
+                        Min: {chartData.min.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[selectedItem.currency]}
+                      </span>
+                      <span>
+                        Max: {chartData.max.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[selectedItem.currency]}
+                      </span>
+                    </div>
+                    <svg viewBox={`0 0 ${chartData.width} ${chartData.height}`} className="w-full h-36 overflow-visible">
+                      <polyline
+                        fill="none"
+                        stroke="#4f46e5"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        points={chartData.points.map((p) => `${p.x},${p.y}`).join(' ')}
+                      />
+                      {chartData.points.map((pt, idx) => (
+                        <g key={idx}>
+                          <circle cx={pt.x} cy={pt.y} r="4.5" fill="#ffffff" stroke="#4f46e5" strokeWidth="2.5" />
+                          <text
+                            x={pt.x}
+                            y={pt.y - 10}
+                            textAnchor="middle"
+                            className="fill-slate-700 text-[10px] font-semibold"
+                          >
+                            {pt.price.toLocaleString('uk-UA')}
+                          </text>
+                          <text
+                            x={pt.x}
+                            y={chartData.height - 2}
+                            textAnchor="middle"
+                            className="fill-slate-400 text-[9px]"
+                          >
+                            {pt.date.slice(5)}
+                          </text>
+                        </g>
+                      ))}
+                    </svg>
+                  </div>
+                )}
+
+                {/* Update Price: Manual OR Parse URL */}
+                <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-800">
+                      {loc === 'uk' ? 'Оновити ціну в моніторингу' : 'Update Price'}
+                    </span>
+                    <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md">
+                      <button
+                        type="button"
+                        onClick={() => setUpdateMode('manual')}
+                        className={`px-2.5 py-1 text-[11px] font-semibold rounded ${
+                          updateMode === 'manual' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                        }`}
+                      >
+                        {loc === 'uk' ? 'Вручну' : 'Manual'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setUpdateMode('url')}
+                        className={`px-2.5 py-1 text-[11px] font-semibold rounded ${
+                          updateMode === 'url' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'
+                        }`}
+                      >
+                        {loc === 'uk' ? 'Парсинг URL' : 'Parse URL'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {updateMode === 'manual' ? (
+                    <form onSubmit={handleLogManualSubmit} className="space-y-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="number"
+                          min="0.01"
+                          step="any"
+                          required
+                          value={logPriceVal}
+                          onChange={(e) => setLogPriceVal(e.target.value)}
+                          placeholder={selectedItem.currentPricePerTon.toString()}
+                          className="px-2.5 py-1.5 border border-slate-300 rounded-md text-sm tabular-nums"
+                        />
+                        <select
+                          value={logUnit}
+                          onChange={(e) => setLogUnit(e.target.value as PackagingUnitKey)}
+                          className="px-2 py-1.5 border border-slate-300 rounded-md text-xs bg-white"
+                        >
+                          {PACKAGING_UNITS.map((u) => (
+                            <option key={u.key} value={u.key}>
+                              {loc === 'uk' ? u.labelUk : u.labelEn}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      {logUnit === 'custom' && (
+                        <input
+                          type="number"
+                          min="0.1"
+                          step="any"
+                          required
+                          value={logCustomWeight}
+                          onChange={(e) => setLogCustomWeight(e.target.value)}
+                          placeholder="Вага упаковки, кг"
+                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs tabular-nums"
+                        />
+                      )}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="date"
+                          required
+                          value={logDateVal}
+                          onChange={(e) => setLogDateVal(e.target.value)}
+                          className="px-2.5 py-1.5 border border-slate-300 rounded-md text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={logSupplierVal}
+                          onChange={(e) => setLogSupplierVal(e.target.value)}
+                          placeholder={selectedItem.supplier}
+                          className="px-2.5 py-1.5 border border-slate-300 rounded-md text-xs"
+                        />
+                      </div>
+                      {quickLogConversion.perTon && logUnit !== 'ton' && (
+                        <div className="text-xs text-indigo-700 font-semibold tabular-nums">
+                          {loc === 'uk' ? 'За 1 т:' : 'Per ton:'}{' '}
+                          {quickLogConversion.perTon.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[selectedItem.currency]}
+                        </div>
+                      )}
+                      <button
+                        type="submit"
+                        className="w-full py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors"
+                      >
+                        {loc === 'uk' ? 'Зберегти ручне оновлення' : 'Save Manual Update'}
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="space-y-2.5">
+                      <input
+                        type="url"
+                        value={logParseUrlVal}
+                        onChange={(e) => setLogParseUrlVal(e.target.value)}
+                        placeholder="https://..."
+                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs"
+                      />
+                      <button
+                        type="button"
+                        disabled={isUpdatingFromUrl || !logParseUrlVal.trim()}
+                        onClick={() => handleRefreshItemFromUrl(selectedItem, logParseUrlVal)}
+                        className="w-full py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 rounded-md transition-colors"
+                      >
+                        {isUpdatingFromUrl
+                          ? loc === 'uk'
+                            ? 'Отримання ціни з сайту...'
+                            : 'Parsing URL...'
+                          : loc === 'uk'
+                            ? 'Спарсити актуальну ціну з URL'
+                            : 'Fetch Latest Price from URL'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* History Table */}
+                <div className="border border-slate-200 rounded-lg bg-white overflow-hidden">
+                  <table className="min-w-full text-xs">
+                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                      <tr>
+                        <th className="py-2 px-3 text-left font-semibold">{loc === 'uk' ? 'Дата' : 'Date'}</th>
+                        <th className="py-2 px-3 text-left font-semibold">{loc === 'uk' ? 'Постачальник / спосіб' : 'Supplier / Mode'}</th>
+                        <th className="py-2 px-3 text-right font-semibold">{loc === 'uk' ? 'Ціна / т' : 'Price / t'}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 tabular-nums">
+                      {[...selectedItem.history]
+                        .sort((a, b) => b.date.localeCompare(a.date))
+                        .map((pt, i) => (
+                          <tr key={i}>
+                            <td className="py-2 px-3 text-slate-600">{pt.date}</td>
+                            <td className="py-2 px-3 text-slate-700">
+                              <div>{pt.supplier || selectedItem.supplier}</div>
+                              <div className="text-[10px] text-slate-400">
+                                {pt.sourceType === 'web_parsed' ? 'Веб-парсинг' : 'Вручну'}
+                                {pt.packagingInfo ? ` · ${pt.packagingInfo}` : ''}
+                              </div>
+                            </td>
+                            <td className="py-2 px-3 text-right font-semibold text-slate-900">
+                              {pt.price.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[selectedItem.currency]}
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            ) : (
+              <p className="text-sm text-slate-500 text-center py-8">
+                {loc === 'uk' ? 'Оберіть позицію в таблиці ліворуч для перегляду динаміки цін.' : 'Select an item to view price history.'}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

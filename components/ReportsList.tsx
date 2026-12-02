@@ -26,21 +26,21 @@ export const ReportsList: React.FC<ReportsListProps> = ({ reports, onView, onDel
 
     if (reports.length === 0) {
         return (
-            <div className="text-center bg-white p-8 md:p-16 rounded-xl shadow-lg">
-                <h2 className="text-2xl font-semibold text-slate-800">{t('noReportsTitle', lang)}</h2>
-                <p className="mt-4 text-slate-600">
+            <div className="text-center bg-white p-8 md:p-16 rounded-2xl border border-slate-200">
+                <h2 className="text-2xl font-bold text-slate-900">{t('noReportsTitle', lang)}</h2>
+                <p className="mt-3 text-slate-600 text-sm">
                     {t('noReportsDesc', lang)}
                 </p>
-                <div className="mt-8 flex flex-col sm:flex-row justify-center items-center gap-4">
+                <div className="mt-8 flex flex-col sm:flex-row justify-center items-center gap-3">
                     <button
                         onClick={onNewCalculation}
-                        className="bg-indigo-600 text-white font-bold py-3 px-8 rounded-lg hover:bg-indigo-700 transition duration-300 shadow-lg text-lg"
+                        className="bg-emerald-600 text-white font-semibold py-2.5 px-6 rounded-lg hover:bg-emerald-700 transition text-sm"
                     >
                         {t('startNewCalculation', lang)}
                     </button>
                      <button
                         onClick={onLoadReport}
-                        className="bg-emerald-600 text-white font-bold py-3 px-8 rounded-lg hover:bg-emerald-700 transition duration-300 shadow-lg"
+                        className="bg-white text-slate-800 border border-slate-300 font-semibold py-2.5 px-6 rounded-lg hover:bg-slate-50 transition text-sm"
                     >
                         {t('loadReport', lang)}
                     </button>

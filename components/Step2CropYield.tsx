@@ -88,7 +88,7 @@ export const Step2CropYield: React.FC<Step2Props> = ({ onBack, onCalculate, data
                 </button>
                 <button
                     type="submit"
-                    className="bg-indigo-600 text-white font-bold py-3 px-10 rounded-lg hover:bg-indigo-700 transition duration-300 shadow-lg text-lg disabled:bg-indigo-300 disabled:cursor-not-allowed"
+                    className="bg-emerald-600 text-white font-bold py-3 px-10 rounded-lg hover:bg-emerald-700 transition duration-300 shadow-sm text-lg disabled:bg-emerald-300 disabled:cursor-not-allowed"
                     disabled={isGroupMode ? isCalculationDisabled : (!data.culture || !data.plannedYield)}
                     title={isGroupMode && isCalculationDisabled ? t('calculateDisabledTooltip', lang) : ''}
                 >

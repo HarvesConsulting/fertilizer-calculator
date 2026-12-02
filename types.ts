@@ -72,3 +72,114 @@ export interface SavedReport {
   complexFertilizer?: ComplexFertilizer;
   springFertilizerRate?: number | null;
 }
+
+export type FertilizerCategory =
+  | 'nitrogen'
+  | 'phosphorus'
+  | 'potassium'
+  | 'calcium_magnesium'
+  | 'complex'
+  | 'water_soluble'
+  | 'amendment';
+
+export type FertilizerForm = 'granular' | 'crystalline' | 'liquid' | 'powder';
+
+export type FertilizerApplicationMethod = 'basic' | 'fertigation' | 'both';
+
+export interface FertilizerComposition {
+  n: number;
+  p2o5: number;
+  k2o: number;
+  cao: number;
+  mgo: number;
+  s: number;
+}
+
+export interface FertilizerCatalogItem {
+  id: string;
+  name: string;
+  category: FertilizerCategory;
+  form: FertilizerForm;
+  applicationMethod: FertilizerApplicationMethod;
+  manufacturer: string;
+  composition: FertilizerComposition;
+  solubility?: string;
+  notes?: string;
+  isCustom?: boolean;
+}
+
+export interface FertilizerStockItem {
+  id: string;
+  fertilizerId: string;
+  warehouse: string;
+  quantityKg: number;
+  minThresholdKg: number;
+  batchNumber?: string;
+  updatedAt: string;
+  notes?: string;
+}
+
+export interface StockMovement {
+  id: string;
+  stockId: string;
+  fertilizerName: string;
+  warehouse: string;
+  type: 'in' | 'out' | 'adjustment';
+  amountKg: number;
+  date: string;
+  comment?: string;
+}
+
+export type CompatibilityStatus = 'compatible' | 'caution' | 'incompatible';
+
+export interface CompatibilityRule {
+  id: string;
+  fertAId: string;
+  fertBId: string;
+  status: CompatibilityStatus;
+  reason: string;
+}
+
+export type PriceSourceType = 'manual' | 'web_parsed';
+
+export interface PriceHistoryPoint {
+  date: string;
+  price: number;
+  supplier?: string;
+  sourceType?: PriceSourceType;
+  sourceUrl?: string;
+  packagingInfo?: string;
+}
+
+export type CurrencyCode = 'UAH' | 'USD' | 'EUR';
+
+export interface FertilizerPriceItem {
+  id: string;
+  fertilizerId: string;
+  supplier: string;
+  currency: CurrencyCode;
+  currentPricePerTon: number;
+  updatedAt: string;
+  history: PriceHistoryPoint[];
+  notes?: string;
+  sourceType: PriceSourceType;
+  sourceUrl?: string;
+  sourceTitle?: string;
+  packagingInfo?: string;
+  lastParsedAt?: string;
+}
+
+export interface ParsedWebOffer {
+  productName: string;
+  matchedFertilizerId: string | null;
+  pricePerTon: number;
+  rawPrice: number;
+  unitLabel: string;
+  unitWeightKg: number;
+  currency: CurrencyCode;
+  supplier: string;
+  sourceUrl: string;
+  sourceTitle?: string;
+  inStock?: boolean | null;
+  notes?: string;
+}

@@ -1,0 +1,494 @@
+import React, { useMemo, useState } from 'react';
+import type {
+  FertilizerApplicationMethod,
+  FertilizerCatalogItem,
+  FertilizerCategory,
+  FertilizerForm,
+} from '../../types';
+import { Language } from '../../i18n';
+
+declare const XLSX: any;
+
+interface CatalogDatabaseTabProps {
+  catalog: FertilizerCatalogItem[];
+  onAdd: (item: Omit<FertilizerCatalogItem, 'id'>) => void;
+  onUpdate: (item: FertilizerCatalogItem) => void;
+  onDelete: (id: string) => void;
+  onResetDefaults: () => void;
+  lang: Language;
+}
+
+const CATEGORY_LABELS: Record<FertilizerCategory, { uk: string; en: string; es: string }> = {
+  nitrogen: { uk: 'Азотні', en: 'Nitrogen', es: 'Nitrogenados' },
+  phosphorus: { uk: 'Фосфорні', en: 'Phosphorus', es: 'Fosforados' },
+  potassium: { uk: 'Калійні', en: 'Potassium', es: 'Potásicos' },
+  calcium_magnesium: { uk: 'Кальцій / Магній', en: 'Calcium / Magnesium', es: 'Calcio / Magnesio' },
+  complex: { uk: 'Комплексні NPK', en: 'Complex NPK', es: 'Complejos NPK' },
+  water_soluble: { uk: 'Водорозчинні', en: 'Water-Soluble', es: 'Solubles' },
+  amendment: { uk: 'Меліоранти', en: 'Amendments', es: 'Enmiendas' },
+};
+
+const FORM_LABELS: Record<FertilizerForm, { uk: string; en: string; es: string }> = {
+  granular: { uk: 'Гранульоване', en: 'Granular', es: 'Granular' },
+  crystalline: { uk: 'Кристалічне', en: 'Crystalline', es: 'Cristalino' },
+  liquid: { uk: 'Рідке', en: 'Liquid', es: 'Líquido' },
+  powder: { uk: 'Порошок / Мелений', en: 'Powder', es: 'Polvo' },
+};
+
+const METHOD_LABELS: Record<FertilizerApplicationMethod, { uk: string; en: string; es: string }> = {
+  basic: { uk: 'Основне', en: 'Basic', es: 'Fondo' },
+  fertigation: { uk: 'Фертигація', en: 'Fertigation', es: 'Fertirrigación' },
+  both: { uk: 'Універсальне', en: 'Both', es: 'Ambos' },
+};
+
+const EMPTY_FORM: Omit<FertilizerCatalogItem, 'id'> = {
+  name: '',
+  category: 'complex',
+  form: 'granular',
+  applicationMethod: 'both',
+  manufacturer: '',
+  composition: { n: 0, p2o5: 0, k2o: 0, cao: 0, mgo: 0, s: 0 },
+  solubility: '',
+  notes: '',
+  isCustom: true,
+};
+
+export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
+  catalog,
+  onAdd,
+  onUpdate,
+  onDelete,
+  onResetDefaults,
+  lang,
+}) => {
+  const loc = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [methodFilter, setMethodFilter] = useState<string>('all');
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [formState, setFormState] = useState<Omit<FertilizerCatalogItem, 'id'>>(EMPTY_FORM);
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  const filteredCatalog = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return catalog.filter((item) => {
+      if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
+      if (methodFilter !== 'all' && item.applicationMethod !== methodFilter) return false;
+      if (!q) return true;
+      return (
+        item.name.toLowerCase().includes(q) ||
+        item.manufacturer.toLowerCase().includes(q) ||
+        (item.notes || '').toLowerCase().includes(q)
+      );
+    });
+  }, [catalog, search, categoryFilter, methodFilter]);
+
+  const openCreateForm = () => {
+    setEditingId(null);
+    setFormState(EMPTY_FORM);
+    setIsFormOpen(true);
+  };
+
+  const openEditForm = (item: FertilizerCatalogItem) => {
+    setEditingId(item.id);
+    setFormState({
+      name: item.name,
+      category: item.category,
+      form: item.form,
+      applicationMethod: item.applicationMethod,
+      manufacturer: item.manufacturer,
+      composition: { ...item.composition },
+      solubility: item.solubility || '',
+      notes: item.notes || '',
+      isCustom: item.isCustom,
+    });
+    setIsFormOpen(true);
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formState.name.trim()) return;
+    if (editingId) {
+      onUpdate({ ...formState, id: editingId, name: formState.name.trim() });
+    } else {
+      onAdd({ ...formState, name: formState.name.trim(), isCustom: true });
+    }
+    setIsFormOpen(false);
+    setEditingId(null);
+  };
+
+  const handleExportXlsx = () => {
+    if (typeof XLSX === 'undefined') return;
+    const rows = filteredCatalog.map((item) => ({
+      'Назва добрива': item.name,
+      'Категорія': CATEGORY_LABELS[item.category][loc],
+      'Форма': FORM_LABELS[item.form][loc],
+      'Застосування': METHOD_LABELS[item.applicationMethod][loc],
+      'Виробник': item.manufacturer,
+      'N (%)': item.composition.n,
+      'P2O5 (%)': item.composition.p2o5,
+      'K2O (%)': item.composition.k2o,
+      'CaO (%)': item.composition.cao,
+      'MgO (%)': item.composition.mgo,
+      'S (%)': item.composition.s,
+      'Розчинність': item.solubility || '',
+      'Примітка': item.notes || '',
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'База добрив');
+    XLSX.writeFile(wb, 'baza_dobryv.xlsx');
+  };
+
+  const updateComp = (key: keyof FertilizerCatalogItem['composition'], val: string) => {
+    const num = parseFloat(val);
+    setFormState((prev) => ({
+      ...prev,
+      composition: {
+        ...prev.composition,
+        [key]: Number.isNaN(num) ? 0 : Math.max(0, Math.min(100, num)),
+      },
+    }));
+  };
+
+  const labels = {
+    title: loc === 'uk' ? 'База всіх добрив' : loc === 'es' ? 'Catálogo de Fertilizantes' : 'All Fertilizers Database',
+    subtitle:
+      loc === 'uk'
+        ? 'Повний каталог добрив і меліорантів із хімічним складом, розчинністю та способом внесення.'
+        : loc === 'es'
+          ? 'Catálogo maestro de fertilizantes y enmiendas con composición química y solubilidad.'
+          : 'Master catalog of fertilizers and amendments with chemical composition and application details.',
+    addBtn: loc === 'uk' ? 'Додати добриво' : loc === 'es' ? 'Añadir fertilizante' : 'Add Fertilizer',
+    exportBtn: loc === 'uk' ? 'Експорт XLSX' : loc === 'es' ? 'Exportar XLSX' : 'Export XLSX',
+    resetBtn: loc === 'uk' ? 'Скинути базові' : loc === 'es' ? 'Restablecer' : 'Reset Defaults',
+    confirmResetText: loc === 'uk' ? 'Відновити стандартний список?' : loc === 'es' ? '¿Restaurar catálogo inicial?' : 'Restore default catalog?',
+    searchPlaceholder: loc === 'uk' ? 'Пошук за назвою або виробником...' : loc === 'es' ? 'Buscar por nombre o fabricante...' : 'Search by name or manufacturer...',
+    allCategories: loc === 'uk' ? 'Всі категорії' : loc === 'es' ? 'Todas las categorías' : 'All categories',
+    allMethods: loc === 'uk' ? 'Будь-яке внесення' : loc === 'es' ? 'Cualquier aplicación' : 'All methods',
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Header & actions */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h3 className="text-lg font-bold text-slate-900">{labels.title}</h3>
+          <p className="text-sm text-slate-600 mt-0.5">{labels.subtitle}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={openCreateForm}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors whitespace-nowrap"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>{labels.addBtn}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportXlsx}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap"
+          >
+            <span>{labels.exportBtn}</span>
+          </button>
+          {!confirmReset ? (
+            <button
+              type="button"
+              onClick={() => setConfirmReset(true)}
+              className="px-3.5 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
+            >
+              {labels.resetBtn}
+            </button>
+          ) : (
+            <div className="inline-flex items-center gap-2 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg text-xs">
+              <span className="font-medium text-amber-900">{labels.confirmResetText}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  onResetDefaults();
+                  setConfirmReset(false);
+                }}
+                className="font-semibold text-rose-700 hover:underline"
+              >
+                {loc === 'uk' ? 'Так' : loc === 'es' ? 'Sí' : 'Yes'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="font-semibold text-slate-600 hover:underline"
+              >
+                {loc === 'uk' ? 'Ні' : 'No'}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Add / Edit Form */}
+      {isFormOpen && (
+        <form onSubmit={handleSubmit} className="p-4 md:p-5 border border-indigo-200 bg-indigo-50/40 rounded-xl space-y-4">
+          <div className="flex items-center justify-between">
+            <h4 className="font-bold text-slate-900 text-sm">
+              {editingId
+                ? loc === 'uk'
+                  ? 'Редагувати добриво'
+                  : 'Edit Fertilizer'
+                : loc === 'uk'
+                  ? 'Нове добриво в каталозі'
+                  : 'New Fertilizer'}
+            </h4>
+            <button
+              type="button"
+              onClick={() => setIsFormOpen(false)}
+              className="text-slate-500 hover:text-slate-800 text-sm font-medium"
+            >
+              {loc === 'uk' ? 'Закрити' : 'Close'}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <label className="block text-xs font-medium text-slate-700 sm:col-span-2">
+              <span className="block mb-1">{loc === 'uk' ? 'Назва добрива *' : 'Name *'}</span>
+              <input
+                type="text"
+                required
+                value={formState.name}
+                onChange={(e) => setFormState((prev) => ({ ...prev, name: e.target.value }))}
+                placeholder="Наприклад: Мастер NPK 18-18-18"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+              />
+            </label>
+            <label className="block text-xs font-medium text-slate-700">
+              <span className="block mb-1">{loc === 'uk' ? 'Категорія' : 'Category'}</span>
+              <select
+                value={formState.category}
+                onChange={(e) => setFormState((prev) => ({ ...prev, category: e.target.value as FertilizerCategory }))}
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+              >
+                {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v[loc]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs font-medium text-slate-700">
+              <span className="block mb-1">{loc === 'uk' ? 'Спосіб внесення' : 'Method'}</span>
+              <select
+                value={formState.applicationMethod}
+                onChange={(e) =>
+                  setFormState((prev) => ({ ...prev, applicationMethod: e.target.value as FertilizerApplicationMethod }))
+                }
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+              >
+                {Object.entries(METHOD_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v[loc]}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="block text-xs font-medium text-slate-700">
+              <span className="block mb-1">{loc === 'uk' ? 'Форма' : 'Form'}</span>
+              <select
+                value={formState.form}
+                onChange={(e) => setFormState((prev) => ({ ...prev, form: e.target.value as FertilizerForm }))}
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+              >
+                {Object.entries(FORM_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v[loc]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs font-medium text-slate-700">
+              <span className="block mb-1">{loc === 'uk' ? 'Виробник / Бренд' : 'Manufacturer'}</span>
+              <input
+                type="text"
+                value={formState.manufacturer}
+                onChange={(e) => setFormState((prev) => ({ ...prev, manufacturer: e.target.value }))}
+                placeholder="Yara / Haifa / Ostchem"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+              />
+            </label>
+            <label className="block text-xs font-medium text-slate-700 sm:col-span-2">
+              <span className="block mb-1">{loc === 'uk' ? 'Розчинність' : 'Solubility'}</span>
+              <input
+                type="text"
+                value={formState.solubility || ''}
+                onChange={(e) => setFormState((prev) => ({ ...prev, solubility: e.target.value }))}
+                placeholder="Наприклад: 350 г/л (20°C)"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+            {(
+              [
+                ['n', 'N (%)'],
+                ['p2o5', 'P₂O₅ (%)'],
+                ['k2o', 'K₂O (%)'],
+                ['cao', 'CaO (%)'],
+                ['mgo', 'MgO (%)'],
+                ['s', 'S (%)'],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key} className="block text-xs font-medium text-slate-700">
+                <span className="block mb-1">{label}</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  value={formState.composition[key]}
+                  onChange={(e) => updateComp(key, e.target.value)}
+                  className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-sm tabular-nums focus:outline-none focus:border-indigo-500"
+                />
+              </label>
+            ))}
+          </div>
+
+          <label className="block text-xs font-medium text-slate-700">
+            <span className="block mb-1">{loc === 'uk' ? 'Примітка / Агрономічна особливість' : 'Notes'}</span>
+            <input
+              type="text"
+              value={formState.notes || ''}
+              onChange={(e) => setFormState((prev) => ({ ...prev, notes: e.target.value }))}
+              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+            />
+          </label>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setIsFormOpen(false)}
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+            >
+              {loc === 'uk' ? 'Скасувати' : 'Cancel'}
+            </button>
+            <button
+              type="submit"
+              className="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
+            >
+              {loc === 'uk' ? 'Зберегти в базу' : 'Save'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Filter toolbar */}
+      <div className="flex flex-col sm:flex-row gap-3">
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={labels.searchPlaceholder}
+          className="flex-1 px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+        />
+        <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+        >
+          <option value="all">{labels.allCategories}</option>
+          {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v[loc]}
+            </option>
+          ))}
+        </select>
+        <select
+          value={methodFilter}
+          onChange={(e) => setMethodFilter(e.target.value)}
+          className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+        >
+          <option value="all">{labels.allMethods}</option>
+          {Object.entries(METHOD_LABELS).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v[loc]}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Table */}
+      <div className="overflow-x-auto border border-slate-200 rounded-xl">
+        <table className="min-w-full text-sm">
+          <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+            <tr>
+              <th className="py-3 px-4 text-left font-semibold">{loc === 'uk' ? 'Добриво' : 'Fertilizer'}</th>
+              <th className="py-3 px-3 text-left font-semibold">{loc === 'uk' ? 'Категорія / Внесення' : 'Type'}</th>
+              <th className="py-3 px-2.5 text-right font-semibold">N</th>
+              <th className="py-3 px-2.5 text-right font-semibold">P₂O₅</th>
+              <th className="py-3 px-2.5 text-right font-semibold">K₂O</th>
+              <th className="py-3 px-2.5 text-right font-semibold">CaO</th>
+              <th className="py-3 px-2.5 text-right font-semibold">MgO</th>
+              <th className="py-3 px-2.5 text-right font-semibold">S</th>
+              <th className="py-3 px-3 text-left font-semibold">{loc === 'uk' ? 'Розчинність' : 'Solubility'}</th>
+              <th className="py-3 px-3 text-right font-semibold">{loc === 'uk' ? 'Дії' : 'Actions'}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200 tabular-nums">
+            {filteredCatalog.length === 0 ? (
+              <tr>
+                <td colSpan={10} className="py-10 text-center text-slate-500">
+                  {loc === 'uk' ? 'За вашим фільтром добрив не знайдено.' : 'No fertilizers found.'}
+                </td>
+              </tr>
+            ) : (
+              filteredCatalog.map((item) => (
+                <tr key={item.id} className="hover:bg-slate-50/90">
+                  <td className="py-3 px-4">
+                    <div className="font-semibold text-slate-900">{item.name}</div>
+                    <div className="text-xs text-slate-500 mt-0.5">
+                      {item.manufacturer || '—'}
+                      {item.notes ? ` · ${item.notes}` : ''}
+                    </div>
+                  </td>
+                  <td className="py-3 px-3 whitespace-nowrap">
+                    <div className="text-slate-800 font-medium">{CATEGORY_LABELS[item.category][loc]}</div>
+                    <div className="text-xs text-slate-500">
+                      {FORM_LABELS[item.form][loc]} · {METHOD_LABELS[item.applicationMethod][loc]}
+                    </div>
+                  </td>
+                  <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.n || '—'}</td>
+                  <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.p2o5 || '—'}</td>
+                  <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.k2o || '—'}</td>
+                  <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.cao || '—'}</td>
+                  <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.mgo || '—'}</td>
+                  <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.s || '—'}</td>
+                  <td className="py-3 px-3 text-xs text-slate-600 max-w-[180px]">{item.solubility || '—'}</td>
+                  <td className="py-3 px-3 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditForm(item)}
+                        className="px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 rounded"
+                      >
+                        {loc === 'uk' ? 'Редагувати' : 'Edit'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDelete(item.id)}
+                        className="px-2 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded"
+                      >
+                        {loc === 'uk' ? 'Видалити' : 'Delete'}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};

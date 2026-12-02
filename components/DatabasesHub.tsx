@@ -1,0 +1,453 @@
+import React, { useEffect, useState } from 'react';
+import type {
+  CompatibilityRule,
+  CompatibilityStatus,
+  FertilizerCatalogItem,
+  FertilizerPriceItem,
+  FertilizerStockItem,
+  StockMovement,
+} from '../types';
+import {
+  DB_STORAGE_KEYS,
+  INITIAL_COMPATIBILITY_RULES,
+  INITIAL_FERTILIZER_CATALOG,
+  INITIAL_PRICE_ITEMS,
+  INITIAL_STOCK_ITEMS,
+  INITIAL_STOCK_MOVEMENTS,
+  loadFromDbStorage,
+  saveToDbStorage,
+} from '../data/fertilizerDatabases';
+import { Language, t } from '../i18n';
+import { StockDatabaseTab } from './databases/StockDatabaseTab';
+import { CompatibilityDatabaseTab } from './databases/CompatibilityDatabaseTab';
+import { PricesDatabaseTab } from './databases/PricesDatabaseTab';
+import { CatalogDatabaseTab } from './databases/CatalogDatabaseTab';
+
+export type DatabaseTabId = 'stock' | 'compatibility' | 'prices' | 'catalog';
+
+interface DatabasesHubProps {
+  lang: Language;
+  onBack: () => void;
+  initialTab?: DatabaseTabId;
+}
+
+export const DatabasesHub: React.FC<DatabasesHubProps> = ({ lang, onBack, initialTab = 'stock' }) => {
+  const loc = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
+  const [activeTab, setActiveTab] = useState<DatabaseTabId>(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
+  const [catalog, setCatalog] = useState<FertilizerCatalogItem[]>(() =>
+    loadFromDbStorage(DB_STORAGE_KEYS.CATALOG, INITIAL_FERTILIZER_CATALOG)
+  );
+  const [stock, setStock] = useState<FertilizerStockItem[]>(() =>
+    loadFromDbStorage(DB_STORAGE_KEYS.STOCK, INITIAL_STOCK_ITEMS)
+  );
+  const [movements, setMovements] = useState<StockMovement[]>(() =>
+    loadFromDbStorage(DB_STORAGE_KEYS.MOVEMENTS, INITIAL_STOCK_MOVEMENTS)
+  );
+  const [rules, setRules] = useState<CompatibilityRule[]>(() =>
+    loadFromDbStorage(DB_STORAGE_KEYS.COMPATIBILITY, INITIAL_COMPATIBILITY_RULES)
+  );
+  const [prices, setPrices] = useState<FertilizerPriceItem[]>(() =>
+    loadFromDbStorage(DB_STORAGE_KEYS.PRICES, INITIAL_PRICE_ITEMS)
+  );
+
+  useEffect(() => saveToDbStorage(DB_STORAGE_KEYS.CATALOG, catalog), [catalog]);
+  useEffect(() => saveToDbStorage(DB_STORAGE_KEYS.STOCK, stock), [stock]);
+  useEffect(() => saveToDbStorage(DB_STORAGE_KEYS.MOVEMENTS, movements), [movements]);
+  useEffect(() => saveToDbStorage(DB_STORAGE_KEYS.COMPATIBILITY, rules), [rules]);
+  useEffect(() => saveToDbStorage(DB_STORAGE_KEYS.PRICES, prices), [prices]);
+
+  // Catalog handlers
+  const handleAddCatalogItem = (item: Omit<FertilizerCatalogItem, 'id'>) => {
+    const newItem: FertilizerCatalogItem = {
+      ...item,
+      id: `fert-${Date.now()}`,
+    };
+    setCatalog((prev) => [newItem, ...prev]);
+  };
+
+  const handleUpdateCatalogItem = (updated: FertilizerCatalogItem) => {
+    setCatalog((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+  };
+
+  const handleDeleteCatalogItem = (id: string) => {
+    setCatalog((prev) => prev.filter((c) => c.id !== id));
+  };
+
+  const handleResetCatalog = () => {
+    setCatalog(INITIAL_FERTILIZER_CATALOG);
+  };
+
+  // Stock handlers
+  const handleAddStock = (item: Omit<FertilizerStockItem, 'id' | 'updatedAt'>) => {
+    const now = new Date().toISOString();
+    const newId = `stock-${Date.now()}`;
+    const newItem: FertilizerStockItem = {
+      ...item,
+      id: newId,
+      updatedAt: now,
+    };
+    setStock((prev) => [newItem, ...prev]);
+    if (item.quantityKg > 0) {
+      const fertName = catalog.find((c) => c.id === item.fertilizerId)?.name || item.fertilizerId;
+      setMovements((prev) => [
+        {
+          id: `mov-${Date.now()}`,
+          stockId: newId,
+          fertilizerName: fertName,
+          warehouse: item.warehouse,
+          type: 'in',
+          amountKg: item.quantityKg,
+          date: now,
+          comment: item.notes || (loc === 'uk' ? 'Початковий запис на склад' : 'Initial stock entry'),
+        },
+        ...prev,
+      ]);
+    }
+  };
+
+  const handleAdjustStock = (stockId: string, type: 'in' | 'out', amountKg: number, comment: string) => {
+    const now = new Date().toISOString();
+    const target = stock.find((s) => s.id === stockId);
+    if (!target) return;
+
+    setStock((prev) =>
+      prev.map((s) => {
+        if (s.id !== stockId) return s;
+        const nextQty = type === 'in' ? s.quantityKg + amountKg : Math.max(0, s.quantityKg - amountKg);
+        return { ...s, quantityKg: nextQty, updatedAt: now };
+      })
+    );
+
+    const fertName = catalog.find((c) => c.id === target.fertilizerId)?.name || target.fertilizerId;
+    setMovements((prev) => [
+      {
+        id: `mov-${Date.now()}`,
+        stockId,
+        fertilizerName: fertName,
+        warehouse: target.warehouse,
+        type,
+        amountKg,
+        date: now,
+        comment: comment || undefined,
+      },
+      ...prev,
+    ]);
+  };
+
+  const handleDeleteStock = (id: string) => {
+    setStock((prev) => prev.filter((s) => s.id !== id));
+  };
+
+  // Compatibility handlers
+  const handleSaveRule = (
+    fertAId: string,
+    fertBId: string,
+    status: CompatibilityStatus,
+    reason: string
+  ) => {
+    setRules((prev) => {
+      const existingIdx = prev.findIndex(
+        (r) =>
+          (r.fertAId === fertAId && r.fertBId === fertBId) ||
+          (r.fertAId === fertBId && r.fertBId === fertAId)
+      );
+      if (status === 'compatible' && !reason) {
+        if (existingIdx !== -1) {
+          return prev.filter((_, idx) => idx !== existingIdx);
+        }
+        return prev;
+      }
+      if (existingIdx !== -1) {
+        const next = [...prev];
+        next[existingIdx] = { ...next[existingIdx], status, reason };
+        return next;
+      }
+      return [
+        ...prev,
+        {
+          id: `rule-${Date.now()}`,
+          fertAId,
+          fertBId,
+          status,
+          reason,
+        },
+      ];
+    });
+  };
+
+  const handleDeleteRule = (id: string) => {
+    setRules((prev) => prev.filter((r) => r.id !== id));
+  };
+
+  const handleResetRules = () => {
+    setRules(INITIAL_COMPATIBILITY_RULES);
+  };
+
+  // Price handlers
+  const handleAddPrice = (
+    item: Omit<FertilizerPriceItem, 'id' | 'history' | 'updatedAt'> & { date: string }
+  ) => {
+    const newItem: FertilizerPriceItem = {
+      id: `price-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      fertilizerId: item.fertilizerId,
+      supplier: item.supplier,
+      currency: item.currency,
+      currentPricePerTon: item.currentPricePerTon,
+      updatedAt: item.date,
+      sourceType: item.sourceType,
+      sourceUrl: item.sourceUrl,
+      sourceTitle: item.sourceTitle,
+      packagingInfo: item.packagingInfo,
+      lastParsedAt: item.lastParsedAt,
+      history: [
+        {
+          date: item.date,
+          price: item.currentPricePerTon,
+          supplier: item.supplier,
+          sourceType: item.sourceType,
+          sourceUrl: item.sourceUrl,
+          packagingInfo: item.packagingInfo,
+        },
+      ],
+      notes: item.notes,
+    };
+    setPrices((prev) => [newItem, ...prev]);
+  };
+
+  const handleUpsertPrice = (
+    item: Omit<FertilizerPriceItem, 'id' | 'history' | 'updatedAt'> & { date: string }
+  ) => {
+    setPrices((prev) => {
+      const idx = prev.findIndex(
+        (p) =>
+          p.fertilizerId === item.fertilizerId &&
+          p.supplier.trim().toLowerCase() === item.supplier.trim().toLowerCase() &&
+          p.currency === item.currency
+      );
+      if (idx === -1) {
+        const newItem: FertilizerPriceItem = {
+          id: `price-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          fertilizerId: item.fertilizerId,
+          supplier: item.supplier,
+          currency: item.currency,
+          currentPricePerTon: item.currentPricePerTon,
+          updatedAt: item.date,
+          sourceType: item.sourceType,
+          sourceUrl: item.sourceUrl,
+          sourceTitle: item.sourceTitle,
+          packagingInfo: item.packagingInfo,
+          lastParsedAt: item.lastParsedAt,
+          history: [
+            {
+              date: item.date,
+              price: item.currentPricePerTon,
+              supplier: item.supplier,
+              sourceType: item.sourceType,
+              sourceUrl: item.sourceUrl,
+              packagingInfo: item.packagingInfo,
+            },
+          ],
+          notes: item.notes,
+        };
+        return [newItem, ...prev];
+      }
+
+      const existing = prev[idx];
+      const nextHistory = [
+        ...existing.history,
+        {
+          date: item.date,
+          price: item.currentPricePerTon,
+          supplier: item.supplier,
+          sourceType: item.sourceType,
+          sourceUrl: item.sourceUrl,
+          packagingInfo: item.packagingInfo,
+        },
+      ].sort((a, b) => a.date.localeCompare(b.date));
+      const latest = nextHistory[nextHistory.length - 1];
+      const next = [...prev];
+      next[idx] = {
+        ...existing,
+        currentPricePerTon: latest.price,
+        updatedAt: latest.date,
+        sourceType: item.sourceType,
+        sourceUrl: item.sourceUrl ?? existing.sourceUrl,
+        sourceTitle: item.sourceTitle ?? existing.sourceTitle,
+        packagingInfo: item.packagingInfo ?? existing.packagingInfo,
+        lastParsedAt: item.lastParsedAt ?? existing.lastParsedAt,
+        notes: item.notes || existing.notes,
+        history: nextHistory,
+      };
+      return next;
+    });
+  };
+
+  const handleLogPriceUpdate = (
+    priceId: string,
+    newPrice: number,
+    date: string,
+    supplier: string,
+    meta?: {
+      sourceType?: 'manual' | 'web_parsed';
+      sourceUrl?: string;
+      packagingInfo?: string;
+      lastParsedAt?: string;
+    }
+  ) => {
+    setPrices((prev) =>
+      prev.map((item) => {
+        if (item.id !== priceId) return item;
+        const resolvedSourceType = meta?.sourceType || 'manual';
+        const resolvedSourceUrl = meta?.sourceUrl ?? item.sourceUrl;
+        const resolvedPackaging = meta?.packagingInfo;
+        const nextHistory = [
+          ...item.history,
+          {
+            date,
+            price: newPrice,
+            supplier,
+            sourceType: resolvedSourceType,
+            sourceUrl: resolvedSourceUrl,
+            packagingInfo: resolvedPackaging,
+          },
+        ].sort((a, b) => a.date.localeCompare(b.date));
+        const latest = nextHistory[nextHistory.length - 1];
+        return {
+          ...item,
+          supplier: supplier || item.supplier,
+          currentPricePerTon: latest.price,
+          updatedAt: latest.date,
+          sourceType: resolvedSourceType,
+          sourceUrl: resolvedSourceUrl,
+          packagingInfo: resolvedPackaging ?? item.packagingInfo,
+          lastParsedAt: meta?.lastParsedAt ?? item.lastParsedAt,
+          history: nextHistory,
+        };
+      })
+    );
+  };
+
+  const handleDeletePrice = (id: string) => {
+    setPrices((prev) => prev.filter((p) => p.id !== id));
+  };
+
+  const tabs: { id: DatabaseTabId; label: string; count: number }[] = [
+    {
+      id: 'stock',
+      label: loc === 'uk' ? 'База залишків добрив' : loc === 'es' ? 'Inventario' : 'Stock Database',
+      count: stock.length,
+    },
+    {
+      id: 'compatibility',
+      label: loc === 'uk' ? 'База сумісності добрив' : loc === 'es' ? 'Compatibilidad' : 'Compatibility DB',
+      count: rules.length,
+    },
+    {
+      id: 'prices',
+      label: loc === 'uk' ? 'База цін та моніторинг' : loc === 'es' ? 'Precios y Monitoreo' : 'Prices & Monitoring',
+      count: prices.length,
+    },
+    {
+      id: 'catalog',
+      label: loc === 'uk' ? 'База всіх добрив' : loc === 'es' ? 'Todos los Fertilizantes' : 'All Fertilizers DB',
+      count: catalog.length,
+    },
+  ];
+
+  return (
+    <main className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 md:p-8 space-y-6">
+      {/* Page header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+        <div className="space-y-1 max-w-3xl">
+          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">{t('dbPageTitle', lang)}</h2>
+          <p className="text-sm text-slate-600 leading-relaxed">{t('dbPageSubtitle', lang)}</p>
+        </div>
+        <button
+          type="button"
+          onClick={onBack}
+          className="self-start md:self-auto inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+          <span>{t('calculator', lang)}</span>
+        </button>
+      </div>
+
+      {/* 4 Databases Tab Switcher */}
+      <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-full lg:w-fit">
+        {tabs.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-3.5 py-2 text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 ${
+                isActive
+                  ? 'bg-white text-emerald-700 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span className={`text-xs tabular-nums ${isActive ? 'text-emerald-600' : 'text-slate-400'}`}>
+                ({tab.count})
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Active Database Panel */}
+      <div>
+        {activeTab === 'stock' && (
+          <StockDatabaseTab
+            catalog={catalog}
+            stock={stock}
+            movements={movements}
+            onAddStock={handleAddStock}
+            onAdjustStock={handleAdjustStock}
+            onDeleteStock={handleDeleteStock}
+            lang={lang}
+          />
+        )}
+        {activeTab === 'compatibility' && (
+          <CompatibilityDatabaseTab
+            catalog={catalog}
+            rules={rules}
+            onSaveRule={handleSaveRule}
+            onDeleteRule={handleDeleteRule}
+            onResetDefaults={handleResetRules}
+            lang={lang}
+          />
+        )}
+        {activeTab === 'prices' && (
+          <PricesDatabaseTab
+            catalog={catalog}
+            prices={prices}
+            onAddPrice={handleAddPrice}
+            onUpsertPrice={handleUpsertPrice}
+            onLogPriceUpdate={handleLogPriceUpdate}
+            onDeletePrice={handleDeletePrice}
+            lang={lang}
+          />
+        )}
+        {activeTab === 'catalog' && (
+          <CatalogDatabaseTab
+            catalog={catalog}
+            onAdd={handleAddCatalogItem}
+            onUpdate={handleUpdateCatalogItem}
+            onDelete={handleDeleteCatalogItem}
+            onResetDefaults={handleResetCatalog}
+            lang={lang}
+          />
+        )}
+      </div>
+    </main>
+  );
+};

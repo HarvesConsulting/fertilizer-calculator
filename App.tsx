@@ -1,19 +1,29 @@
-
-import React, { useState, useEffect, useRef } from 'react';
-import type { CalculationResults, FormData, NutrientNeeds, CultureParams, SavedReport, BasicFertilizerSelections, ComplexFertilizer, SpringFertilizer } from './types';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import type {
+    CalculationResults,
+    FormData,
+    SavedReport,
+    BasicFertilizerSelections,
+    ComplexFertilizer,
+    SpringFertilizer,
+} from './types';
 import { Stepper } from './components/Stepper';
 import { Step1SoilAnalysis } from './components/Step1SoilAnalysis';
 import { Step2CropYield } from './components/Step2CropYield';
 import { Step3CalculationChoice } from './components/Step3CalculationChoice';
 import { Step4Results } from './components/Step4Results';
-import { CULTURE_PARAMS } from './constants';
+import { CULTURES, CULTURE_PARAMS } from './constants';
 import { ReportsList } from './components/ReportsList';
 import { ReportDetail } from './components/ReportDetail';
-import { Logo } from './components/Logo';
-import { generateTxtReport, generateXlsxReport } from './utils/reportGenerator';
+import { generateXlsxReport } from './utils/reportGenerator';
 import { t, Language } from './i18n';
 import { SaveConfirmationModal } from './components/SaveConfirmationModal';
 import { calculateNutrientNeeds } from './utils/nutrientCalculations';
+import { ReferenceGuide } from './components/ReferenceGuide';
+import { DatabasesHub, DatabaseTabId } from './components/DatabasesHub';
+import { NutritionAnalysisView } from './components/NutritionAnalysisView';
+import { WeeklySchedulesView } from './components/WeeklySchedulesView';
+import { INITIAL_FERTILIZER_CATALOG } from './data/fertilizerDatabases';
 
 const createInitialComplexFertilizer = (): ComplexFertilizer => ({
     n: '', p2o5: '', k2o: '', cao: '', mg: '', rate: '', enabled: false
@@ -22,6 +32,15 @@ const createInitialComplexFertilizer = (): ComplexFertilizer => ({
 const createInitialSpringFertilizer = (): SpringFertilizer => ({
     n: '', p: '', k: '', ca: '', mg: '', enabled: false, kCompensation: 50
 });
+
+interface FertilizerSelections {
+    springFertilizer: SpringFertilizer;
+    nitrogenFertilizer: string;
+    basicFertilizers: BasicFertilizerSelections;
+    selectedAmendment: string;
+    complexFertilizer: ComplexFertilizer;
+    springFertilizerRate: number | null;
+}
 
 const createInitialSelections = (): FertilizerSelections => ({
     springFertilizer: createInitialSpringFertilizer(),
@@ -48,16 +67,6 @@ const INITIAL_FORM_DATA: FormData = {
     amendment: '',
 };
 
-interface FertilizerSelections {
-  springFertilizer: SpringFertilizer;
-  nitrogenFertilizer: string;
-  basicFertilizers: BasicFertilizerSelections;
-  selectedAmendment: string;
-  complexFertilizer: ComplexFertilizer;
-  springFertilizerRate: number | null;
-}
-
-// Project structure for saving/loading full state
 interface AgroProject {
     version: string;
     type: 'project';
@@ -65,20 +74,31 @@ interface AgroProject {
     analyses: FormData[];
     activeAnalysisIndex: number;
     calculationType: 'basic' | 'fertigation' | 'full' | null;
-    selections: FertilizerSelections[]; // Array matching analyses
+    selections: FertilizerSelections[];
 }
 
+type MainView = 'landing' | 'calculator' | 'schedules' | 'analysis' | 'reports' | 'reference' | 'databases';
+
+const CATEGORY_SHORT_LABELS: Record<string, { uk: string; en: string; es: string }> = {
+    nitrogen: { uk: 'Азотні', en: 'Nitrogen', es: 'Nitrógeno' },
+    phosphorus: { uk: 'Фосфорні', en: 'Phosphorus', es: 'Fósforo' },
+    potassium: { uk: 'Калійні', en: 'Potassium', es: 'Potasio' },
+    calcium_magnesium: { uk: 'Ca / Mg', en: 'Ca / Mg', es: 'Ca / Mg' },
+    complex_npk: { uk: 'Комплексні NPK', en: 'Complex NPK', es: 'Complejo NPK' },
+    amendment: { uk: 'Меліоранти', en: 'Amendments', es: 'Enmiendas' },
+};
+
 function App() {
-    const [mainView, setMainView] = useState<'landing' | 'calculator' | 'reports'>('landing');
+    const [mainView, setMainView] = useState<MainView>('landing');
     const [analysisMode, setAnalysisMode] = useState<'single' | 'group' | null>(null);
     const [currentStep, setCurrentStep] = useState(1);
-    const [analyses, setAnalyses] = useState<FormData[]>([{...INITIAL_FORM_DATA, culture: 'Томат', plannedYield: '100'}]);
+    const [analyses, setAnalyses] = useState<FormData[]>([{ ...INITIAL_FORM_DATA, culture: 'Томат', plannedYield: '100' }]);
     const [activeAnalysisIndex, setActiveAnalysisIndex] = useState(0);
 
     const [results, setResults] = useState<CalculationResults | null>(null);
     const [groupResults, setGroupResults] = useState<(CalculationResults | null)[]>([]);
     const [calculationType, setCalculationType] = useState<'basic' | 'fertigation' | 'full' | null>(null);
-    
+
     // Single mode states
     const [springFertilizer, setSpringFertilizer] = useState<SpringFertilizer>(createInitialSpringFertilizer());
     const [nitrogenFertilizer, setNitrogenFertilizer] = useState('ammonium-nitrate');
@@ -86,12 +106,23 @@ function App() {
     const [selectedAmendment, setSelectedAmendment] = useState('');
     const [complexFertilizer, setComplexFertilizer] = useState<ComplexFertilizer>(createInitialComplexFertilizer());
     const [springFertilizerRate, setSpringFertilizerRate] = useState<number | null>(null);
-    
+
     // Group mode states
     const [groupFertilizerSelections, setGroupFertilizerSelections] = useState<FertilizerSelections[]>([]);
     const [recordedIndices, setRecordedIndices] = useState<Set<number>>(new Set());
     const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
-    
+
+    // Navigation & UI state
+    const [dbInitialTab, setDbInitialTab] = useState<DatabaseTabId>('stock');
+    const [isDbMenuOpen, setIsDbMenuOpen] = useState(false);
+    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+    const [isTickerPaused, setIsTickerPaused] = useState(false);
+    const [toastMessage, setToastMessage] = useState<{ text: string; tone: 'success' | 'error' } | null>(null);
+
+    const dbMenuRef = useRef<HTMLDivElement>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
+    const reportInputRef = useRef<HTMLInputElement>(null);
+
     const [language, setLanguage] = useState<Language>(() => {
         const savedLang = localStorage.getItem('agro-calc-lang');
         return (savedLang as Language) || 'uk';
@@ -102,24 +133,43 @@ function App() {
             const saved = localStorage.getItem('agro-reports');
             if (!saved) return [];
             return JSON.parse(saved);
-        } catch (e) {
+        } catch {
             return [];
         }
     });
     const [selectedReport, setSelectedReport] = useState<SavedReport | null>(null);
     const [customLogoUrl, setCustomLogoUrl] = useState<string | null>(localStorage.getItem('custom-logo'));
-    const fileInputRef = useRef<HTMLInputElement>(null);
-    const reportInputRef = useRef<HTMLInputElement>(null);
 
-    const currentFormData = analyses[activeAnalysisIndex] || {...INITIAL_FORM_DATA};
+    const currentFormData = analyses[activeAnalysisIndex] || { ...INITIAL_FORM_DATA };
+    const loc = language === 'uk' ? 'uk' : language === 'es' ? 'es' : 'en';
+
+    const showToast = (text: string, tone: 'success' | 'error' = 'success') => {
+        setToastMessage({ text, tone });
+    };
+
+    useEffect(() => {
+        if (!toastMessage) return;
+        const timer = setTimeout(() => setToastMessage(null), 4000);
+        return () => clearTimeout(timer);
+    }, [toastMessage]);
 
     useEffect(() => {
         localStorage.setItem('agro-reports', JSON.stringify(reports));
     }, [reports]);
-    
+
     useEffect(() => {
         localStorage.setItem('agro-calc-lang', language);
     }, [language]);
+
+    useEffect(() => {
+        const handleClickOutside = (e: MouseEvent) => {
+            if (dbMenuRef.current && !dbMenuRef.current.contains(e.target as Node)) {
+                setIsDbMenuOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
 
     const updateCurrentAnalysis = (data: Partial<FormData>) => {
         setAnalyses(prev => {
@@ -131,7 +181,7 @@ function App() {
 
     const handleNext = () => setCurrentStep(prev => prev + 1);
     const handleBack = () => setCurrentStep(prev => prev - 1);
-    
+
     const handleCalculate = () => {
         setResults(calculateNutrientNeeds(currentFormData));
         setGroupResults([]);
@@ -141,19 +191,16 @@ function App() {
     const handleCalculateAll = () => {
         const allResults = analyses.map(f => calculateNutrientNeeds(f));
         setGroupResults(allResults);
-        
-        setGroupFertilizerSelections(prev => {
-            return analyses.map((_, i) => {
-                if (prev[i]) return prev[i];
-                return createInitialSelections();
-            });
-        });
-        
+
+        setGroupFertilizerSelections(prev =>
+            analyses.map((_, i) => (prev[i] ? prev[i] : createInitialSelections()))
+        );
+
         setRecordedIndices(new Set(analyses.map((_, i) => i)));
         setResults(null);
         setCurrentStep(3);
     };
-    
+
     const handleSelectCalculation = (type: 'basic' | 'fertigation' | 'full') => {
         setCalculationType(type);
         setCurrentStep(4);
@@ -171,15 +218,56 @@ function App() {
         setAnalysisMode(null);
         setGroupFertilizerSelections([]);
     };
-    
+
+    const openCalculatorInMode = (mode: 'single' | 'group') => {
+        if (mode === 'group' && analysisMode !== 'group') {
+            setGroupFertilizerSelections(prev =>
+                analyses.map((_, i) =>
+                    prev[i] || {
+                        springFertilizer,
+                        nitrogenFertilizer,
+                        basicFertilizers,
+                        selectedAmendment,
+                        complexFertilizer,
+                        springFertilizerRate,
+                    }
+                )
+            );
+            setGroupResults(analyses.map(a => calculateNutrientNeeds(a)));
+            setRecordedIndices(new Set(analyses.map((_, i) => i)));
+        } else if (mode === 'single' && !results && analyses[0]?.culture && analyses[0]?.plannedYield) {
+            setResults(calculateNutrientNeeds(analyses[0]));
+        }
+        setAnalysisMode(mode);
+        setMainView('calculator');
+        setIsMobileMenuOpen(false);
+        setIsDbMenuOpen(false);
+    };
+
+    const openDatabaseTab = (tab: DatabaseTabId) => {
+        setDbInitialTab(tab);
+        setMainView('databases');
+        setIsDbMenuOpen(false);
+        setIsMobileMenuOpen(false);
+    };
+
+    const navigateTo = (view: MainView) => {
+        if (view === 'calculator' && !analysisMode) {
+            setAnalysisMode('single');
+        }
+        setMainView(view);
+        setIsDbMenuOpen(false);
+        setIsMobileMenuOpen(false);
+    };
+
     const handleSaveToHistory = () => {
         if (!results || !calculationType) return;
         const newReport: SavedReport = {
             id: Date.now().toString(),
             timestamp: new Date().toISOString(),
             formData: currentFormData,
-            results: results!,
-            calculationType: calculationType!,
+            results,
+            calculationType,
             springFertilizer,
             nitrogenFertilizer,
             basicFertilizers,
@@ -188,22 +276,21 @@ function App() {
             springFertilizerRate,
         };
         setReports(prev => [newReport, ...prev]);
-        alert(t('saveToHistorySuccess', language));
+        showToast(t('saveToHistorySuccess', language), 'success');
     };
 
     const handleSaveDownload = () => {
         if (!calculationType) return;
 
-        // Create the unified project structure
         const project: AgroProject = {
             version: '1.0',
             type: 'project',
             mode: analysisMode || 'single',
-            analyses: analyses,
-            activeAnalysisIndex: activeAnalysisIndex,
-            calculationType: calculationType,
-            selections: analysisMode === 'group' 
-                ? groupFertilizerSelections 
+            analyses,
+            activeAnalysisIndex,
+            calculationType,
+            selections: analysisMode === 'group'
+                ? groupFertilizerSelections
                 : [{
                     springFertilizer,
                     nitrogenFertilizer,
@@ -219,7 +306,7 @@ function App() {
         const a = document.createElement('a');
         const fileName = currentFormData.fieldName ? `${currentFormData.fieldName}_` : '';
         const projectPrefix = analysisMode === 'group' ? 'agro_group_session' : `agro_project_${fileName}${currentFormData.culture}`;
-        
+
         a.href = url;
         a.download = `${projectPrefix}.json`;
         a.click();
@@ -249,7 +336,7 @@ function App() {
         setAnalyses(project.analyses);
         setActiveAnalysisIndex(project.activeAnalysisIndex);
         setCalculationType(project.calculationType);
-        
+
         if (project.mode === 'single') {
             const sel = project.selections[0];
             setSpringFertilizer(sel.springFertilizer);
@@ -265,7 +352,7 @@ function App() {
             setGroupResults(allResults);
             setRecordedIndices(new Set(project.analyses.map((_, i) => i)));
         }
-        
+
         setCurrentStep(4);
         setSelectedReport(null);
     };
@@ -307,13 +394,98 @@ function App() {
                 lang: language
             };
         }).filter(Boolean);
-        
+
         if (reportsToSave.length > 0) generateXlsxReport(reportsToSave as any, language);
         setIsSaveModalOpen(false);
     };
 
+    // Active nutrition systems derived live from calculator state for Analysis & Weekly Schedules
+    const activeAnalysisSystems = useMemo(() => {
+        const resolvedType = calculationType || 'full';
+        if (analysisMode === 'group') {
+            return analyses
+                .filter(f => Boolean(f.culture))
+                .map((formData, idx) => {
+                    const cropLabel = CULTURES.find(c => c.key === formData.culture)?.name[language] || formData.culture;
+                    const label = formData.fieldName ? `${formData.fieldName} (${cropLabel})` : `${cropLabel} #${idx + 1}`;
+                    const sel = groupFertilizerSelections[idx] || createInitialSelections();
+                    return {
+                        label,
+                        formData,
+                        results: groupResults[idx] || calculateNutrientNeeds(formData),
+                        calculationType: resolvedType,
+                        basicFertilizers: sel.basicFertilizers,
+                        selectedAmendment: sel.selectedAmendment,
+                        complexFertilizer: sel.complexFertilizer,
+                        springFertilizer: sel.springFertilizer,
+                        nitrogenFertilizer: sel.nitrogenFertilizer,
+                        springFertilizerRate: sel.springFertilizerRate,
+                    };
+                });
+        }
+
+        const primary = analyses[activeAnalysisIndex] || analyses[0];
+        if (!primary || !primary.culture) return [];
+        const cropLabel = CULTURES.find(c => c.key === primary.culture)?.name[language] || primary.culture;
+        const label = primary.fieldName ? `${primary.fieldName} (${cropLabel})` : `${cropLabel} (${loc === 'uk' ? 'поточний' : 'current'})`;
+        return [{
+            label,
+            formData: primary,
+            results: results || calculateNutrientNeeds(primary),
+            calculationType: resolvedType,
+            basicFertilizers,
+            selectedAmendment,
+            complexFertilizer,
+            springFertilizer,
+            nitrogenFertilizer,
+            springFertilizerRate,
+        }];
+    }, [
+        analyses,
+        activeAnalysisIndex,
+        analysisMode,
+        results,
+        groupResults,
+        calculationType,
+        basicFertilizers,
+        selectedAmendment,
+        complexFertilizer,
+        springFertilizer,
+        nitrogenFertilizer,
+        springFertilizerRate,
+        groupFertilizerSelections,
+        language,
+        loc,
+    ]);
+
+    const tickerItems = useMemo(() => {
+        const featured = INITIAL_FERTILIZER_CATALOG.slice(0, 10).map(item => ({
+            id: item.id,
+            category: CATEGORY_SHORT_LABELS[item.category]?.[loc] || item.category,
+            name: item.name,
+        }));
+        return [...featured, ...featured];
+    }, [loc]);
+
+    const brandTitle = loc === 'uk' ? 'Система живлення овочевих культур' : t('headerTitle', language);
+
+    const dbMenuItems: { id: DatabaseTabId; label: string }[] = [
+        { id: 'stock', label: loc === 'uk' ? 'База залишків добрив' : loc === 'es' ? 'Inventario' : 'Stock Database' },
+        { id: 'compatibility', label: loc === 'uk' ? 'База сумісності добрив' : loc === 'es' ? 'Compatibilidad' : 'Compatibility DB' },
+        { id: 'prices', label: loc === 'uk' ? 'База цін та моніторинг' : loc === 'es' ? 'Precios y Monitoreo' : 'Prices & Monitoring' },
+        { id: 'catalog', label: loc === 'uk' ? 'База всіх добрив' : loc === 'es' ? 'Todos los Fertilizantes' : 'All Fertilizers DB' },
+    ];
+
+    const navLinks: { id: Exclude<MainView, 'reports' | 'databases'>; label: string }[] = [
+        { id: 'landing', label: t('navHome', language) },
+        { id: 'calculator', label: t('navConstructor', language) },
+        { id: 'schedules', label: t('navSchedules', language) },
+        { id: 'analysis', label: t('navAnalysis', language) },
+        { id: 'reference', label: t('reference', language) },
+    ];
+
     return (
-        <div className="container mx-auto p-4 md:p-8 font-sans bg-slate-50 min-h-screen">
+        <div className="min-h-screen bg-slate-50 text-slate-900 font-sans flex flex-col">
             {isSaveModalOpen && (
                 <SaveConfirmationModal
                     isOpen={isSaveModalOpen}
@@ -324,120 +496,778 @@ function App() {
                     lang={language}
                 />
             )}
-            <input type="file" ref={fileInputRef} onChange={e => {
-                const file = e.target.files?.[0];
-                if (file) {
-                    const reader = new FileReader();
-                    reader.onloadend = () => {
-                        const b64 = reader.result as string;
-                        localStorage.setItem('custom-logo', b64);
-                        setCustomLogoUrl(b64);
-                    };
-                    reader.readAsDataURL(file);
-                }
-            }} accept="image/*" className="hidden" />
-            <input type="file" ref={reportInputRef} onChange={e => {
-                const file = e.target.files?.[0];
-                if (file) {
-                    const reader = new FileReader();
-                    reader.onload = e => {
-                        try {
-                            const data = JSON.parse(e.target?.result as string);
-                            // Differentiate between a Project (restorable session) and a simple Report
-                            if (data.type === 'project') {
-                                handleLoadProject(data as AgroProject);
-                            } else if (!Array.isArray(data) && data.formData && data.results) {
-                                handleEditReport(data as SavedReport);
-                            } else {
-                                setReports(prev => [...(Array.isArray(data) ? data : [data]), ...prev]);
-                                alert(t('reportLoadSuccessOne', language));
+
+            <input
+                type="file"
+                ref={fileInputRef}
+                onChange={e => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                        const reader = new FileReader();
+                        reader.onloadend = () => {
+                            const b64 = reader.result as string;
+                            localStorage.setItem('custom-logo', b64);
+                            setCustomLogoUrl(b64);
+                        };
+                        reader.readAsDataURL(file);
+                    }
+                }}
+                accept="image/*"
+                className="hidden"
+            />
+            <input
+                type="file"
+                ref={reportInputRef}
+                onChange={e => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                        const reader = new FileReader();
+                        reader.onload = ev => {
+                            try {
+                                const data = JSON.parse(ev.target?.result as string);
+                                if (data.type === 'project') {
+                                    handleLoadProject(data as AgroProject);
+                                } else if (!Array.isArray(data) && data.formData && data.results) {
+                                    handleEditReport(data as SavedReport);
+                                } else {
+                                    setReports(prev => [...(Array.isArray(data) ? data : [data]), ...prev]);
+                                    showToast(t('reportLoadSuccessOne', language), 'success');
+                                }
+                            } catch {
+                                showToast(t('reportLoadError', language), 'error');
                             }
-                        } catch (err) { alert(t('reportLoadError', language)); }
-                    };
-                    reader.readAsText(file);
-                }
-            }} className="hidden" />
-            
-            <header className="bg-gradient-to-r from-indigo-700 to-indigo-900 text-white p-4 md:p-6 rounded-xl shadow-2xl mb-10 flex justify-between items-center">
-                <div className="flex items-center gap-4">
-                     <div className="relative group cursor-pointer" onClick={() => fileInputRef.current?.click()}>
-                        {customLogoUrl ? <img src={customLogoUrl} className="h-14 w-14 rounded-full object-cover" /> : <Logo className="h-14 w-14" />}
-                    </div>
-                    <div>
-                        <h1 className="text-xl md:text-3xl font-bold">{t('headerTitle', language)}</h1>
-                        <p className="text-indigo-200 hidden sm:block">Harvest Consulting</p>
-                    </div>
-                </div>
-                <div className="flex items-center gap-4">
-                     <button onClick={() => setMainView(mainView === 'reports' ? 'calculator' : 'reports')} className="bg-white/10 hover:bg-white/20 text-white font-semibold py-2 px-4 rounded-lg">
-                        {mainView === 'reports' ? t('calculator', language) : t('reports', language)}
-                    </button>
-                </div>
-            </header>
+                        };
+                        reader.readAsText(file);
+                    }
+                }}
+                className="hidden"
+            />
 
-            {mainView === 'landing' && (
-                <main className="bg-white p-12 rounded-xl shadow-lg text-center">
-                    <h2 className="text-3xl font-bold text-slate-800">{t('landingTitle', language)}</h2>
-                    <p className="mt-4 text-slate-600 max-w-2xl mx-auto">{t('landingDescription', language)}</p>
-                    <div className="mt-10 flex flex-col sm:flex-row justify-center gap-6">
-                        <button onClick={() => { setAnalysisMode('single'); setMainView('calculator'); }} className="bg-indigo-600 text-white font-bold py-4 px-8 rounded-lg">
-                            {t('singleAnalysis', language)}
-                        </button>
-                        <button onClick={() => { setAnalysisMode('group'); setMainView('calculator'); }} className="bg-emerald-600 text-white font-bold py-4 px-8 rounded-lg">
-                            {t('groupAnalysis', language)}
+            {/* Top Navigation Header */}
+            <header className="bg-white border-b border-slate-200 sticky top-0 z-40">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+                    {/* Left Brand Zone */}
+                    <div className="flex items-center gap-3 min-w-0">
+                        <button
+                            type="button"
+                            onClick={() => navigateTo('landing')}
+                            className="flex items-center gap-3 text-left min-w-0 group"
+                        >
+                            {customLogoUrl ? (
+                                <img src={customLogoUrl} alt="" className="h-9 w-9 rounded-xl object-cover border border-slate-200 shrink-0" />
+                            ) : (
+                                <span className="h-9 w-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                                        <path d="M12 2L4 5.5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5.5L12 2zm3.2 7.2c-.3 2.5-1.7 4.4-4.2 5-.4.1-.8-.3-.7-.7.6-2.5 2.5-3.9 4.9-4.3z" />
+                                    </svg>
+                                </span>
+                            )}
+                            <span className="text-base sm:text-lg font-bold text-slate-900 truncate group-hover:text-emerald-700 transition-colors">
+                                {brandTitle}
+                            </span>
                         </button>
                     </div>
-                </main>
-            )}
 
-            {mainView === 'calculator' && (
-                <main className="bg-white p-6 rounded-xl shadow-lg">
-                    {analysisMode === 'group' && (
-                        <div className="mb-6 flex gap-2 overflow-x-auto pb-2 border-b">
-                            {analyses.map((a, i) => (
-                                <button key={i} onClick={() => setActiveAnalysisIndex(i)} className={`py-2 px-4 rounded-t-lg text-sm font-semibold ${activeAnalysisIndex === i ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-200'}`}>
-                                    {a.fieldName || t('analysisTab', language, { index: i + 1 })}
+                    {/* Center Navigation Links */}
+                    <nav className="hidden lg:flex items-center gap-6 h-full">
+                        {navLinks.map(link => {
+                            const isActive = mainView === link.id;
+                            return (
+                                <button
+                                    key={link.id}
+                                    type="button"
+                                    onClick={() => navigateTo(link.id)}
+                                    className={`h-full inline-flex items-center text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                                        isActive
+                                            ? 'border-emerald-600 text-slate-900'
+                                            : 'border-transparent text-slate-600 hover:text-slate-900'
+                                    }`}
+                                >
+                                    {link.label}
+                                </button>
+                            );
+                        })}
+
+                        {/* Databases Dropdown */}
+                        <div ref={dbMenuRef} className="relative h-full flex items-center">
+                            <button
+                                type="button"
+                                onClick={() => setIsDbMenuOpen(prev => !prev)}
+                                aria-expanded={isDbMenuOpen}
+                                className={`h-full inline-flex items-center gap-1.5 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                                    mainView === 'databases'
+                                        ? 'border-emerald-600 text-slate-900'
+                                        : 'border-transparent text-slate-600 hover:text-slate-900'
+                                }`}
+                            >
+                                <span>{t('databases', language)}</span>
+                                <svg xmlns="http://www.w3.org/2000/svg" className={`h-4 w-4 transition-transform ${isDbMenuOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
+
+                            {isDbMenuOpen && (
+                                <div className="absolute left-0 top-full mt-1 w-64 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-50">
+                                    {dbMenuItems.map(item => (
+                                        <button
+                                            key={item.id}
+                                            type="button"
+                                            onClick={() => openDatabaseTab(item.id)}
+                                            className={`w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center justify-between ${
+                                                mainView === 'databases' && dbInitialTab === item.id
+                                                    ? 'bg-emerald-50 text-emerald-700 font-semibold'
+                                                    : 'text-slate-700 hover:bg-slate-50 font-medium'
+                                            }`}
+                                        >
+                                            <span>{item.label}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </nav>
+
+                    {/* Right Utility Zone */}
+                    <div className="flex items-center gap-2.5 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSelectedReport(null);
+                                navigateTo('reports');
+                            }}
+                            aria-label={t('viewReportsAria', language)}
+                            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                                mainView === 'reports'
+                                    ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                        >
+                            <span>{t('savedPillLabel', language)}</span>
+                            <span className="text-slate-400">·</span>
+                            <span className="text-emerald-700 font-bold tabular-nums">{reports.length}</span>
+                        </button>
+
+                        <select
+                            aria-label="Language"
+                            value={language}
+                            onChange={e => setLanguage(e.target.value as Language)}
+                            className="px-2.5 py-1.5 text-xs font-bold uppercase bg-white border border-slate-200 rounded-lg text-slate-700 hover:border-slate-300 focus:outline-none cursor-pointer"
+                        >
+                            <option value="uk">UA</option>
+                            <option value="en">EN</option>
+                            <option value="es">ES</option>
+                        </select>
+
+                        <button
+                            type="button"
+                            onClick={() => setIsMobileMenuOpen(prev => !prev)}
+                            aria-label="Menu"
+                            className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d={isMobileMenuOpen ? 'M6 18L18 6M6 6l12 12' : 'M4 6h16M4 12h16M4 18h16'} />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                {/* Mobile Drawer */}
+                {isMobileMenuOpen && (
+                    <div className="lg:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-1">
+                        {navLinks.map(link => (
+                            <button
+                                key={link.id}
+                                type="button"
+                                onClick={() => navigateTo(link.id)}
+                                className={`w-full text-left px-3 py-2 rounded-lg text-sm font-semibold ${
+                                    mainView === link.id ? 'bg-emerald-50 text-emerald-700' : 'text-slate-700 hover:bg-slate-50'
+                                }`}
+                            >
+                                {link.label}
+                            </button>
+                        ))}
+                        <div className="pt-2 mt-2 border-t border-slate-100">
+                            <div className="px-3 py-1 text-xs font-semibold text-slate-400 uppercase">{t('databases', language)}</div>
+                            {dbMenuItems.map(item => (
+                                <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() => openDatabaseTab(item.id)}
+                                    className="w-full text-left px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-slate-50"
+                                >
+                                    {item.label}
                                 </button>
                             ))}
-                            <button onClick={() => setAnalyses([...analyses, {...INITIAL_FORM_DATA}])} className="text-indigo-600 font-bold px-4">+</button>
                         </div>
-                    )}
-                    <Stepper currentStep={currentStep} steps={[t('step1', language), t('step2', language), t('step3', language), t('step4', language)]} />
-                    <div className="mt-8">
-                        {currentStep === 1 && <Step1SoilAnalysis onNext={handleNext} onBack={() => setMainView('landing')} data={currentFormData} onDataChange={updateCurrentAnalysis} lang={language} />}
-                        {currentStep === 2 && <Step2CropYield onBack={handleBack} onCalculate={analysisMode === 'single' ? handleCalculate : handleCalculateAll} data={currentFormData} onDataChange={updateCurrentAnalysis} isGroupMode={analysisMode === 'group'} isCalculationDisabled={false} lang={language} />}
-                        {currentStep === 3 && <Step3CalculationChoice onBack={handleBack} onSelect={handleSelectCalculation} lang={language} />}
-                        {currentStep === 4 && (results || groupResults[activeAnalysisIndex]) && calculationType && (
-                            <Step4Results 
-                                onReset={handleReset} onBack={handleBack} results={(analysisMode === 'single' ? results : groupResults[activeAnalysisIndex])!}
-                                type={calculationType!} formData={currentFormData} cultureParams={CULTURE_PARAMS[currentFormData.culture]}
-                                onSaveToHistory={handleSaveToHistory} onSaveDownload={handleSaveDownload} 
-                                springFertilizer={analysisMode === 'single' ? springFertilizer : (groupFertilizerSelections[activeAnalysisIndex]?.springFertilizer || createInitialSpringFertilizer())}
-                                setSpringFertilizer={analysisMode === 'single' ? setSpringFertilizer : (val) => setGroupFertilizerSelections(prev => { const next = [...prev]; next[activeAnalysisIndex].springFertilizer = typeof val === 'function' ? (val as any)(next[activeAnalysisIndex].springFertilizer) : val; return next; })}
-                                nitrogenFertilizer={analysisMode === 'single' ? nitrogenFertilizer : (groupFertilizerSelections[activeAnalysisIndex]?.nitrogenFertilizer || 'ammonium-nitrate')}
-                                setNitrogenFertilizer={analysisMode === 'single' ? setNitrogenFertilizer : (val) => setGroupFertilizerSelections(prev => { const next = [...prev]; next[activeAnalysisIndex].nitrogenFertilizer = typeof val === 'function' ? (val as any)(next[activeAnalysisIndex].nitrogenFertilizer) : val; return next; })}
-                                basicFertilizers={analysisMode === 'single' ? basicFertilizers : (groupFertilizerSelections[activeAnalysisIndex]?.basicFertilizers || {})}
-                                setBasicFertilizers={analysisMode === 'single' ? setBasicFertilizers : (val) => setGroupFertilizerSelections(prev => { const next = [...prev]; next[activeAnalysisIndex].basicFertilizers = typeof val === 'function' ? (val as any)(next[activeAnalysisIndex].basicFertilizers) : val; return next; })}
-                                selectedAmendment={analysisMode === 'single' ? selectedAmendment : (groupFertilizerSelections[activeAnalysisIndex]?.selectedAmendment || '')}
-                                setSelectedAmendment={analysisMode === 'single' ? setSelectedAmendment : (val) => setGroupFertilizerSelections(prev => { const next = [...prev]; next[activeAnalysisIndex].selectedAmendment = typeof val === 'function' ? (val as any)(next[activeAnalysisIndex].selectedAmendment) : val; return next; })}
-                                complexFertilizer={analysisMode === 'single' ? complexFertilizer : (groupFertilizerSelections[activeAnalysisIndex]?.complexFertilizer || createInitialComplexFertilizer())}
-                                setComplexFertilizer={analysisMode === 'single' ? setComplexFertilizer : (val) => setGroupFertilizerSelections(prev => { const next = [...prev]; next[activeAnalysisIndex].complexFertilizer = typeof val === 'function' ? (val as any)(next[activeAnalysisIndex].complexFertilizer) : val; return next; })}
-                                springFertilizerRate={analysisMode === 'single' ? springFertilizerRate : (groupFertilizerSelections[activeAnalysisIndex]?.springFertilizerRate || null)}
-                                setSpringFertilizerRate={analysisMode === 'single' ? setSpringFertilizerRate : (val) => setGroupFertilizerSelections(prev => { const next = [...prev]; next[activeAnalysisIndex].springFertilizerRate = typeof val === 'function' ? (val as any)(next[activeAnalysisIndex].springFertilizerRate) : val; return next; })}
-                                isGroupMode={analysisMode === 'group'} onSaveAllTxt={() => {}} lang={language}
-                                onRecord={handleRecordCalculation} onOpenSaveModal={handleOpenSaveModal} onContinue={handleContinue} recordedIndices={recordedIndices} activeAnalysisIndex={activeAnalysisIndex}
-                           />
-                        )}
                     </div>
-                </main>
+                )}
+            </header>
+
+            {/* Sub-header Top Fertilizers Ticker Strip */}
+            <div className="bg-white border-b border-slate-200">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 h-10 flex items-center gap-4 overflow-hidden">
+                    <div className="text-xs font-semibold text-slate-500 border-r border-slate-200 pr-4 whitespace-nowrap shrink-0">
+                        {loc === 'uk' ? 'ТОП добрива' : loc === 'es' ? 'TOP fertilizantes' : 'TOP Fertilizers'}
+                    </div>
+                    <div className="ticker-wrapper flex-1 overflow-hidden min-w-0">
+                        <div className={`ticker-track items-center gap-8 ${isTickerPaused ? 'paused' : ''}`}>
+                            {tickerItems.map((item, idx) => (
+                                <button
+                                    key={`${item.id}-${idx}`}
+                                    type="button"
+                                    onClick={() => openDatabaseTab('catalog')}
+                                    className="inline-flex items-center gap-2 text-xs whitespace-nowrap hover:opacity-80 transition-opacity shrink-0"
+                                >
+                                    <span className="text-amber-600 font-medium">{item.category}</span>
+                                    <span className="text-slate-300">·</span>
+                                    <span className="font-semibold text-slate-800">{item.name}</span>
+                                    <span className="text-slate-400">↗</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setIsTickerPaused(p => !p)}
+                        title={isTickerPaused ? (loc === 'uk' ? 'Продовжити стрічку' : 'Resume') : (loc === 'uk' ? 'Пауза стрічки' : 'Pause')}
+                        aria-label={isTickerPaused ? 'Resume ticker' : 'Pause ticker'}
+                        className="pl-3 border-l border-slate-200 text-slate-500 hover:text-slate-800 text-xs font-mono font-bold shrink-0 py-1"
+                    >
+                        {isTickerPaused ? '▶' : 'II'}
+                    </button>
+                </div>
+            </div>
+
+            {/* Inline Status Notification Banner */}
+            {toastMessage && (
+                <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-4">
+                    <div
+                        role="status"
+                        className={`px-4 py-3 rounded-xl border text-sm font-medium flex items-center justify-between gap-3 ${
+                            toastMessage.tone === 'error'
+                                ? 'bg-rose-50 border-rose-200 text-rose-800'
+                                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        }`}
+                    >
+                        <span>{toastMessage.text}</span>
+                        <button
+                            type="button"
+                            onClick={() => setToastMessage(null)}
+                            className="text-xs font-bold opacity-70 hover:opacity-100"
+                        >
+                            ✕
+                        </button>
+                    </div>
+                </div>
             )}
 
-            {mainView === 'reports' && (
-                selectedReport ? <ReportDetail report={selectedReport} onBack={() => setSelectedReport(null)} onEdit={handleEditReport} lang={language} /> :
-                <ReportsList reports={reports} onView={setSelectedReport} onDelete={id => setReports(reports.filter(r => r.id !== id))} onNewCalculation={handleReset} onLoadReport={() => reportInputRef.current?.click()} lang={language} />
-            )}
-            
-            <footer className="text-center mt-12 text-slate-500 text-sm">
+            {/* Main Content */}
+            <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 flex-1">
+                {mainView === 'landing' && (
+                    <main className="space-y-6">
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                            {/* Card 1: Featured Emerald Primary Card */}
+                            <div
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => openCalculatorInMode('single')}
+                                onKeyDown={e => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        openCalculatorInMode('single');
+                                    }
+                                }}
+                                className="bg-emerald-700 hover:bg-emerald-800 text-white rounded-2xl p-6 min-h-[215px] flex flex-col justify-between transition-colors cursor-pointer group focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
+                            >
+                                <div className="flex items-start justify-between">
+                                    <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center">
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                                        </svg>
+                                    </div>
+                                    <div className="flex items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={e => {
+                                                e.stopPropagation();
+                                                openCalculatorInMode('single');
+                                            }}
+                                            className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 transition-colors"
+                                        >
+                                            {t('singleAnalysis', language)}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={e => {
+                                                e.stopPropagation();
+                                                openCalculatorInMode('group');
+                                            }}
+                                            className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 transition-colors"
+                                        >
+                                            {t('groupAnalysis', language)}
+                                        </button>
+                                    </div>
+                                </div>
+                                <div className="space-y-2 mt-6">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <h2 className="text-lg font-bold tracking-tight">
+                                            {loc === 'uk' ? 'Розробити систему живлення' : loc === 'es' ? 'Crear Sistema de Nutrición' : 'Design Nutrition System'}
+                                        </h2>
+                                        <span className="text-white/80 group-hover:translate-x-1 transition-transform">→</span>
+                                    </div>
+                                    <p className="text-sm text-emerald-100 leading-relaxed">
+                                        {loc === 'uk'
+                                            ? 'Введіть аналіз ґрунту, культуру та врожайність і сформуйте програму живлення.'
+                                            : t('landingDescription', language)}
+                                    </p>
+                                </div>
+                            </div>
+
+                            {/* Card 2: Weekly Schedules */}
+                            <button
+                                type="button"
+                                onClick={() => navigateTo('schedules')}
+                                className="bg-white rounded-2xl border border-slate-200 hover:border-slate-300 p-6 min-h-[215px] flex flex-col justify-between text-left transition-colors group"
+                            >
+                                <div className="flex items-start justify-between w-full">
+                                    <div className="w-11 h-11 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center">
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                        </svg>
+                                    </div>
+                                    <span className="text-xs font-medium text-slate-500 tabular-nums">
+                                        {loc === 'uk' ? `Полів у роботі: ${analyses.length}` : `Fields: ${analyses.length}`}
+                                    </span>
+                                </div>
+                                <div className="space-y-2 mt-6 w-full">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <h2 className="text-lg font-bold text-slate-900">
+                                            {loc === 'uk' ? 'Тижневі графіки' : loc === 'es' ? 'Calendarios Semanales' : 'Weekly Schedules'}
+                                        </h2>
+                                        <span className="text-slate-400 group-hover:translate-x-1 group-hover:text-slate-700 transition-all">→</span>
+                                    </div>
+                                    <p className="text-sm text-slate-600 leading-relaxed">
+                                        {loc === 'uk'
+                                            ? 'Оперативний календар фертигації, внесення добрив по тижнях і контроль норм на площу.'
+                                            : 'Operational weekly fertigation schedule, rates per hectare, and field totals.'}
+                                    </p>
+                                </div>
+                            </button>
+
+                            {/* Card 3: Saved Reports */}
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSelectedReport(null);
+                                    navigateTo('reports');
+                                }}
+                                className="bg-white rounded-2xl border border-slate-200 hover:border-slate-300 p-6 min-h-[215px] flex flex-col justify-between text-left transition-colors group"
+                            >
+                                <div className="flex items-start justify-between w-full">
+                                    <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+                                        </svg>
+                                    </div>
+                                    <span className="text-xs font-medium text-slate-500 tabular-nums">
+                                        {loc === 'uk' ? `Збережено в БД: ${reports.length}` : `Saved: ${reports.length}`}
+                                    </span>
+                                </div>
+                                <div className="space-y-2 mt-6 w-full">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <h2 className="text-lg font-bold text-slate-900">
+                                            {loc === 'uk' ? 'Збережені системи живлення' : loc === 'es' ? 'Sistemas Guardados' : 'Saved Nutrition Plans'}
+                                        </h2>
+                                        <span className="text-slate-400 group-hover:translate-x-1 group-hover:text-slate-700 transition-all">→</span>
+                                    </div>
+                                    <p className="text-sm text-slate-600 leading-relaxed">
+                                        {loc === 'uk'
+                                            ? 'Перегляд, завантаження проєктів, експорт в XLSX/TXT та керування збереженими планами.'
+                                            : 'Browse, reload projects, export XLSX/TXT reports, and manage saved calculations.'}
+                                    </p>
+                                </div>
+                            </button>
+
+                            {/* Card 4: Nutrition System Analysis */}
+                            <button
+                                type="button"
+                                onClick={() => navigateTo('analysis')}
+                                className="bg-white rounded-2xl border border-slate-200 hover:border-slate-300 p-6 min-h-[215px] flex flex-col justify-between text-left transition-colors group"
+                            >
+                                <div className="flex items-start justify-between w-full">
+                                    <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                                        </svg>
+                                    </div>
+                                    <span className="text-xs font-medium text-slate-500 tabular-nums">
+                                        {loc === 'uk'
+                                            ? `${activeAnalysisSystems.length + reports.length} систем до розбору`
+                                            : `${activeAnalysisSystems.length + reports.length} ready`}
+                                    </span>
+                                </div>
+                                <div className="space-y-2 mt-6 w-full">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <h2 className="text-lg font-bold text-slate-900">
+                                            {t('analysisTitle', language)}
+                                        </h2>
+                                        <span className="text-slate-400 group-hover:translate-x-1 group-hover:text-slate-700 transition-all">→</span>
+                                    </div>
+                                    <p className="text-sm text-slate-600 leading-relaxed">
+                                        {loc === 'uk'
+                                            ? 'Розбір системи на основі аналізу ґрунту: номенклатура, кількість добрив, складські залишки та реальна ціна.'
+                                            : 'Soil-driven audit of fertilizer nomenclature, tonnage, warehouse stock, and real cost.'}
+                                    </p>
+                                </div>
+                            </button>
+
+                            {/* Card 5: Reference Guides */}
+                            <button
+                                type="button"
+                                onClick={() => navigateTo('reference')}
+                                className="bg-white rounded-2xl border border-slate-200 hover:border-slate-300 p-6 min-h-[215px] flex flex-col justify-between text-left transition-colors group"
+                            >
+                                <div className="flex items-start justify-between w-full">
+                                    <div className="w-11 h-11 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+                                        </svg>
+                                    </div>
+                                    <span className="text-xs font-medium text-slate-500 tabular-nums">
+                                        {loc === 'uk' ? `Культур: ${CULTURES.length}` : `Crops: ${CULTURES.length}`}
+                                    </span>
+                                </div>
+                                <div className="space-y-2 mt-6 w-full">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <h2 className="text-lg font-bold text-slate-900">{t('reference', language)}</h2>
+                                        <span className="text-slate-400 group-hover:translate-x-1 group-hover:text-slate-700 transition-all">→</span>
+                                    </div>
+                                    <p className="text-sm text-slate-600 leading-relaxed">
+                                        {loc === 'uk'
+                                            ? 'Повна інформація по кожній культурі: коефіцієнти, графіки та формули розрахунку добрив.'
+                                            : 'Complete crop parameters, removal ratios, calculation formulas, and fertigation schedules.'}
+                                    </p>
+                                </div>
+                            </button>
+
+                            {/* Card 6: Databases */}
+                            <button
+                                type="button"
+                                onClick={() => openDatabaseTab('stock')}
+                                className="bg-white rounded-2xl border border-slate-200 hover:border-slate-300 p-6 min-h-[215px] flex flex-col justify-between text-left transition-colors group"
+                            >
+                                <div className="flex items-start justify-between w-full">
+                                    <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+                                        </svg>
+                                    </div>
+                                    <span className="text-xs font-medium text-slate-500">
+                                        {loc === 'uk' ? '4 бази даних' : '4 databases'}
+                                    </span>
+                                </div>
+                                <div className="space-y-2 mt-6 w-full">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <h2 className="text-lg font-bold text-slate-900">{t('databases', language)}</h2>
+                                        <span className="text-slate-400 group-hover:translate-x-1 group-hover:text-slate-700 transition-all">→</span>
+                                    </div>
+                                    <p className="text-sm text-slate-600 leading-relaxed">
+                                        {loc === 'uk'
+                                            ? 'Залишки на складі, сумісність добрив, реальні ціни та моніторинг, каталог усіх добрив.'
+                                            : 'Warehouse stock, tank-mix compatibility, real market price monitoring, and full catalog.'}
+                                    </p>
+                                </div>
+                            </button>
+                        </div>
+                    </main>
+                )}
+
+                {mainView === 'calculator' && (
+                    <main className="bg-white p-5 md:p-8 rounded-2xl border border-slate-200 space-y-6">
+                        {/* Mode Switcher + Actions Header */}
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
+                            <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-fit">
+                                <button
+                                    type="button"
+                                    onClick={() => openCalculatorInMode('single')}
+                                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                                        analysisMode !== 'group'
+                                            ? 'bg-white text-emerald-700 shadow-sm'
+                                            : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                >
+                                    {t('singleAnalysis', language)}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => openCalculatorInMode('group')}
+                                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                                        analysisMode === 'group'
+                                            ? 'bg-white text-emerald-700 shadow-sm'
+                                            : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                >
+                                    {t('groupAnalysis', language)}
+                                </button>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => navigateTo('analysis')}
+                                    className="px-3.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
+                                >
+                                    {t('analysisTitle', language)}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => navigateTo('landing')}
+                                    className="px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                                >
+                                    {t('navHome', language)}
+                                </button>
+                            </div>
+                        </div>
+
+                        {analysisMode === 'group' && (
+                            <div className="flex gap-2 overflow-x-auto pb-2 border-b border-slate-200">
+                                {analyses.map((a, i) => (
+                                    <button
+                                        key={i}
+                                        type="button"
+                                        onClick={() => setActiveAnalysisIndex(i)}
+                                        className={`py-2 px-4 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
+                                            activeAnalysisIndex === i
+                                                ? 'bg-emerald-600 text-white'
+                                                : 'text-slate-600 bg-slate-100 hover:bg-slate-200'
+                                        }`}
+                                    >
+                                        {a.fieldName || t('analysisTab', language, { index: i + 1 })}
+                                    </button>
+                                ))}
+                                <button
+                                    type="button"
+                                    onClick={() => setAnalyses([...analyses, { ...INITIAL_FORM_DATA }])}
+                                    className="text-emerald-700 hover:bg-emerald-50 font-bold px-4 py-2 rounded-lg border border-dashed border-emerald-300"
+                                >
+                                    +
+                                </button>
+                            </div>
+                        )}
+
+                        <Stepper
+                            currentStep={currentStep}
+                            steps={[t('step1', language), t('step2', language), t('step3', language), t('step4', language)]}
+                        />
+
+                        <div className="mt-6">
+                            {currentStep === 1 && (
+                                <Step1SoilAnalysis
+                                    onNext={handleNext}
+                                    onBack={() => navigateTo('landing')}
+                                    data={currentFormData}
+                                    onDataChange={updateCurrentAnalysis}
+                                    lang={language}
+                                />
+                            )}
+                            {currentStep === 2 && (
+                                <Step2CropYield
+                                    onBack={handleBack}
+                                    onCalculate={analysisMode === 'group' ? handleCalculateAll : handleCalculate}
+                                    data={currentFormData}
+                                    onDataChange={updateCurrentAnalysis}
+                                    isGroupMode={analysisMode === 'group'}
+                                    isCalculationDisabled={false}
+                                    lang={language}
+                                />
+                            )}
+                            {currentStep === 3 && (
+                                <Step3CalculationChoice
+                                    onBack={handleBack}
+                                    onSelect={handleSelectCalculation}
+                                    lang={language}
+                                />
+                            )}
+                            {currentStep === 4 && (results || groupResults[activeAnalysisIndex]) && calculationType && (
+                                <Step4Results
+                                    onReset={handleReset}
+                                    onBack={handleBack}
+                                    results={(analysisMode === 'group' ? groupResults[activeAnalysisIndex] : results)!}
+                                    type={calculationType}
+                                    formData={currentFormData}
+                                    cultureParams={CULTURE_PARAMS[currentFormData.culture]}
+                                    onSaveToHistory={handleSaveToHistory}
+                                    onSaveDownload={handleSaveDownload}
+                                    springFertilizer={
+                                        analysisMode === 'group'
+                                            ? (groupFertilizerSelections[activeAnalysisIndex]?.springFertilizer || createInitialSpringFertilizer())
+                                            : springFertilizer
+                                    }
+                                    setSpringFertilizer={
+                                        analysisMode === 'group'
+                                            ? val => setGroupFertilizerSelections(prev => {
+                                                const next = [...prev];
+                                                if (!next[activeAnalysisIndex]) next[activeAnalysisIndex] = createInitialSelections();
+                                                next[activeAnalysisIndex].springFertilizer = typeof val === 'function' ? val(next[activeAnalysisIndex].springFertilizer) : val;
+                                                return next;
+                                            })
+                                            : setSpringFertilizer
+                                    }
+                                    nitrogenFertilizer={
+                                        analysisMode === 'group'
+                                            ? (groupFertilizerSelections[activeAnalysisIndex]?.nitrogenFertilizer || 'ammonium-nitrate')
+                                            : nitrogenFertilizer
+                                    }
+                                    setNitrogenFertilizer={
+                                        analysisMode === 'group'
+                                            ? val => setGroupFertilizerSelections(prev => {
+                                                const next = [...prev];
+                                                if (!next[activeAnalysisIndex]) next[activeAnalysisIndex] = createInitialSelections();
+                                                next[activeAnalysisIndex].nitrogenFertilizer = typeof val === 'function' ? val(next[activeAnalysisIndex].nitrogenFertilizer) : val;
+                                                return next;
+                                            })
+                                            : setNitrogenFertilizer
+                                    }
+                                    basicFertilizers={
+                                        analysisMode === 'group'
+                                            ? (groupFertilizerSelections[activeAnalysisIndex]?.basicFertilizers || {})
+                                            : basicFertilizers
+                                    }
+                                    setBasicFertilizers={
+                                        analysisMode === 'group'
+                                            ? val => setGroupFertilizerSelections(prev => {
+                                                const next = [...prev];
+                                                if (!next[activeAnalysisIndex]) next[activeAnalysisIndex] = createInitialSelections();
+                                                next[activeAnalysisIndex].basicFertilizers = typeof val === 'function' ? val(next[activeAnalysisIndex].basicFertilizers) : val;
+                                                return next;
+                                            })
+                                            : setBasicFertilizers
+                                    }
+                                    selectedAmendment={
+                                        analysisMode === 'group'
+                                            ? (groupFertilizerSelections[activeAnalysisIndex]?.selectedAmendment || '')
+                                            : selectedAmendment
+                                    }
+                                    setSelectedAmendment={
+                                        analysisMode === 'group'
+                                            ? val => setGroupFertilizerSelections(prev => {
+                                                const next = [...prev];
+                                                if (!next[activeAnalysisIndex]) next[activeAnalysisIndex] = createInitialSelections();
+                                                next[activeAnalysisIndex].selectedAmendment = typeof val === 'function' ? val(next[activeAnalysisIndex].selectedAmendment) : val;
+                                                return next;
+                                            })
+                                            : setSelectedAmendment
+                                    }
+                                    complexFertilizer={
+                                        analysisMode === 'group'
+                                            ? (groupFertilizerSelections[activeAnalysisIndex]?.complexFertilizer || createInitialComplexFertilizer())
+                                            : complexFertilizer
+                                    }
+                                    setComplexFertilizer={
+                                        analysisMode === 'group'
+                                            ? val => setGroupFertilizerSelections(prev => {
+                                                const next = [...prev];
+                                                if (!next[activeAnalysisIndex]) next[activeAnalysisIndex] = createInitialSelections();
+                                                next[activeAnalysisIndex].complexFertilizer = typeof val === 'function' ? val(next[activeAnalysisIndex].complexFertilizer) : val;
+                                                return next;
+                                            })
+                                            : setComplexFertilizer
+                                    }
+                                    springFertilizerRate={
+                                        analysisMode === 'group'
+                                            ? (groupFertilizerSelections[activeAnalysisIndex]?.springFertilizerRate ?? null)
+                                            : springFertilizerRate
+                                    }
+                                    setSpringFertilizerRate={
+                                        analysisMode === 'group'
+                                            ? val => setGroupFertilizerSelections(prev => {
+                                                const next = [...prev];
+                                                if (!next[activeAnalysisIndex]) next[activeAnalysisIndex] = createInitialSelections();
+                                                next[activeAnalysisIndex].springFertilizerRate = val;
+                                                return next;
+                                            })
+                                            : setSpringFertilizerRate
+                                    }
+                                    isGroupMode={analysisMode === 'group'}
+                                    onSaveAllTxt={() => {}}
+                                    lang={language}
+                                    onOpenAnalysis={() => navigateTo('analysis')}
+                                    onRecord={handleRecordCalculation}
+                                    onOpenSaveModal={handleOpenSaveModal}
+                                    onContinue={handleContinue}
+                                    recordedIndices={recordedIndices}
+                                    activeAnalysisIndex={activeAnalysisIndex}
+                                />
+                            )}
+                        </div>
+                    </main>
+                )}
+
+                {mainView === 'schedules' && (
+                    <WeeklySchedulesView
+                        lang={language}
+                        activeSystems={activeAnalysisSystems}
+                        reports={reports}
+                        onBack={() => navigateTo('landing')}
+                        onOpenConstructor={() => openCalculatorInMode(analysisMode || 'single')}
+                        onOpenAnalysis={() => navigateTo('analysis')}
+                    />
+                )}
+
+                {mainView === 'analysis' && (
+                    <NutritionAnalysisView
+                        lang={language}
+                        activeSystems={activeAnalysisSystems}
+                        reports={reports}
+                        onBack={() => navigateTo('landing')}
+                        onOpenConstructor={() => openCalculatorInMode(analysisMode || 'single')}
+                        onOpenPricesDb={() => openDatabaseTab('prices')}
+                        onOpenStockDb={() => openDatabaseTab('stock')}
+                    />
+                )}
+
+                {mainView === 'reports' && (
+                    selectedReport ? (
+                        <ReportDetail
+                            report={selectedReport}
+                            onBack={() => setSelectedReport(null)}
+                            onEdit={handleEditReport}
+                            lang={language}
+                        />
+                    ) : (
+                        <ReportsList
+                            reports={reports}
+                            onView={setSelectedReport}
+                            onDelete={id => setReports(reports.filter(r => r.id !== id))}
+                            onNewCalculation={handleReset}
+                            onLoadReport={() => reportInputRef.current?.click()}
+                            lang={language}
+                        />
+                    )
+                )}
+
+                {mainView === 'reference' && (
+                    <ReferenceGuide
+                        lang={language}
+                        onBack={() => navigateTo('landing')}
+                        onSelectCulture={cultureKey => {
+                            if (!analysisMode) setAnalysisMode('single');
+                            updateCurrentAnalysis({ culture: cultureKey });
+                            setMainView('calculator');
+                            setCurrentStep(1);
+                        }}
+                    />
+                )}
+
+                {mainView === 'databases' && (
+                    <DatabasesHub
+                        lang={language}
+                        initialTab={dbInitialTab}
+                        onBack={() => navigateTo('landing')}
+                    />
+                )}
+            </div>
+
+            <footer className="border-t border-slate-200 bg-white py-5 text-center text-slate-500 text-xs">
                 <p>{t('footerText', language, { year: new Date().getFullYear() })}</p>
             </footer>
         </div>
