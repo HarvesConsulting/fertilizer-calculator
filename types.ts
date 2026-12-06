@@ -31,11 +31,26 @@ export interface FormData {
     magnesium: string;
     cec: string;
     amendment: string;
+    // Optional soil micronutrients (mg/kg)
+    boron?: string;
+    zinc?: string;
+    manganese?: string;
+    copper?: string;
+    iron?: string;
+    sulfur?: string;
+    molybdenum?: string;
+    // Optional base saturation (% of CEC)
+    baseSatK?: string;
+    baseSatCa?: string;
+    baseSatMg?: string;
 }
 
 export type BasicFertilizerSelections = {
     [element: string]: {
         selectedFertilizer: string;
+        catalogId?: string;
+        fertilizerName?: string;
+        manualRate?: number | null;
     };
 };
 
@@ -47,6 +62,9 @@ export interface ComplexFertilizer {
     mg: string;
     rate: string;
     enabled: boolean;
+    catalogId?: string;
+    name?: string;
+    isManualRate?: boolean;
 }
 
 export interface SpringFertilizer {
@@ -57,6 +75,8 @@ export interface SpringFertilizer {
     mg: string;
     enabled: boolean;
     kCompensation?: number;
+    catalogId?: string;
+    name?: string;
 }
 
 export interface SavedReport {
@@ -67,10 +87,15 @@ export interface SavedReport {
   calculationType: 'basic' | 'fertigation' | 'full';
   springFertilizer: SpringFertilizer;
   nitrogenFertilizer: string;
+  potassiumFertilizer?: string;
   basicFertilizers: BasicFertilizerSelections;
   selectedAmendment: string;
   complexFertilizer?: ComplexFertilizer;
   springFertilizerRate?: number | null;
+  fertigationRatios?: {
+    calciumFactor: number;
+    magnesiumFactor: number;
+  };
 }
 
 export type FertilizerCategory =
@@ -183,3 +208,16 @@ export interface ParsedWebOffer {
   inStock?: boolean | null;
   notes?: string;
 }
+
+export interface PriceParseTarget {
+  fertilizerId: string | null;
+  name: string;
+}
+
+export interface PriceParseRequest {
+  targets: PriceParseTarget[];
+  autoStart: boolean;
+  label?: string;
+  nonce: number;
+}
+

@@ -5,6 +5,8 @@ import type {
   FertilizerCatalogItem,
   FertilizerPriceItem,
   FertilizerStockItem,
+  PriceParseRequest,
+  PriceParseTarget,
   StockMovement,
 } from '../types';
 import {
@@ -14,6 +16,7 @@ import {
   INITIAL_PRICE_ITEMS,
   INITIAL_STOCK_ITEMS,
   INITIAL_STOCK_MOVEMENTS,
+  loadCatalogFromStorage,
   loadFromDbStorage,
   saveToDbStorage,
 } from '../data/fertilizerDatabases';
@@ -27,11 +30,19 @@ export type DatabaseTabId = 'stock' | 'compatibility' | 'prices' | 'catalog';
 
 interface DatabasesHubProps {
   lang: Language;
-  onBack: () => void;
   initialTab?: DatabaseTabId;
+  onTabChange?: (tab: DatabaseTabId) => void;
+  priceParseRequest?: PriceParseRequest | null;
+  analysisFertilizerTargets?: PriceParseTarget[];
 }
 
-export const DatabasesHub: React.FC<DatabasesHubProps> = ({ lang, onBack, initialTab = 'stock' }) => {
+export const DatabasesHub: React.FC<DatabasesHubProps> = ({
+  lang,
+  initialTab = 'stock',
+  onTabChange,
+  priceParseRequest = null,
+  analysisFertilizerTargets = [],
+}) => {
   const loc = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
   const [activeTab, setActiveTab] = useState<DatabaseTabId>(initialTab);
 
@@ -40,7 +51,7 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({ lang, onBack, initia
   }, [initialTab]);
 
   const [catalog, setCatalog] = useState<FertilizerCatalogItem[]>(() =>
-    loadFromDbStorage(DB_STORAGE_KEYS.CATALOG, INITIAL_FERTILIZER_CATALOG)
+    loadCatalogFromStorage()
   );
   const [stock, setStock] = useState<FertilizerStockItem[]>(() =>
     loadFromDbStorage(DB_STORAGE_KEYS.STOCK, INITIAL_STOCK_ITEMS)
@@ -360,23 +371,13 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({ lang, onBack, initia
   ];
 
   return (
-    <main className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 md:p-8 space-y-6">
+    <main className="bg-white rounded-2xl border border-slate-200 p-5 md:p-8 space-y-6">
       {/* Page header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+      <div className="border-b border-slate-200 pb-5">
         <div className="space-y-1 max-w-3xl">
           <h2 className="text-2xl font-bold text-slate-900 tracking-tight">{t('dbPageTitle', lang)}</h2>
           <p className="text-sm text-slate-600 leading-relaxed">{t('dbPageSubtitle', lang)}</p>
         </div>
-        <button
-          type="button"
-          onClick={onBack}
-          className="self-start md:self-auto inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-          </svg>
-          <span>{t('calculator', lang)}</span>
-        </button>
       </div>
 
       {/* 4 Databases Tab Switcher */}
@@ -387,7 +388,10 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({ lang, onBack, initia
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                setActiveTab(tab.id);
+                onTabChange?.(tab.id);
+              }}
               className={`px-3.5 py-2 text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 ${
                 isActive
                   ? 'bg-white text-emerald-700 shadow-sm'
@@ -435,6 +439,8 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({ lang, onBack, initia
             onLogPriceUpdate={handleLogPriceUpdate}
             onDeletePrice={handleDeletePrice}
             lang={lang}
+            parseRequest={priceParseRequest}
+            analysisTargets={analysisFertilizerTargets}
           />
         )}
         {activeTab === 'catalog' && (

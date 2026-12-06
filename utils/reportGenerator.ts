@@ -1,6 +1,10 @@
 
 import type { FormData, CalculationResults, CultureParams, ComplexFertilizer, SpringFertilizer, BasicFertilizerSelections } from '../types';
-import { calculateFertigationPlan } from './fertigationCalculator';
+import {
+    calculateBasicSuppliedNutrients,
+    calculateFertigationPlan,
+    subtractBasicSuppliedFromFertigationNeeds,
+} from './fertigationCalculator';
 import { AMENDMENTS, FERTIGATION_CULTURES, SIMPLE_FERTILIZERS, AMENDMENT_EFFECTS, CULTURES } from '../constants';
 import { Language, t, TranslationKey } from '../i18n';
 
@@ -13,6 +17,7 @@ export interface ReportData {
     cultureParams: CultureParams;
     springFertilizer: SpringFertilizer;
     nitrogenFertilizer: string;
+    potassiumFertilizer?: string;
     complexFertilizer: ComplexFertilizer;
     basicFertilizers: BasicFertilizerSelections;
     selectedAmendment: string;
@@ -76,7 +81,8 @@ export const generateTxtReport = (data: ReportData): string => {
     if (calculationType !== 'fertigation') {
         report += `---------- ${t('basicApplicationSection', lang)} ----------\n`;
         if (complexFertilizer?.enabled && parseFloat(complexFertilizer.rate) > 0) {
-            report += `${getNormalizedFertName(complexFertilizer.n, complexFertilizer.p2o5, complexFertilizer.k2o, complexFertilizer.cao, complexFertilizer.mg, t('complexFertilizer', lang), lang)}: ${complexFertilizer.rate} kg/ha\n`;
+            const fertLabel = complexFertilizer.name || getNormalizedFertName(complexFertilizer.n, complexFertilizer.p2o5, complexFertilizer.k2o, complexFertilizer.cao, complexFertilizer.mg, t('complexFertilizer', lang), lang);
+            report += `${fertLabel}: ${complexFertilizer.rate} kg/ha\n`;
         }
     }
     return report;
@@ -107,14 +113,16 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
     }));
 
     reports.forEach(report => {
-        const { formData, results, cultureParams, springFertilizer, nitrogenFertilizer, complexFertilizer, basicFertilizers, selectedAmendment, springFertilizerRate } = report;
+        const { formData, results, cultureParams, springFertilizer, nitrogenFertilizer, potassiumFertilizer, complexFertilizer, basicFertilizers, selectedAmendment, springFertilizerRate } = report;
         const area = parseFloat(formData.fieldArea) || 1;
         
         if (complexFertilizer?.enabled && parseFloat(complexFertilizer.rate) > 0) {
-            addValueToProcurement(preSeasonTotals, getNormalizedFertName(complexFertilizer.n, complexFertilizer.p2o5, complexFertilizer.k2o, complexFertilizer.cao, complexFertilizer.mg, t('complexFertilizer', lang), lang), parseFloat(complexFertilizer.rate) * area);
+            const cName = complexFertilizer.name || getNormalizedFertName(complexFertilizer.n, complexFertilizer.p2o5, complexFertilizer.k2o, complexFertilizer.cao, complexFertilizer.mg, t('complexFertilizer', lang), lang);
+            addValueToProcurement(preSeasonTotals, cName, parseFloat(complexFertilizer.rate) * area);
         }
         if (springFertilizer?.enabled && springFertilizerRate && springFertilizerRate > 0) {
-            addValueToProcurement(preSeasonTotals, getNormalizedFertName(springFertilizer.n, springFertilizer.p, springFertilizer.k, springFertilizer.ca, springFertilizer.mg, t('springFertilizer', lang), lang), springFertilizerRate * area);
+            const sName = springFertilizer.name || getNormalizedFertName(springFertilizer.n, springFertilizer.p, springFertilizer.k, springFertilizer.ca, springFertilizer.mg, t('springFertilizer', lang), lang);
+            addValueToProcurement(preSeasonTotals, sName, springFertilizerRate * area);
         }
 
         let basicNeeds = [...results.basic];
@@ -147,15 +155,37 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
         }
 
         Object.keys(basicFertilizers).forEach(el => {
-            const fert = SIMPLE_FERTILIZERS[el]?.find(f => f.value.toString() === basicFertilizers[el]?.selectedFertilizer);
+            const sel = basicFertilizers[el];
+            const fert = SIMPLE_FERTILIZERS[el]?.find(f => f.value.toString() === sel?.selectedFertilizer);
+            const pct = fert ? fert.value : parseFloat(sel?.selectedFertilizer || '0');
+            const fertLabel = sel?.fertilizerName || fert?.label[lang];
             const n = basicNeeds.find(n => n.element === el)?.norm || 0;
-            if (fert && n > 0) addValueToProcurement(preSeasonTotals, fert.label[lang], (n / fert.value) * 100 * area);
+            const hasManual = Boolean(sel && sel.manualRate !== undefined);
+            const rateKgPerHa = hasManual
+                ? (n > 0 ? Math.max(0, sel.manualRate ?? 0) : 0)
+                : (pct > 0 && n > 0 ? (n / pct) * 100 : 0);
+            if (pct > 0 && fertLabel && rateKgPerHa > 0) {
+                addValueToProcurement(preSeasonTotals, fertLabel, rateKgPerHa * area);
+            }
         });
 
         const cKey = Object.keys(FERTIGATION_CULTURES).find(k => FERTIGATION_CULTURES[k].startsWith(results.culture));
-        if (cKey) {
-            const { weeklyPlan } = calculateFertigationPlan({ initialNeeds: results.fertigation, cultureKey: cKey, cultureParams, springFertilizer, nitrogenFertilizer, manualRate: springFertilizerRate });
-            const fNames = [nitrogenFertilizer === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang), t('phosphoricAcid', lang), t('potassiumSulfate', lang), t('calciumNitrate', lang), t('magnesiumSulfate', lang)];
+        if (cKey && report.calculationType !== 'basic') {
+            const effectiveFertigationNeeds = report.calculationType === 'full'
+                ? subtractBasicSuppliedFromFertigationNeeds(
+                    results.fertigation,
+                    calculateBasicSuppliedNutrients({
+                        basicNeeds: results.basic,
+                        formData,
+                        selectedAmendment,
+                        complexFertilizer,
+                        basicFertilizers,
+                    })
+                )
+                : results.fertigation;
+            const { weeklyPlan } = calculateFertigationPlan({ initialNeeds: effectiveFertigationNeeds, cultureKey: cKey, cultureParams, springFertilizer, nitrogenFertilizer, potassiumFertilizer, manualRate: springFertilizerRate });
+            const kName = potassiumFertilizer === 'potassium-nitrate' ? t('potassiumNitrate', lang) : t('potassiumSulfate', lang);
+            const fNames = [nitrogenFertilizer === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang), t('phosphoricAcid', lang), kName, t('calciumNitrate', lang), t('magnesiumSulfate', lang)];
             const baseDate = formData.sowingDate ? new Date(formData.sowingDate) : new Date();
             weeklyPlan.forEach(w => {
                 const monthIndex = new Date(baseDate.getTime() + (w.week-1)*7*24*60*60*1000).getMonth();
@@ -230,7 +260,7 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
     addCorporateHeader(aoa, t('detailsSheet', lang));
     
     reports.forEach((report, idx) => {
-        const { formData, results, cultureParams, springFertilizer, nitrogenFertilizer, complexFertilizer, basicFertilizers, selectedAmendment, springFertilizerRate } = report;
+        const { formData, results, cultureParams, springFertilizer, nitrogenFertilizer, potassiumFertilizer, complexFertilizer, basicFertilizers, selectedAmendment, springFertilizerRate } = report;
         const area = parseFloat(formData.fieldArea) || 1;
         const cultureName = CULTURES.find(c => c.key === formData.culture)?.name[lang] || formData.culture;
 
@@ -267,7 +297,7 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
             }
 
             if (complexFertilizer?.enabled && parseFloat(complexFertilizer.rate) > 0) {
-                const n = getNormalizedFertName(complexFertilizer.n, complexFertilizer.p2o5, complexFertilizer.k2o, complexFertilizer.cao, complexFertilizer.mg, t('complexFertilizer', lang), lang);
+                const n = complexFertilizer.name || getNormalizedFertName(complexFertilizer.n, complexFertilizer.p2o5, complexFertilizer.k2o, complexFertilizer.cao, complexFertilizer.mg, t('complexFertilizer', lang), lang);
                 const r = parseFloat(complexFertilizer.rate);
                 aoa.push([t('complexFertilizer', lang), n, r, r * area]);
                 const sup = { 
@@ -280,10 +310,16 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
             }
             
             needs.filter(n => n.element !== 'Меліорант' && n.norm > 0).forEach(n => {
-                const f = SIMPLE_FERTILIZERS[n.element]?.find(f => f.value.toString() === basicFertilizers[n.element]?.selectedFertilizer);
-                if (f) {
-                    const r = (n.norm / f.value) * 100;
-                    aoa.push([`${t('fertilizerLabel', lang)} (${n.element})`, f.label[lang], parseFloat(r.toFixed(1)), parseFloat((r * area).toFixed(1))]);
+                const sel = basicFertilizers[n.element];
+                const f = SIMPLE_FERTILIZERS[n.element]?.find(f => f.value.toString() === sel?.selectedFertilizer);
+                const pct = f ? f.value : parseFloat(sel?.selectedFertilizer || '0');
+                const fertLabel = sel?.fertilizerName ? `${sel.fertilizerName} (${pct}%)` : f?.label[lang];
+                const hasManual = Boolean(sel && sel.manualRate !== undefined);
+                const r = hasManual
+                    ? Math.max(0, sel.manualRate ?? 0)
+                    : (pct > 0 ? (n.norm / pct) * 100 : 0);
+                if (pct > 0 && fertLabel && r > 0) {
+                    aoa.push([`${t('fertilizerLabel', lang)} (${n.element})`, fertLabel, parseFloat(r.toFixed(1)), parseFloat((r * area).toFixed(1))]);
                 }
             });
         }
@@ -293,14 +329,27 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
             aoa.push([`[2] ${t('fertigationProgramSection', lang).toUpperCase()}`]);
             aoa.push(["-------------------------------------------------------------------------------------------------"]);
             if (springFertilizer?.enabled && springFertilizerRate && springFertilizerRate > 0) {
-                const n = getNormalizedFertName(springFertilizer.n, springFertilizer.p, springFertilizer.k, springFertilizer.ca, springFertilizer.mg, t('springFertilizer', lang), lang);
+                const n = springFertilizer.name || getNormalizedFertName(springFertilizer.n, springFertilizer.p, springFertilizer.k, springFertilizer.ca, springFertilizer.mg, t('springFertilizer', lang), lang);
                 aoa.push([t('springFertilizer', lang), n, springFertilizerRate, springFertilizerRate * area]);
                 aoa.push([]);
             }
             const cK = Object.keys(FERTIGATION_CULTURES).find(k => FERTIGATION_CULTURES[k].startsWith(results.culture));
             if (cK) {
-                const { weeklyPlan, totals } = calculateFertigationPlan({ initialNeeds: results.fertigation, cultureKey: cK, cultureParams, springFertilizer, nitrogenFertilizer, manualRate: springFertilizerRate });
-                const fNs = [nitrogenFertilizer === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang), t('phosphoricAcid', lang), t('potassiumSulfate', lang), t('calciumNitrate', lang), t('magnesiumSulfate', lang)];
+                const effectiveFertigationNeeds = report.calculationType === 'full'
+                    ? subtractBasicSuppliedFromFertigationNeeds(
+                        results.fertigation,
+                        calculateBasicSuppliedNutrients({
+                            basicNeeds: results.basic,
+                            formData,
+                            selectedAmendment,
+                            complexFertilizer,
+                            basicFertilizers,
+                        })
+                    )
+                    : results.fertigation;
+                const { weeklyPlan, totals } = calculateFertigationPlan({ initialNeeds: effectiveFertigationNeeds, cultureKey: cK, cultureParams, springFertilizer, nitrogenFertilizer, potassiumFertilizer, manualRate: springFertilizerRate });
+                const kName = potassiumFertilizer === 'potassium-nitrate' ? t('potassiumNitrate', lang) : t('potassiumSulfate', lang);
+                const fNs = [nitrogenFertilizer === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang), t('phosphoricAcid', lang), kName, t('calciumNitrate', lang), t('magnesiumSulfate', lang)];
                 
                 aoa.push([t('week', lang), t('dateRangeHeader', lang), ...fNs.map(n => `${n} (kg/ha)`)]);
                 weeklyPlan.forEach(w => {

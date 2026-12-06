@@ -94,7 +94,7 @@ export const FertigationChart: React.FC<FertigationChartProps> = ({ data, labels
                         <div className="w-3 h-3 rounded-sm mr-2" style={{ backgroundColor: COLORS[i] }}></div>
                         <span className="flex-grow">{labels[i]}:</span>
                         <span className="font-semibold">{weekData[key].toFixed(1)} kg/ha</span>
-                        <span className="font-bold text-indigo-700 ml-2">({(weekData[key] * fieldArea).toFixed(1)} kg)</span>
+                        <span className="font-bold text-emerald-700 ml-2">({(weekData[key] * fieldArea).toFixed(1)} kg)</span>
                     </div>
                 ))}
             </div>
@@ -190,7 +190,7 @@ export const FertigationChart: React.FC<FertigationChartProps> = ({ data, labels
                                 y="0" 
                                 width={barWidth} 
                                 height={chartHeight} 
-                                fill={tooltip?.week === weekData.week ? "rgba(99, 102, 241, 0.3)" : "transparent"} 
+                                fill={tooltip?.week === weekData.week ? "rgba(16, 185, 129, 0.12)" : "transparent"} 
                             />
                             {KEYS.map((key, i) => {
                                 const barHeight = chartHeight - yScale(weekData[key]);

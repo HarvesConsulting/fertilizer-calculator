@@ -3,11 +3,12 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import type { FormData } from '../types';
 import { StyledFormField } from './StyledFormField';
 import { DropdownButton, DropdownAction } from './SaveButtonDropdown';
+import { FormulaAdvisorSection } from './FormulaAdvisorSection';
 import { Language, t } from '../i18n';
 
 interface Step1Props {
     onNext: () => void;
-    onBack: () => void;
+    onBack?: () => void;
     data: FormData;
     onDataChange: (newData: Partial<FormData>) => void;
     lang: Language;
@@ -21,6 +22,16 @@ interface SoilValues {
     magnesium: string;
     ph: string;
     cec: string;
+    boron: string;
+    zinc: string;
+    manganese: string;
+    copper: string;
+    iron: string;
+    sulfur: string;
+    molybdenum: string;
+    baseSatK: string;
+    baseSatCa: string;
+    baseSatMg: string;
 }
 
 interface SavedSoilSnapshot extends SoilValues {
@@ -39,6 +50,16 @@ const DEFAULT_SOIL_VALUES: SoilValues = {
     magnesium: '100',
     ph: '7.0',
     cec: '15',
+    boron: '',
+    zinc: '',
+    manganese: '',
+    copper: '',
+    iron: '',
+    sulfur: '',
+    molybdenum: '',
+    baseSatK: '',
+    baseSatCa: '',
+    baseSatMg: '',
 };
 
 const SOIL_KEYS: (keyof SoilValues)[] = [
@@ -49,6 +70,16 @@ const SOIL_KEYS: (keyof SoilValues)[] = [
     'magnesium',
     'ph',
     'cec',
+    'boron',
+    'zinc',
+    'manganese',
+    'copper',
+    'iron',
+    'sulfur',
+    'molybdenum',
+    'baseSatK',
+    'baseSatCa',
+    'baseSatMg',
 ];
 
 function extractSoilValues(source: Partial<FormData> | Record<string, unknown>): SoilValues {
@@ -60,6 +91,16 @@ function extractSoilValues(source: Partial<FormData> | Record<string, unknown>):
         magnesium: String(source.magnesium ?? ''),
         ph: String(source.ph ?? ''),
         cec: String(source.cec ?? ''),
+        boron: String(source.boron ?? ''),
+        zinc: String(source.zinc ?? ''),
+        manganese: String(source.manganese ?? ''),
+        copper: String(source.copper ?? ''),
+        iron: String(source.iron ?? ''),
+        sulfur: String(source.sulfur ?? ''),
+        molybdenum: String(source.molybdenum ?? ''),
+        baseSatK: String(source.baseSatK ?? ''),
+        baseSatCa: String(source.baseSatCa ?? ''),
+        baseSatMg: String(source.baseSatMg ?? ''),
     };
 }
 
@@ -148,6 +189,16 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, 
         data.magnesium,
         data.ph,
         data.cec,
+        data.boron,
+        data.zinc,
+        data.manganese,
+        data.copper,
+        data.iron,
+        data.sulfur,
+        data.molybdenum,
+        data.baseSatK,
+        data.baseSatCa,
+        data.baseSatMg,
     ]);
 
     const hasSavedData = savedSnapshot !== null;
@@ -159,8 +210,98 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, 
         onDataChange({ [name]: value });
     };
 
+    const parseSoilNumber = (raw: string | undefined): number | null => {
+        if (raw === undefined || raw === null) return null;
+        const normalized = String(raw).trim().replace(',', '.');
+        if (!normalized) return null;
+        const num = Number(normalized);
+        return Number.isFinite(num) ? num : null;
+    };
+
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+
+        const requiredFields: { key: keyof SoilValues; label: string }[] = [
+            { key: 'nitrogenAnalysis', label: t('nitrogenAnalysisLabel', lang) },
+            { key: 'phosphorus', label: t('phosphorusLabel', lang) },
+            { key: 'potassium', label: t('potassiumLabel', lang) },
+            { key: 'calcium', label: t('calciumLabel', lang) },
+            { key: 'magnesium', label: t('magnesiumLabel', lang) },
+            { key: 'ph', label: t('phLabel', lang) },
+            { key: 'cec', label: t('cecLabel', lang) },
+        ];
+
+        const normalizedPatch: Partial<FormData> = {};
+
+        for (const field of requiredFields) {
+            const raw = currentSoilValues[field.key];
+            const num = parseSoilNumber(raw);
+            if (num === null || num < 0) {
+                showFeedback('error', t('soilValidationRequiredError', lang, { field: field.label }));
+                document.getElementById(field.key)?.focus();
+                return;
+            }
+            if (field.key === 'ph' && (num < 0 || num > 14)) {
+                showFeedback('error', t('soilValidationPhRangeError', lang));
+                document.getElementById('ph')?.focus();
+                return;
+            }
+            const dotVal = raw.trim().replace(',', '.');
+            if (dotVal !== raw) {
+                normalizedPatch[field.key] = dotVal;
+            }
+        }
+
+        const baseSatFields: { key: keyof SoilValues; label: string }[] = [
+            { key: 'baseSatK', label: t('baseSatKLabel', lang) },
+            { key: 'baseSatCa', label: t('baseSatCaLabel', lang) },
+            { key: 'baseSatMg', label: t('baseSatMgLabel', lang) },
+        ];
+
+        for (const field of baseSatFields) {
+            const raw = currentSoilValues[field.key].trim();
+            if (!raw) continue;
+            const num = parseSoilNumber(raw);
+            if (num === null || num < 0 || num > 100) {
+                showFeedback('error', t('soilValidationBaseSatRangeError', lang, { field: field.label }));
+                document.getElementById(`opt-${field.key}`)?.focus();
+                return;
+            }
+            const dotVal = raw.replace(',', '.');
+            if (dotVal !== currentSoilValues[field.key]) {
+                normalizedPatch[field.key] = dotVal;
+            }
+        }
+
+        const microFields: { key: keyof SoilValues; label: string }[] = [
+            { key: 'sulfur', label: t('sulfurLabel', lang) },
+            { key: 'boron', label: t('boronLabel', lang) },
+            { key: 'zinc', label: t('zincLabel', lang) },
+            { key: 'manganese', label: t('manganeseLabel', lang) },
+            { key: 'copper', label: t('copperLabel', lang) },
+            { key: 'iron', label: t('ironLabel', lang) },
+            { key: 'molybdenum', label: t('molybdenumLabel', lang) },
+        ];
+
+        for (const field of microFields) {
+            const raw = currentSoilValues[field.key].trim();
+            if (!raw) continue;
+            const num = parseSoilNumber(raw);
+            if (num === null || num < 0) {
+                showFeedback('error', t('soilValidationOptionalNegativeError', lang, { field: field.label }));
+                document.getElementById(`opt-${field.key}`)?.focus();
+                return;
+            }
+            const dotVal = raw.replace(',', '.');
+            if (dotVal !== currentSoilValues[field.key]) {
+                normalizedPatch[field.key] = dotVal;
+            }
+        }
+
+        if (Object.keys(normalizedPatch).length > 0) {
+            onDataChange(normalizedPatch);
+        }
+
         onNext();
     };
 
@@ -210,6 +351,18 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, 
     };
 
     const handleCopyData = async () => {
+        const optionalLines: string[] = [];
+        if (currentSoilValues.baseSatK) optionalLines.push(`• ${t('baseSatKLabel', lang)}: ${currentSoilValues.baseSatK}%`);
+        if (currentSoilValues.baseSatCa) optionalLines.push(`• ${t('baseSatCaLabel', lang)}: ${currentSoilValues.baseSatCa}%`);
+        if (currentSoilValues.baseSatMg) optionalLines.push(`• ${t('baseSatMgLabel', lang)}: ${currentSoilValues.baseSatMg}%`);
+        if (currentSoilValues.sulfur) optionalLines.push(`• ${t('sulfurLabel', lang)}: ${currentSoilValues.sulfur} mg/kg`);
+        if (currentSoilValues.boron) optionalLines.push(`• ${t('boronLabel', lang)}: ${currentSoilValues.boron} mg/kg`);
+        if (currentSoilValues.zinc) optionalLines.push(`• ${t('zincLabel', lang)}: ${currentSoilValues.zinc} mg/kg`);
+        if (currentSoilValues.manganese) optionalLines.push(`• ${t('manganeseLabel', lang)}: ${currentSoilValues.manganese} mg/kg`);
+        if (currentSoilValues.copper) optionalLines.push(`• ${t('copperLabel', lang)}: ${currentSoilValues.copper} mg/kg`);
+        if (currentSoilValues.iron) optionalLines.push(`• ${t('ironLabel', lang)}: ${currentSoilValues.iron} mg/kg`);
+        if (currentSoilValues.molybdenum) optionalLines.push(`• ${t('molybdenumLabel', lang)}: ${currentSoilValues.molybdenum} mg/kg`);
+
         const summaryLines = [
             `${t('soilAnalysis', lang)}:`,
             `• ${t('nitrogenAnalysisLabel', lang)}: ${currentSoilValues.nitrogenAnalysis} mg/kg`,
@@ -219,6 +372,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, 
             `• ${t('magnesiumLabel', lang)}: ${currentSoilValues.magnesium} mg/kg`,
             `• ${t('phLabel', lang)}: ${currentSoilValues.ph}`,
             `• ${t('cecLabel', lang)}: ${currentSoilValues.cec} mg-eq/100g`,
+            ...optionalLines,
         ].join('\n');
 
         try {
@@ -314,17 +468,16 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, 
     const dropdownHeader = savedSnapshot ? (
         <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
-                    <span className={`h-2 w-2 rounded-full ${isCurrentMatchingSaved ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-600">
                     {t('savedStatusHeader', lang)}
                 </span>
                 {formattedSavedTime && (
-                    <span className="text-[11px] text-slate-500 font-medium">
+                    <span className="text-[11px] text-slate-500 font-medium tabular-nums">
                         {t('savedAtTime', lang, { time: formattedSavedTime })}
                     </span>
                 )}
             </div>
-            <div className="grid grid-cols-4 gap-1.5 text-[11px] text-slate-700 bg-white border border-slate-200 rounded-lg px-2.5 py-2">
+            <div className="grid grid-cols-4 gap-1.5 text-[11px] text-slate-700 bg-white border border-slate-200 rounded-lg px-2.5 py-2 tabular-nums">
                 <div><span className="text-slate-400">N:</span> <span className="font-semibold">{savedSnapshot.nitrogenAnalysis}</span></div>
                 <div><span className="text-slate-400">P:</span> <span className="font-semibold">{savedSnapshot.phosphorus}</span></div>
                 <div><span className="text-slate-400">K:</span> <span className="font-semibold">{savedSnapshot.potassium}</span></div>
@@ -351,8 +504,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, 
         </div>
     ) : (
         <div className="space-y-1">
-            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                <span className="h-2 w-2 rounded-full bg-slate-300" />
+            <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                 {t('noSavedStatusHeader', lang)}
             </div>
             <p className="text-xs text-slate-500 leading-snug">{t('noSavedStatusHint', lang)}</p>
@@ -360,40 +512,35 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, 
     );
 
     const statusBadge = justSaved ? (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold rounded-md bg-emerald-600 text-white shadow-sm">
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
-            {t('savedBadge', lang)}
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold rounded bg-emerald-600 text-white">
+            ✓ {t('savedBadge', lang)}
         </span>
     ) : isCurrentMatchingSaved ? (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+        <span className="inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
             {t('savedBadge', lang)}
         </span>
     ) : hasSavedData ? (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-md bg-amber-50 text-amber-800 border border-amber-200">
-            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+        <span className="inline-flex items-center px-2 py-0.5 text-xs font-medium rounded bg-amber-50 text-amber-800 border border-amber-200">
             {t('templateBadge', lang)}
         </span>
     ) : null;
 
     const buttonStyleClass = justSaved
-        ? 'w-full sm:w-auto inline-flex justify-center items-center gap-2 bg-emerald-50 text-emerald-800 font-semibold py-3 px-4 rounded-lg hover:bg-emerald-100 transition-all duration-300 border-2 border-emerald-500 shadow-sm ring-4 ring-emerald-500/15'
+        ? 'w-full sm:w-auto inline-flex justify-center items-center gap-2 bg-emerald-50 text-emerald-800 font-semibold py-2.5 px-4 rounded-lg hover:bg-emerald-100 transition-colors border border-emerald-500'
         : isCurrentMatchingSaved
-            ? 'w-full sm:w-auto inline-flex justify-center items-center gap-2 bg-white text-slate-800 font-semibold py-3 px-4 rounded-lg hover:bg-slate-50 transition-all duration-300 border border-emerald-400 shadow-sm'
-            : 'w-full sm:w-auto inline-flex justify-center items-center gap-2 bg-white text-slate-700 font-semibold py-3 px-4 rounded-lg hover:bg-slate-50 transition-all duration-300 border border-slate-300 shadow-sm';
+            ? 'w-full sm:w-auto inline-flex justify-center items-center gap-2 bg-white text-slate-800 font-semibold py-2.5 px-4 rounded-lg hover:bg-slate-50 transition-colors border border-emerald-400'
+            : 'w-full sm:w-auto inline-flex justify-center items-center gap-2 bg-white text-slate-700 font-semibold py-2.5 px-4 rounded-lg hover:bg-slate-50 transition-colors border border-slate-300';
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-8">
-            <h2 className="text-2xl font-semibold text-slate-800 border-b pb-4 mb-6">{t('step1Title', lang)}</h2>
+        <form onSubmit={handleSubmit} noValidate className="space-y-8">
+            <h2 className="text-xl font-bold text-slate-900 border-b border-slate-200 pb-4">{t('step1Title', lang)}</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <StyledFormField label={t('nitrogenAnalysisLabel', lang)} name="nitrogenAnalysis" value={data.nitrogenAnalysis} onChange={handleChange} unit="mg/kg" />
                 <StyledFormField label={t('phosphorusLabel', lang)} name="phosphorus" value={data.phosphorus} onChange={handleChange} unit="mg/kg" />
                 <StyledFormField label={t('potassiumLabel', lang)} name="potassium" value={data.potassium} onChange={handleChange} unit="mg/kg" />
                 <StyledFormField label={t('calciumLabel', lang)} name="calcium" value={data.calcium} onChange={handleChange} unit="mg/kg" />
                 <StyledFormField label={t('magnesiumLabel', lang)} name="magnesium" value={data.magnesium} onChange={handleChange} unit="mg/kg" />
-                <StyledFormField label={t('phLabel', lang)} name="ph" value={data.ph} onChange={handleChange} unit="" step="0.1" max="14" />
+                <StyledFormField label={t('phLabel', lang)} name="ph" value={data.ph} onChange={handleChange} unit="" step="any" max="14" />
                 <StyledFormField 
                     label={t('cecLabel', lang)}
                     name="cec" 
@@ -404,11 +551,17 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, 
                 />
             </div>
 
+            <FormulaAdvisorSection
+                data={data}
+                onDataChange={onDataChange}
+                lang={lang}
+            />
+
             {feedback && (
                 <div
                     role="status"
                     aria-live="polite"
-                    className={`flex items-center justify-between gap-3 px-4 py-3 rounded-lg border text-sm font-medium transition-all duration-300 ${
+                    className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-sm font-medium transition-colors ${
                         feedback.type === 'error'
                             ? 'bg-rose-50 border-rose-200 text-rose-800'
                             : feedback.type === 'saved' || feedback.type === 'loaded' || feedback.type === 'copied'
@@ -441,15 +594,8 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, 
                 </div>
             )}
 
-             <div className="flex flex-col sm:flex-row justify-between items-center gap-4 pt-8 border-t mt-8">
-                <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-                     <button
-                        type="button"
-                        onClick={onBack}
-                        className="bg-slate-300 text-slate-800 font-bold py-3 px-6 rounded-lg hover:bg-slate-400 transition duration-300 w-full sm:w-auto"
-                    >
-                        {t('backButton', lang)}
-                    </button>
+             <div className="flex flex-col sm:flex-row justify-between items-center gap-3 pt-6 border-t border-slate-200">
+                <div className="w-full sm:w-auto">
                     <DropdownButton
                         actions={dataActions}
                         buttonLabel={t('dataActionsButton', lang)}
@@ -464,7 +610,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, 
                 </div>
                 <button
                     type="submit"
-                    className="w-full sm:w-auto bg-emerald-600 text-white font-bold py-3 px-10 rounded-lg hover:bg-emerald-700 transition duration-300 shadow-sm text-lg"
+                    className="w-full sm:w-auto bg-emerald-600 text-white font-semibold py-2.5 px-8 rounded-lg hover:bg-emerald-700 transition-colors text-base"
                 >
                     {t('nextButton', lang)}
                 </button>

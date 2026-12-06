@@ -1,270 +1,1288 @@
-import React, { useMemo, useState } from 'react';
-import type {
-  CalculationResults,
-  FormData,
-  SavedReport,
-  SpringFertilizer,
-} from '../types';
-import { CULTURES, CULTURE_PARAMS, FERTIGATION_CULTURES } from '../constants';
-import { calculateFertigationPlan } from '../utils/fertigationCalculator';
-import { calculateNutrientNeeds } from '../utils/nutrientCalculations';
-import { FertigationChart } from './FertigationChart';
-import { Language, t } from '../i18n';
-
-interface ActiveScheduleSystem {
-  label: string;
-  formData: FormData;
-  results: CalculationResults;
-  springFertilizer: SpringFertilizer;
-  nitrogenFertilizer: string;
-  springFertilizerRate: number | null;
-}
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { FertilizerCatalogItem, SavedReport } from '../types';
+import { CULTURES } from '../constants';
+import { loadCatalogFromStorage } from '../data/fertilizerDatabases';
+import {
+  extractSystemBreakdown,
+  savedReportToAnalysisSystem,
+} from './NutritionAnalysisView';
+import { Language } from '../i18n';
 
 interface WeeklySchedulesViewProps {
   lang: Language;
-  activeSystems: ActiveScheduleSystem[];
   reports: SavedReport[];
-  onBack: () => void;
   onOpenConstructor: () => void;
   onOpenAnalysis: () => void;
 }
 
+type OperationStatus = 'planned' | 'completed' | 'modified' | 'cancelled';
+
+interface ScheduleOverride {
+  date?: string; // YYYY-MM-DD
+  status?: OperationStatus;
+  rates?: Record<string, number>; // fertilizerKey -> rateKgPerHa
+}
+
+interface ScheduledFertilizerRow {
+  key: string;
+  fertilizerId: string | null;
+  name: string;
+  activeInfo: string;
+  rateKgPerHa: number;
+  totalKg: number;
+}
+
+interface ScheduledOperation {
+  opId: string;
+  reportId: string;
+  fieldTitle: string;
+  cultureKey: string;
+  cultureLabel: string;
+  areaHa: number;
+  stage: 'amendment' | 'basic' | 'starter' | 'fertigation';
+  stageLabel: string;
+  dateStr: string; // YYYY-MM-DD
+  dateObj: Date;
+  status: OperationStatus;
+  hasCustomSchedule: boolean;
+  fertilizers: ScheduledFertilizerRow[];
+}
+
+interface IsoWeekBucket {
+  weekKey: string; // e.g. 2027-W14
+  isoYear: number;
+  isoWeek: number;
+  weekStart: Date;
+  weekEnd: Date;
+  operations: ScheduledOperation[];
+  uniqueFieldCount: number;
+  activeOperationCount: number;
+  totalsByFertilizer: {
+    groupKey: string;
+    name: string;
+    activeInfo: string;
+    totalKg: number;
+  }[];
+}
+
+const OVERRIDES_STORAGE_KEY = 'agro-schedule-overrides-v1';
+
+const UK_WEEKDAYS = ['нд', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+const EN_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const ES_WEEKDAYS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+
+const UK_MONTHS = [
+  'Січень',
+  'Лютий',
+  'Березень',
+  'Квітень',
+  'Травень',
+  'Червень',
+  'Липень',
+  'Серпень',
+  'Вересень',
+  'Жовтень',
+  'Листопад',
+  'Грудень',
+];
+const EN_MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+const ES_MONTHS = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
+
+function parseDateInput(dateStr?: string): Date | null {
+  if (!dateStr) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr.trim());
+  if (match) {
+    const y = Number(match[1]);
+    const m = Number(match[2]) - 1;
+    const d = Number(match[3]);
+    const dt = new Date(y, m, d);
+    if (!Number.isNaN(dt.getTime())) return dt;
+  }
+  const parsed = new Date(dateStr);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+}
+
+function toYmd(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function addDays(d: Date, days: number): Date {
+  const copy = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  copy.setDate(copy.getDate() + days);
+  return copy;
+}
+
+function formatDmy(d: Date): string {
+  const day = String(d.getDate()).padStart(2, '0');
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  return `${day}.${m}.${d.getFullYear()}`;
+}
+
+function getIsoWeekInfo(date: Date): {
+  isoYear: number;
+  isoWeek: number;
+  weekStart: Date;
+  weekEnd: Date;
+  weekKey: string;
+} {
+  const target = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const dayNr = (target.getDay() + 6) % 7; // Monday = 0, Sunday = 6
+  const weekStart = addDays(target, -dayNr);
+  const weekEnd = addDays(weekStart, 6);
+
+  // Thursday in current week decides the ISO year
+  const thursday = addDays(weekStart, 3);
+  const isoYear = thursday.getFullYear();
+  const jan4 = new Date(isoYear, 0, 4);
+  const jan4DayNr = (jan4.getDay() + 6) % 7;
+  const firstMonday = addDays(jan4, -jan4DayNr);
+  const diffDays = Math.round((weekStart.getTime() - firstMonday.getTime()) / 86400000);
+  const isoWeek = 1 + Math.floor(diffDays / 7);
+  const weekKey = `${isoYear}-W${String(isoWeek).padStart(2, '0')}`;
+
+  return { isoYear, isoWeek, weekStart, weekEnd, weekKey };
+}
+
+function formatNumber(val: number, decimals = 1, loc: 'uk' | 'en' | 'es' = 'uk'): string {
+  return val.toLocaleString(loc === 'uk' ? 'uk-UA' : loc === 'es' ? 'es-ES' : 'en-US', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+}
+
+function formatQuantity(kg: number, loc: 'uk' | 'en' | 'es'): string {
+  if (kg >= 1000) {
+    const unit = loc === 'uk' ? 'т' : 't';
+    return `${formatNumber(kg / 1000, 2, loc)} ${unit}`;
+  }
+  const unit = loc === 'uk' ? 'кг' : 'kg';
+  return `${formatNumber(kg, 1, loc)} ${unit}`;
+}
+
+function formatRate(kgPerHa: number, loc: 'uk' | 'en' | 'es'): string {
+  if (kgPerHa >= 1000) {
+    const unit = loc === 'uk' ? 'т/га' : 't/ha';
+    return `${formatNumber(kgPerHa / 1000, 2, loc)} ${unit}`;
+  }
+  const unit = loc === 'uk' ? 'кг/га' : 'kg/ha';
+  return `${formatNumber(kgPerHa, 1, loc)} ${unit}`;
+}
+
+function formatCatalogComposition(item: FertilizerCatalogItem | undefined): string {
+  if (!item) return '';
+  const { n, p2o5, k2o, cao, mgo, s } = item.composition;
+  const parts: string[] = [];
+  if (n > 0) parts.push(`N ${n}%`);
+  if (p2o5 > 0) parts.push(`P₂O₅ ${p2o5}%`);
+  if (k2o > 0) parts.push(`K₂O ${k2o}%`);
+  if (cao > 0) parts.push(`CaO ${cao}%`);
+  if (mgo > 0) parts.push(`MgO ${mgo}%`);
+  if (s > 0) parts.push(`S ${s}%`);
+  return parts.join(' · ');
+}
+
+function loadOverrides(): Record<string, ScheduleOverride> {
+  try {
+    const raw = localStorage.getItem(OVERRIDES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
   lang,
-  activeSystems,
   reports,
-  onBack,
   onOpenConstructor,
   onOpenAnalysis,
 }) => {
-  const loc = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
+  const loc: 'uk' | 'en' | 'es' = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
 
-  const options = useMemo(() => {
-    const list: { id: string; label: string; sys: ActiveScheduleSystem }[] = [];
-    activeSystems.forEach((sys, i) => {
-      list.push({ id: `active-${i}`, label: sys.label, sys });
-    });
-    reports.forEach((rep) => {
-      const cropName =
-        CULTURES.find((c) => c.key === rep.formData.culture)?.name[lang] || rep.formData.culture;
-      const title = rep.formData.fieldName
-        ? `${rep.formData.fieldName} (${cropName})`
-        : cropName;
-      list.push({
-        id: `rep-${rep.id}`,
-        label: `${loc === 'uk' ? 'Збережено:' : 'Saved:'} ${title}`,
-        sys: {
-          label: title,
-          formData: rep.formData,
-          results: rep.results || calculateNutrientNeeds(rep.formData),
-          springFertilizer: rep.springFertilizer || {
-            n: '',
-            p: '',
-            k: '',
-            ca: '',
-            mg: '',
-            enabled: false,
-            kCompensation: 50,
-          },
-          nitrogenFertilizer: rep.nitrogenFertilizer || 'ammonium-nitrate',
-          springFertilizerRate: rep.springFertilizerRate ?? null,
-        },
-      });
-    });
-    return list;
-  }, [activeSystems, reports, lang, loc]);
-
-  const [selectedId, setSelectedId] = useState<string>(() => options[0]?.id || '');
-  const selected = useMemo(
-    () => options.find((o) => o.id === selectedId) || options[0] || null,
-    [options, selectedId]
+  const [catalog] = useState<FertilizerCatalogItem[]>(() => loadCatalogFromStorage());
+  const [overrides, setOverrides] = useState<Record<string, ScheduleOverride>>(() =>
+    loadOverrides()
   );
 
-  const schedulePlan = useMemo(() => {
-    if (!selected) return null;
-    const { formData, results, springFertilizer, nitrogenFertilizer, springFertilizerRate } =
-      selected.sys;
-    const cultureParams = CULTURE_PARAMS[formData.culture];
-    const cultureKey = Object.keys(FERTIGATION_CULTURES).find((key) =>
-      FERTIGATION_CULTURES[key as keyof typeof FERTIGATION_CULTURES].startsWith(formData.culture)
-    );
-    if (!cultureParams || !cultureKey) return null;
-
-    let effectiveStarterRate = springFertilizerRate;
-    if (springFertilizer.enabled && !effectiveStarterRate) {
-      const kPct = parseFloat(springFertilizer.k || '0');
-      const initK = results.fertigation.find((n) => n.element === 'K2O')?.norm ?? 0;
-      const comp = springFertilizer.kCompensation ?? 50;
-      if (kPct > 0 && initK > 0) {
-        effectiveStarterRate = Math.round(((initK * (comp / 100)) / kPct) * 100);
-      }
+  useEffect(() => {
+    try {
+      localStorage.setItem(OVERRIDES_STORAGE_KEY, JSON.stringify(overrides));
+    } catch (err) {
+      console.error('Failed to persist schedule overrides', err);
     }
+  }, [overrides]);
 
-    const plan = calculateFertigationPlan({
-      initialNeeds: results.fertigation,
-      cultureKey,
-      cultureParams,
-      springFertilizer,
-      nitrogenFertilizer,
-      manualRate: effectiveStarterRate ?? null,
+  // Filters & search
+  const [fieldFilter, setFieldFilter] = useState<string>('all');
+  const [cultureFilter, setCultureFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [weekFilter, setWeekFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
+  // Collapsed week tracking (empty set => all expanded by default)
+  const [collapsedWeeks, setCollapsedWeeks] = useState<Set<string>>(() => new Set());
+
+  // Inline editor state for an operation
+  const [editingOpId, setEditingOpId] = useState<string | null>(null);
+  const [editMode, setEditMode] = useState<'schedule' | 'modified'>('schedule');
+  const [draftDate, setDraftDate] = useState<string>('');
+  const [draftRates, setDraftRates] = useState<Record<string, string>>({});
+
+  // Printable ref for PDF export
+  const printContainerRef = useRef<HTMLDivElement>(null);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+
+  const catalogMaps = useMemo(() => {
+    const byId = new Map<string, FertilizerCatalogItem>();
+    const nameById = new Map<string, string>();
+    catalog.forEach((item) => {
+      byId.set(item.id, item);
+      nameById.set(item.id, item.name);
+    });
+    return { byId, nameById };
+  }, [catalog]);
+
+  // 1. Build ALL operations from ALL saved nutrition systems (reports)
+  const allOperations = useMemo<ScheduledOperation[]>(() => {
+    const ops: ScheduledOperation[] = [];
+
+    reports.forEach((rep) => {
+      const sys = savedReportToAnalysisSystem(rep, lang);
+      const breakdown = extractSystemBreakdown(sys, catalogMaps.nameById, lang, loc);
+      const areaHa = Math.max(0.01, parseFloat(rep.formData.fieldArea || '1') || 1);
+      const cultureLabel =
+        CULTURES.find((c) => c.key === rep.formData.culture)?.name[lang] ||
+        rep.formData.culture ||
+        '—';
+      const fieldTitle =
+        rep.formData.fieldName?.trim() ||
+        (loc === 'uk' ? `${cultureLabel} (поле)` : `${cultureLabel}`);
+
+      const anchorDate =
+        parseDateInput(rep.formData.sowingDate) ||
+        parseDateInput(rep.timestamp) ||
+        new Date();
+
+      const buildRowsFromEntries = (
+        filtered: typeof breakdown.entries
+      ): ScheduledFertilizerRow[] =>
+        filtered.map((entry) => {
+          const cat = entry.fertilizerId ? catalogMaps.byId.get(entry.fertilizerId) : undefined;
+          const resolvedName = cat?.name || entry.fallbackName;
+          const activeInfo = formatCatalogComposition(cat) || entry.note || '';
+          return {
+            key: entry.key,
+            fertilizerId: entry.fertilizerId,
+            name: resolvedName,
+            activeInfo,
+            rateKgPerHa: entry.rateKgPerHa,
+            totalKg: entry.rateKgPerHa * areaHa,
+          };
+        });
+
+      const applyOverride = (
+        opId: string,
+        defaultDate: Date,
+        stage: ScheduledOperation['stage'],
+        stageLabel: string,
+        rows: ScheduledFertilizerRow[]
+      ) => {
+        if (rows.length === 0) return;
+        const ov = overrides[opId];
+        const effectiveDateObj = parseDateInput(ov?.date) || defaultDate;
+        const effectiveDateStr = toYmd(effectiveDateObj);
+        const status: OperationStatus = ov?.status || 'planned';
+        const effectiveRows = rows.map((r) => {
+          const overrideRate = ov?.rates?.[r.key];
+          const finalRate =
+            typeof overrideRate === 'number' && !Number.isNaN(overrideRate) && overrideRate >= 0
+              ? overrideRate
+              : r.rateKgPerHa;
+          return {
+            ...r,
+            rateKgPerHa: finalRate,
+            totalKg: finalRate * areaHa,
+          };
+        });
+
+        ops.push({
+          opId,
+          reportId: rep.id,
+          fieldTitle,
+          cultureKey: rep.formData.culture,
+          cultureLabel,
+          areaHa,
+          stage,
+          stageLabel,
+          dateStr: effectiveDateStr,
+          dateObj: effectiveDateObj,
+          status,
+          hasCustomSchedule: Boolean(ov?.date || ov?.rates),
+          fertilizers: effectiveRows,
+        });
+      };
+
+      // Stage 1: Soil Amendment (default: 14 days before planting/sowing)
+      const amendEntries = breakdown.entries.filter((e) => e.stage === 'amendment');
+      if (amendEntries.length > 0) {
+        applyOverride(
+          `${rep.id}::amendment`,
+          addDays(anchorDate, -14),
+          'amendment',
+          loc === 'uk' ? 'Меліорація ґрунту' : loc === 'es' ? 'Enmienda del suelo' : 'Soil Amendment',
+          buildRowsFromEntries(amendEntries)
+        );
+      }
+
+      // Stage 2: Basic Application (default: 7 days before planting/sowing)
+      const basicEntries = breakdown.entries.filter((e) => e.stage === 'basic');
+      if (basicEntries.length > 0) {
+        applyOverride(
+          `${rep.id}::basic`,
+          addDays(anchorDate, -7),
+          'basic',
+          loc === 'uk' ? 'Основне внесення' : loc === 'es' ? 'Aplicación de fondo' : 'Basic Application',
+          buildRowsFromEntries(basicEntries)
+        );
+      }
+
+      // Stage 3: Starter Application (default: planting/sowing day)
+      const starterEntries = breakdown.entries.filter((e) => e.stage === 'starter');
+      if (starterEntries.length > 0) {
+        applyOverride(
+          `${rep.id}::starter`,
+          anchorDate,
+          'starter',
+          loc === 'uk' ? 'Стартове внесення' : loc === 'es' ? 'Fertilizante de arranque' : 'Starter Application',
+          buildRowsFromEntries(starterEntries)
+        );
+      }
+
+      // Stage 4: Weekly Fertigation applications
+      breakdown.weeklyFertigation.forEach((wf) => {
+        const fertRows: ScheduledFertilizerRow[] = wf.fertilizers.map((f) => {
+          const cat = catalogMaps.byId.get(f.fertilizerId);
+          return {
+            key: f.key,
+            fertilizerId: f.fertilizerId,
+            name: cat?.name || f.fallbackName,
+            activeInfo: formatCatalogComposition(cat) || f.activeInfo,
+            rateKgPerHa: f.rateKgPerHa,
+            totalKg: f.rateKgPerHa * areaHa,
+          };
+        });
+        applyOverride(
+          `${rep.id}::fert-w${wf.week}`,
+          addDays(anchorDate, (wf.week - 1) * 7),
+          'fertigation',
+          loc === 'uk'
+            ? `Фертигація · Тиждень ${wf.week}`
+            : loc === 'es'
+              ? `Fertirrigación · Semana ${wf.week}`
+              : `Fertigation · Week ${wf.week}`,
+          fertRows
+        );
+      });
     });
 
-    const area = Math.max(0.01, parseFloat(formData.fieldArea || '1') || 1);
-    const nLabel =
-      nitrogenFertilizer === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang);
-    const labels = [
-      nLabel,
-      t('phosphoricAcid', lang),
-      t('potassiumSulfate', lang),
-      t('calciumNitrate', lang),
-      t('magnesiumSulfate', lang),
-    ];
+    return ops.sort((a, b) => {
+      const diff = a.dateObj.getTime() - b.dateObj.getTime();
+      if (diff !== 0) return diff;
+      return a.fieldTitle.localeCompare(b.fieldTitle);
+    });
+  }, [reports, catalogMaps, overrides, lang, loc]);
 
-    return { plan, area, labels, formData };
-  }, [selected, lang]);
+  // Filter options
+  const fieldOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    allOperations.forEach((op) => {
+      if (!map.has(op.reportId)) map.set(op.reportId, op.fieldTitle);
+    });
+    return Array.from(map.entries()).map(([id, title]) => ({ id, title }));
+  }, [allOperations]);
 
-  return (
-    <main className="bg-white rounded-2xl border border-slate-200 p-5 md:p-8 space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 pb-5">
-        <div className="space-y-1 max-w-3xl">
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
-            {loc === 'uk' ? 'Тижневі графіки фертигації' : 'Weekly Fertigation Schedules'}
-          </h2>
-          <p className="text-sm text-slate-600">
-            {loc === 'uk'
-              ? 'Оперативний потижневий календар внесення водорозчинних добрив на площу та контроль розділення по баках.'
-              : 'Operational weekly fertigation schedule and seasonal quantities per hectare and field area.'}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onOpenAnalysis}
-            className="px-4 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap"
-          >
-            {t('analysisTitle', lang)}
-          </button>
+  const cultureOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    allOperations.forEach((op) => {
+      if (!map.has(op.cultureKey)) map.set(op.cultureKey, op.cultureLabel);
+    });
+    return Array.from(map.entries()).map(([key, label]) => ({ key, label }));
+  }, [allOperations]);
+
+  const allWeekOptions = useMemo(() => {
+    const map = new Map<string, { weekKey: string; isoWeek: number; label: string; sortTs: number }>();
+    allOperations.forEach((op) => {
+      const info = getIsoWeekInfo(op.dateObj);
+      if (!map.has(info.weekKey)) {
+        map.set(info.weekKey, {
+          weekKey: info.weekKey,
+          isoWeek: info.isoWeek,
+          label:
+            loc === 'uk'
+              ? `Тиждень ${info.isoWeek} (${formatDmy(info.weekStart).slice(0, 5)} – ${formatDmy(info.weekEnd)})`
+              : `Week ${info.isoWeek} (${formatDmy(info.weekStart).slice(0, 5)} – ${formatDmy(info.weekEnd)})`,
+          sortTs: info.weekStart.getTime(),
+        });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.sortTs - b.sortTs);
+  }, [allOperations, loc]);
+
+  // Filtered operations
+  const filteredOperations = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return allOperations.filter((op) => {
+      if (fieldFilter !== 'all' && op.reportId !== fieldFilter) return false;
+      if (cultureFilter !== 'all' && op.cultureKey !== cultureFilter) return false;
+      if (statusFilter !== 'all' && op.status !== statusFilter) return false;
+      if (weekFilter !== 'all') {
+        const info = getIsoWeekInfo(op.dateObj);
+        if (info.weekKey !== weekFilter) return false;
+      }
+      if (q) {
+        const matchesMeta =
+          op.fieldTitle.toLowerCase().includes(q) ||
+          op.cultureLabel.toLowerCase().includes(q) ||
+          op.stageLabel.toLowerCase().includes(q);
+        const matchesFert = op.fertilizers.some(
+          (f) =>
+            f.name.toLowerCase().includes(q) ||
+            f.activeInfo.toLowerCase().includes(q)
+        );
+        if (!matchesMeta && !matchesFert) return false;
+      }
+      return true;
+    });
+  }, [allOperations, fieldFilter, cultureFilter, statusFilter, weekFilter, searchQuery]);
+
+  // Group filtered operations into ISO week buckets
+  const weekBuckets = useMemo<IsoWeekBucket[]>(() => {
+    const map = new Map<string, IsoWeekBucket>();
+
+    filteredOperations.forEach((op) => {
+      const info = getIsoWeekInfo(op.dateObj);
+      let bucket = map.get(info.weekKey);
+      if (!bucket) {
+        bucket = {
+          weekKey: info.weekKey,
+          isoYear: info.isoYear,
+          isoWeek: info.isoWeek,
+          weekStart: info.weekStart,
+          weekEnd: info.weekEnd,
+          operations: [],
+          uniqueFieldCount: 0,
+          activeOperationCount: 0,
+          totalsByFertilizer: [],
+        };
+        map.set(info.weekKey, bucket);
+      }
+      bucket.operations.push(op);
+    });
+
+    const buckets = Array.from(map.values()).sort(
+      (a, b) => a.weekStart.getTime() - b.weekStart.getTime()
+    );
+
+    buckets.forEach((bucket) => {
+      const fieldIds = new Set<string>();
+      const fertMap = new Map<
+        string,
+        { groupKey: string; name: string; activeInfo: string; totalKg: number }
+      >();
+
+      let activeOps = 0;
+      bucket.operations.forEach((op) => {
+        fieldIds.add(op.reportId);
+        if (op.status === 'cancelled') return;
+        activeOps += 1;
+        op.fertilizers.forEach((f) => {
+          const gKey = f.fertilizerId || f.name.trim().toLowerCase();
+          const prev = fertMap.get(gKey);
+          if (prev) {
+            prev.totalKg += f.totalKg;
+          } else {
+            fertMap.set(gKey, {
+              groupKey: gKey,
+              name: f.name,
+              activeInfo: f.activeInfo,
+              totalKg: f.totalKg,
+            });
+          }
+        });
+      });
+
+      bucket.uniqueFieldCount = fieldIds.size;
+      bucket.activeOperationCount = activeOps;
+      bucket.totalsByFertilizer = Array.from(fertMap.values()).sort(
+        (a, b) => b.totalKg - a.totalKg
+      );
+    });
+
+    return buckets;
+  }, [filteredOperations]);
+
+  const toggleWeekCollapsed = (weekKey: string) => {
+    setCollapsedWeeks((prev) => {
+      const next = new Set(prev);
+      if (next.has(weekKey)) next.delete(weekKey);
+      else next.add(weekKey);
+      return next;
+    });
+  };
+
+  const expandAllWeeks = () => setCollapsedWeeks(new Set());
+  const collapseAllWeeks = () =>
+    setCollapsedWeeks(new Set(weekBuckets.map((b) => b.weekKey)));
+
+  const setOperationStatus = (opId: string, status: OperationStatus) => {
+    setOverrides((prev) => ({
+      ...prev,
+      [opId]: {
+        ...(prev[opId] || {}),
+        status,
+      },
+    }));
+    if (editingOpId === opId) setEditingOpId(null);
+  };
+
+  const openEditor = (op: ScheduledOperation, mode: 'schedule' | 'modified') => {
+    setEditingOpId(op.opId);
+    setEditMode(mode);
+    setDraftDate(op.dateStr);
+    const rateMap: Record<string, string> = {};
+    op.fertilizers.forEach((f) => {
+      rateMap[f.key] = String(f.rateKgPerHa);
+    });
+    setDraftRates(rateMap);
+  };
+
+  const saveEditor = (op: ScheduledOperation) => {
+    const parsedRates: Record<string, number> = {};
+    op.fertilizers.forEach((f) => {
+      const val = parseFloat(draftRates[f.key] || '');
+      if (!Number.isNaN(val) && val >= 0) {
+        parsedRates[f.key] = val;
+      }
+    });
+    setOverrides((prev) => ({
+      ...prev,
+      [op.opId]: {
+        ...(prev[op.opId] || {}),
+        date: draftDate || op.dateStr,
+        rates: parsedRates,
+        status: editMode === 'modified' ? 'modified' : (prev[op.opId]?.status || 'planned'),
+      },
+    }));
+    setEditingOpId(null);
+  };
+
+  const resetOperationOverride = (opId: string) => {
+    setOverrides((prev) => {
+      const next = { ...prev };
+      delete next[opId];
+      return next;
+    });
+    if (editingOpId === opId) setEditingOpId(null);
+  };
+
+  const exportElementToPdf = async (element: HTMLElement | null, filename: string) => {
+    const html2pdf = (window as any).html2pdf;
+    if (!element || !html2pdf) {
+      window.print();
+      return;
+    }
+    setIsExportingPdf(true);
+    try {
+      await html2pdf()
+        .set({
+          margin: [10, 10, 10, 10],
+          filename,
+          image: { type: 'jpeg', quality: 0.96 },
+          html2canvas: { scale: 2, useCORS: true, logging: false },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+          pagebreak: { mode: ['avoid-all', 'css', 'legacy'] },
+        })
+        .from(element)
+        .save();
+    } catch (err) {
+      console.error('PDF export failed, falling back to print', err);
+      window.print();
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
+  const exportAllPdf = () => {
+    // Expand all weeks temporarily or export current visible container
+    setCollapsedWeeks(new Set());
+    setTimeout(() => {
+      exportElementToPdf(
+        printContainerRef.current,
+        `grafik_dobryv_${toYmd(new Date())}.pdf`
+      );
+    }, 60);
+  };
+
+  const exportWeekPdf = (weekKey: string, isoWeek: number) => {
+    const el = document.getElementById(`week-card-${weekKey}`);
+    if (collapsedWeeks.has(weekKey)) {
+      setCollapsedWeeks((prev) => {
+        const next = new Set(prev);
+        next.delete(weekKey);
+        return next;
+      });
+      setTimeout(() => {
+        exportElementToPdf(el, `grafik_tyzhden_${isoWeek}_${weekKey}.pdf`);
+      }, 60);
+    } else {
+      exportElementToPdf(el, `grafik_tyzhden_${isoWeek}_${weekKey}.pdf`);
+    }
+  };
+
+  const getWeekdayShort = (d: Date) => {
+    const idx = d.getDay();
+    if (loc === 'uk') return UK_WEEKDAYS[idx];
+    if (loc === 'es') return ES_WEEKDAYS[idx];
+    return EN_WEEKDAYS[idx];
+  };
+
+  const getMonthYearLabel = (d: Date) => {
+    const m = d.getMonth();
+    const y = d.getFullYear();
+    if (loc === 'uk') return `${UK_MONTHS[m]} ${y} р.`;
+    if (loc === 'es') return `${ES_MONTHS[m]} ${y}`;
+    return `${EN_MONTHS[m]} ${y}`;
+  };
+
+  const getStatusMeta = (status: OperationStatus) => {
+    if (status === 'completed') {
+      return {
+        label:
+          loc === 'uk'
+            ? '✓ Виконано по плану'
+            : loc === 'es'
+              ? '✓ Realizado según plan'
+              : '✓ Completed as planned',
+        badgeClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+      };
+    }
+    if (status === 'modified') {
+      return {
+        label:
+          loc === 'uk'
+            ? '✎ Виконано зі змінами'
+            : loc === 'es'
+              ? '✎ Realizado con cambios'
+              : '✎ Completed with changes',
+        badgeClass: 'bg-amber-50 text-amber-800 border border-amber-200',
+      };
+    }
+    if (status === 'cancelled') {
+      return {
+        label:
+          loc === 'uk'
+            ? '✕ Скасовано'
+            : loc === 'es'
+              ? '✕ Cancelado'
+              : '✕ Cancelled',
+        badgeClass: 'bg-slate-100 text-slate-500 border border-slate-200',
+      };
+    }
+    return {
+      label:
+        loc === 'uk'
+          ? 'Заплановано'
+          : loc === 'es'
+            ? 'Planificado'
+            : 'Planned',
+      badgeClass: 'bg-slate-100 text-slate-700 border border-slate-200',
+    };
+  };
+
+  const getStageBadgeClass = (stage: ScheduledOperation['stage']) => {
+    if (stage === 'amendment') return 'bg-amber-50 text-amber-800 border border-amber-200';
+    if (stage === 'basic') return 'bg-indigo-50 text-indigo-700 border border-indigo-200';
+    if (stage === 'starter') return 'bg-teal-50 text-teal-700 border border-teal-200';
+    return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+  };
+
+  // Empty state when no saved systems exist
+  if (reports.length === 0) {
+    return (
+      <main className="bg-white rounded-2xl border border-slate-200 p-8 md:p-12 text-center space-y-4">
+        <h2 className="text-2xl font-bold text-slate-900">
+          {loc === 'uk'
+            ? 'Календарний графік внесення добрив'
+            : 'Weekly Fertilizer Application Schedule'}
+        </h2>
+        <p className="text-sm text-slate-600 max-w-xl mx-auto">
+          {loc === 'uk'
+            ? 'Немає збережених систем живлення для побудови тижневих графіків. Розрахуйте систему в Конструкторі та натисніть «Зберегти в історію», або завантажте збережений звіт.'
+            : 'No saved nutrition systems yet. Calculate a system in the Builder and click "Save to History" to generate weekly schedules.'}
+        </p>
+        <div className="flex flex-wrap justify-center gap-3 pt-2">
           <button
             type="button"
             onClick={onOpenConstructor}
-            className="px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap"
+            className="px-5 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors"
           >
-            {loc === 'uk' ? 'Редагувати в Конструкторі' : 'Open Builder'}
+            {loc === 'uk' ? 'Перейти в Конструктор' : 'Open Builder'}
           </button>
           <button
             type="button"
-            onClick={onBack}
-            className="px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
+            onClick={onOpenAnalysis}
+            className="px-5 py-2.5 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
           >
-            {t('navHome', lang)}
+            {loc === 'uk' ? 'Аналіз системи живлення' : 'Nutrition Analysis'}
           </button>
         </div>
-      </div>
+      </main>
+    );
+  }
 
-      {/* Selector */}
-      {options.length > 0 && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-            <label className="text-xs font-semibold text-slate-600 whitespace-nowrap">
-              {loc === 'uk' ? 'Обране поле / розрахунок:' : 'Selected field / plan:'}
-            </label>
+  return (
+    <main className="space-y-5">
+      {/* Top Filter & Actions Toolbar */}
+      <section className="bg-white rounded-2xl border border-slate-200 p-4 md:p-5 space-y-3">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 flex-1">
             <select
-              value={selected?.id || ''}
-              onChange={(e) => setSelectedId(e.target.value)}
-              className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-900"
+              value={fieldFilter}
+              onChange={(e) => setFieldFilter(e.target.value)}
+              aria-label={loc === 'uk' ? 'Фільтр по полях' : 'Filter by field'}
+              className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             >
-              {options.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.label}
+              <option value="all">{loc === 'uk' ? 'Усі поля' : 'All fields'}</option>
+              {fieldOptions.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.title}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={cultureFilter}
+              onChange={(e) => setCultureFilter(e.target.value)}
+              aria-label={loc === 'uk' ? 'Фільтр по культурах' : 'Filter by crop'}
+              className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            >
+              <option value="all">{loc === 'uk' ? 'Усі культури' : 'All crops'}</option>
+              {cultureOptions.map((c) => (
+                <option key={c.key} value={c.key}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label={loc === 'uk' ? 'Фільтр по статусах' : 'Filter by status'}
+              className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            >
+              <option value="all">{loc === 'uk' ? 'Усі статуси' : 'All statuses'}</option>
+              <option value="planned">{loc === 'uk' ? 'Заплановано' : 'Planned'}</option>
+              <option value="completed">{loc === 'uk' ? 'Виконано по плану' : 'Completed as planned'}</option>
+              <option value="modified">{loc === 'uk' ? 'Виконано зі змінами' : 'Completed with changes'}</option>
+              <option value="cancelled">{loc === 'uk' ? 'Скасовано' : 'Cancelled'}</option>
+            </select>
+
+            <select
+              value={weekFilter}
+              onChange={(e) => setWeekFilter(e.target.value)}
+              aria-label={loc === 'uk' ? 'Фільтр по тижнях' : 'Filter by week'}
+              className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            >
+              <option value="all">{loc === 'uk' ? 'Усі тижні' : 'All weeks'}</option>
+              {allWeekOptions.map((w) => (
+                <option key={w.weekKey} value={w.weekKey}>
+                  {w.label}
                 </option>
               ))}
             </select>
           </div>
-          {schedulePlan && (
-            <div className="text-xs text-slate-600 tabular-nums">
-              {loc === 'uk' ? 'Площа:' : 'Area:'}{' '}
-              <strong className="text-slate-900">{schedulePlan.area} га</strong>
-              {schedulePlan.formData.sowingDate && (
-                <>
-                  {' · '}
-                  {loc === 'uk' ? 'Дата посадки:' : 'Sowing:'}{' '}
-                  <strong className="text-slate-900">{schedulePlan.formData.sowingDate}</strong>
-                </>
-              )}
-            </div>
-          )}
-        </div>
-      )}
 
-      {schedulePlan && schedulePlan.plan.weeklyPlan.length > 0 ? (
-        <div className="space-y-6">
-          <FertigationChart
-            data={schedulePlan.plan.weeklyPlan as any}
-            labels={schedulePlan.labels}
-            fieldArea={schedulePlan.area}
-            lang={lang}
-            sowingDate={schedulePlan.formData.sowingDate}
-          />
-
-          {/* Weekly numeric table */}
-          <div className="overflow-x-auto border border-slate-200 rounded-xl">
-            <table className="min-w-full text-xs">
-              <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                <tr>
-                  <th className="py-2.5 px-3 text-left font-semibold">{t('week', lang)}</th>
-                  {schedulePlan.labels.map((lbl) => (
-                    <th key={lbl} className="py-2.5 px-3 text-right font-semibold">
-                      {lbl} (кг/га)
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 tabular-nums">
-                {schedulePlan.plan.weeklyPlan.map((w: any) => (
-                  <tr key={w.week} className="hover:bg-slate-50">
-                    <td className="py-2 px-3 font-semibold text-slate-900">
-                      {t('chartWeekLabel', lang)} {w.week}
-                    </td>
-                    <td className="py-2 px-3 text-right">{w.nitrogen.toFixed(1)}</td>
-                    <td className="py-2 px-3 text-right">{w.phosphorus.toFixed(1)}</td>
-                    <td className="py-2 px-3 text-right">{w.potassium.toFixed(1)}</td>
-                    <td className="py-2 px-3 text-right">{w.calcium.toFixed(1)}</td>
-                    <td className="py-2 px-3 text-right">{w.magnesium.toFixed(1)}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot className="bg-slate-50 border-t border-slate-200 font-bold text-slate-900 tabular-nums">
-                <tr>
-                  <td className="py-2.5 px-3">
-                    {loc === 'uk' ? `Всього на ${schedulePlan.area} га (кг)` : `Total (${schedulePlan.area} ha)`}
-                  </td>
-                  <td className="py-2.5 px-3 text-right">
-                    {(schedulePlan.plan.totals.nitrogen * schedulePlan.area).toFixed(1)} кг
-                  </td>
-                  <td className="py-2.5 px-3 text-right">
-                    {(schedulePlan.plan.totals.phosphorus * schedulePlan.area).toFixed(1)} кг
-                  </td>
-                  <td className="py-2.5 px-3 text-right">
-                    {(schedulePlan.plan.totals.potassium * schedulePlan.area).toFixed(1)} кг
-                  </td>
-                  <td className="py-2.5 px-3 text-right">
-                    {(schedulePlan.plan.totals.calcium * schedulePlan.area).toFixed(1)} кг
-                  </td>
-                  <td className="py-2.5 px-3 text-right">
-                    {(schedulePlan.plan.totals.magnesium * schedulePlan.area).toFixed(1)} кг
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={exportAllPdf}
+              disabled={isExportingPdf || weekBuckets.length === 0}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                className="h-4 w-4 shrink-0"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                />
+              </svg>
+              <span>
+                {isExportingPdf
+                  ? loc === 'uk' ? 'Формування PDF...' : 'Exporting...'
+                  : loc === 'uk' ? 'Зберегти в PDF' : 'Save PDF'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={expandAllWeeks}
+              className="px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              {loc === 'uk' ? 'Розгорнути всі' : 'Expand all'}
+            </button>
+            <button
+              type="button"
+              onClick={collapseAllWeeks}
+              className="px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              {loc === 'uk' ? 'Згорнути всі' : 'Collapse all'}
+            </button>
           </div>
         </div>
-      ) : (
-        <div className="border border-dashed border-slate-300 rounded-xl p-10 text-center text-slate-500 text-sm">
-          {loc === 'uk'
-            ? 'Для обраної культури або поточного аналізу ґрунту тижневий графік фертигації не сформований. Оберіть культуру з графіком у Конструкторі.'
-            : 'No weekly fertigation schedule is available for this selection.'}
+
+        {/* Search row */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="relative flex-1">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={
+                loc === 'uk'
+                  ? 'Пошук за назвою добрива, культурою, полем або діючою речовиною...'
+                  : 'Search by fertilizer name, crop, field, or active nutrient...'
+              }
+              className="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+              />
+            </svg>
+          </div>
+          <div className="text-xs text-slate-500 whitespace-nowrap tabular-nums">
+            {loc === 'uk'
+              ? `Збережених систем: ${reports.length} · Тижнів у плані: ${weekBuckets.length}`
+              : `Saved systems: ${reports.length} · Weeks: ${weekBuckets.length}`}
+          </div>
         </div>
-      )}
+      </section>
+
+      {/* Week Cards Container */}
+      <div ref={printContainerRef} className="space-y-5">
+        {weekBuckets.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-3">
+            <p className="text-sm text-slate-600">
+              {loc === 'uk'
+                ? 'За обраними фільтрами або пошуковим запитом внесень добрив не знайдено.'
+                : 'No scheduled fertilizer applications match your filters.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setFieldFilter('all');
+                setCultureFilter('all');
+                setStatusFilter('all');
+                setWeekFilter('all');
+                setSearchQuery('');
+              }}
+              className="px-4 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition-colors"
+            >
+              {loc === 'uk' ? 'Скинути фільтри' : 'Reset filters'}
+            </button>
+          </div>
+        ) : (
+          weekBuckets.map((bucket) => {
+            const isCollapsed = collapsedWeeks.has(bucket.weekKey);
+            return (
+              <section
+                key={bucket.weekKey}
+                id={`week-card-${bucket.weekKey}`}
+                className="bg-white rounded-2xl border border-slate-200 overflow-hidden"
+              >
+                {/* Week Header */}
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 px-5 py-4 bg-slate-50/70 border-b border-slate-200">
+                  <div className="flex flex-wrap items-center gap-3.5">
+                    <span className="inline-flex items-center px-3.5 py-1.5 rounded-lg bg-emerald-700 text-white text-sm font-bold tabular-nums whitespace-nowrap shrink-0">
+                      {loc === 'uk' ? `Тиждень ${bucket.isoWeek}` : `Week ${bucket.isoWeek}`}
+                    </span>
+                    <div>
+                      <div className="text-base font-bold text-slate-900 tabular-nums">
+                        {formatDmy(bucket.weekStart)} – {formatDmy(bucket.weekEnd)}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        {getMonthYearLabel(bucket.weekStart)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <div className="flex items-center gap-2 text-xs text-slate-600 tabular-nums mr-1">
+                      <span>
+                        {loc === 'uk' ? 'Полів:' : 'Fields:'}{' '}
+                        <strong className="text-slate-900">{bucket.uniqueFieldCount}</strong>
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {loc === 'uk' ? 'Внесень:' : 'Applications:'}{' '}
+                        <strong className="text-emerald-700">{bucket.activeOperationCount}</strong>
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => exportWeekPdf(bucket.weekKey, bucket.isoWeek)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        className="h-3.5 w-3.5 shrink-0"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                        />
+                      </svg>
+                      <span>{loc === 'uk' ? 'Зберегти тиждень у PDF' : 'Save week PDF'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => toggleWeekCollapsed(bucket.weekKey)}
+                      aria-expanded={!isCollapsed}
+                      aria-label={isCollapsed ? 'Розгорнути тиждень' : 'Згорнути тиждень'}
+                      className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 transition-colors"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        className={`h-4 w-4 transition-transform ${isCollapsed ? 'rotate-180' : ''}`}
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                      >
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                {!isCollapsed && (
+                  <div className="p-5 space-y-5">
+                    {/* Weekly Aggregate Totals Box */}
+                    {bucket.totalsByFertilizer.length > 0 && (
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                        <div className="text-xs font-bold tracking-wide text-slate-600">
+                          {loc === 'uk'
+                            ? 'Загальна потреба добрив на цей тиждень'
+                            : 'Total fertilizer requirement for this week'}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                          {bucket.totalsByFertilizer.map((tot) => (
+                            <div
+                              key={tot.groupKey}
+                              className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl"
+                            >
+                              <div className="min-w-0">
+                                <div className="text-sm font-bold text-slate-900 truncate">
+                                  {tot.name}
+                                </div>
+                                {tot.activeInfo && (
+                                  <div className="text-xs text-slate-500 truncate mt-0.5">
+                                    {tot.activeInfo}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="text-sm font-bold text-emerald-700 tabular-nums whitespace-nowrap shrink-0">
+                                {formatQuantity(tot.totalKg, loc)}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Operations inside this week */}
+                    <div className="space-y-4">
+                      {bucket.operations.map((op) => {
+                        const statusMeta = getStatusMeta(op.status);
+                        const isEditing = editingOpId === op.opId;
+                        const isCancelled = op.status === 'cancelled';
+
+                        return (
+                          <div
+                            key={op.opId}
+                            className={`rounded-xl border transition-colors ${
+                              isCancelled
+                                ? 'border-slate-200 bg-slate-50/70 opacity-75'
+                                : 'border-slate-200 bg-white'
+                            }`}
+                          >
+                            {/* Operation Header */}
+                            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-4 py-3 border-b border-slate-100">
+                              <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                                <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-slate-900 text-white text-xs font-bold tabular-nums whitespace-nowrap shrink-0">
+                                  {getWeekdayShort(op.dateObj)}, {formatDmy(op.dateObj)}
+                                </span>
+                                <span
+                                  className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 ${getStageBadgeClass(
+                                    op.stage
+                                  )}`}
+                                >
+                                  {op.stageLabel}
+                                </span>
+                                <span
+                                  className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 ${statusMeta.badgeClass}`}
+                                >
+                                  {statusMeta.label}
+                                </span>
+                                <div className="flex flex-wrap items-center gap-1.5 text-sm text-slate-700 min-w-0">
+                                  <strong className="font-bold text-slate-900 truncate max-w-[240px]">
+                                    {op.fieldTitle}
+                                  </strong>
+                                  <span className="text-slate-400" aria-hidden="true">·</span>
+                                  <span className="text-slate-600">{op.cultureLabel}</span>
+                                  <span className="text-slate-400" aria-hidden="true">·</span>
+                                  <span className="text-slate-600 tabular-nums">
+                                    {formatNumber(op.areaHa, 1, loc)} {loc === 'uk' ? 'га' : 'ha'}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {/* Action buttons */}
+                              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditor(op, 'schedule')}
+                                  className="px-2.5 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                >
+                                  {loc === 'uk' ? 'Змінити в графіку' : 'Reschedule'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setOperationStatus(op.opId, 'completed')}
+                                  className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                                    op.status === 'completed'
+                                      ? 'bg-emerald-700 text-white ring-2 ring-emerald-200'
+                                      : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                                  }`}
+                                >
+                                  {loc === 'uk' ? 'Виконано по плану' : 'Done as planned'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditor(op, 'modified')}
+                                  className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                                    op.status === 'modified'
+                                      ? 'bg-amber-600 text-white ring-2 ring-amber-200'
+                                      : 'bg-amber-500 text-white hover:bg-amber-600'
+                                  }`}
+                                >
+                                  {loc === 'uk' ? 'Виконано зі змінами' : 'Done w/ changes'}
+                                </button>
+                                {isCancelled ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setOperationStatus(op.opId, 'planned')}
+                                    className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                  >
+                                    {loc === 'uk' ? 'Повернути в план' : 'Restore'}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setOperationStatus(op.opId, 'cancelled')}
+                                    className="px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                  >
+                                    {loc === 'uk' ? 'Скасувати внесення' : 'Cancel'}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Inline Editor when rescheduling or recording changes */}
+                            {isEditing && (
+                              <div className="p-4 bg-slate-50 border-b border-slate-200 space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="text-xs font-bold text-slate-800">
+                                    {editMode === 'modified'
+                                      ? loc === 'uk'
+                                        ? 'Фактична дата та норми внесення (зі змінами)'
+                                        : 'Actual date & rates (with changes)'
+                                      : loc === 'uk'
+                                        ? 'Перенесення дати або коригування норми в графіку'
+                                        : 'Reschedule date or adjust planned rates'}
+                                  </div>
+                                  {op.hasCustomSchedule && (
+                                    <button
+                                      type="button"
+                                      onClick={() => resetOperationOverride(op.opId)}
+                                      className="text-xs font-medium text-rose-600 hover:underline"
+                                    >
+                                      {loc === 'uk' ? 'Скинути до розрахункового' : 'Reset to default'}
+                                    </button>
+                                  )}
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                  <div>
+                                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                                      {loc === 'uk' ? 'Дата внесення' : 'Application Date'}
+                                    </label>
+                                    <input
+                                      type="date"
+                                      value={draftDate}
+                                      onChange={(e) => setDraftDate(e.target.value)}
+                                      className="w-full px-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg"
+                                    />
+                                  </div>
+                                  {op.fertilizers.map((f) => (
+                                    <div key={f.key}>
+                                      <label className="block text-xs font-medium text-slate-600 mb-1 truncate">
+                                        {f.name} ({loc === 'uk' ? 'кг/га' : 'kg/ha'})
+                                      </label>
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        step="0.1"
+                                        value={draftRates[f.key] ?? ''}
+                                        onChange={(e) =>
+                                          setDraftRates((prev) => ({
+                                            ...prev,
+                                            [f.key]: e.target.value,
+                                          }))
+                                        }
+                                        className="w-full px-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg tabular-nums"
+                                      />
+                                    </div>
+                                  ))}
+                                </div>
+
+                                <div className="flex items-center justify-end gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingOpId(null)}
+                                    className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100"
+                                  >
+                                    {loc === 'uk' ? 'Скасувати' : 'Cancel'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => saveEditor(op)}
+                                    className="px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg"
+                                  >
+                                    {loc === 'uk' ? 'Зберегти зміни' : 'Save changes'}
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Fertilizers Table inside Operation */}
+                            <div className="overflow-x-auto">
+                              <table className="min-w-full text-sm">
+                                <thead>
+                                  <tr className="text-xs text-slate-500 border-b border-slate-100">
+                                    <th className="py-2 px-4 text-left font-medium">
+                                      {loc === 'uk' ? 'Добриво' : 'Fertilizer'}
+                                    </th>
+                                    <th className="py-2 px-4 text-right font-medium w-36">
+                                      {loc === 'uk' ? 'Норма' : 'Rate'}
+                                    </th>
+                                    <th className="py-2 px-4 text-right font-medium w-40">
+                                      {loc === 'uk' ? 'К-сть на площу' : 'Total for area'}
+                                    </th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                  {op.fertilizers.map((f) => (
+                                    <tr key={f.key} className="hover:bg-slate-50/70">
+                                      <td className="py-2.5 px-4">
+                                        <div
+                                          className={`font-semibold text-slate-900 ${
+                                            isCancelled ? 'line-through' : ''
+                                          }`}
+                                        >
+                                          {f.name}
+                                        </div>
+                                        {f.activeInfo && (
+                                          <div className="text-xs text-slate-500 mt-0.5">
+                                            {f.activeInfo}
+                                          </div>
+                                        )}
+                                      </td>
+                                      <td className="py-2.5 px-4 text-right text-slate-700 tabular-nums whitespace-nowrap">
+                                        {formatRate(f.rateKgPerHa, loc)}
+                                      </td>
+                                      <td className="py-2.5 px-4 text-right font-bold text-emerald-700 tabular-nums whitespace-nowrap">
+                                        {formatQuantity(f.totalKg, loc)}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </section>
+            );
+          })
+        )}
+      </div>
     </main>
   );
 };

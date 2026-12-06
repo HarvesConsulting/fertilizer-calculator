@@ -1,10 +1,16 @@
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { SavedReport, ComplexFertilizer } from '../types';
 import { BasicApplicationCalculator } from './BasicApplicationCalculator';
 import { FertigationProgram } from './FertigationProgram';
-import { CULTURE_PARAMS, CULTURES } from '../constants';
+import { CULTURES } from '../constants';
+import { getEffectiveCultureParams } from '../utils/fertigationSettings';
 import { Language, t } from '../i18n';
+import {
+    calculateBasicSuppliedNutrients,
+    subtractBasicSuppliedFromFertigationNeeds,
+} from '../utils/fertigationCalculator';
+import { FormulaAdvisorSection } from './FormulaAdvisorSection';
 
 interface ReportDetailProps {
     report: SavedReport;
@@ -15,8 +21,8 @@ interface ReportDetailProps {
 
 const InfoBlock: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
     <div>
-        <h4 className="text-lg font-semibold text-slate-700 mb-2">{title}</h4>
-        <div className="bg-slate-50 p-4 rounded-lg space-y-2 text-slate-800">
+        <h4 className="text-sm font-bold text-slate-900 mb-2">{title}</h4>
+        <div className="bg-slate-50/70 border border-slate-200 p-4 rounded-xl space-y-1.5 text-sm text-slate-800 tabular-nums">
             {children}
         </div>
     </div>
@@ -27,51 +33,72 @@ const defaultComplexFertilizer: ComplexFertilizer = {
 };
 
 export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEdit, lang }) => {
-    const { formData, results, calculationType, springFertilizer, nitrogenFertilizer, complexFertilizer } = report;
-    const cultureParams = CULTURE_PARAMS[formData.culture];
+    const { formData, results, calculationType, springFertilizer, nitrogenFertilizer, potassiumFertilizer, complexFertilizer } = report;
+    const baseCultureParams = getEffectiveCultureParams(formData.culture);
+    const cultureParams = baseCultureParams && report.fertigationRatios
+        ? { ...baseCultureParams, ...report.fertigationRatios }
+        : baseCultureParams!;
 
     const showBasic = calculationType === 'basic' || calculationType === 'full';
     const showFertigation = calculationType === 'fertigation' || calculationType === 'full';
     
     const [springFert, setSpringFert] = useState(springFertilizer);
     const [nitroFert, setNitroFert] = useState(nitrogenFertilizer);
+    const [potassFert, setPotassFert] = useState(potassiumFertilizer || 'potassium-sulfate');
     const [springFertRate, setSpringFertRate] = useState(report.springFertilizerRate ?? null);
+
+    const basicSupplied = useMemo(() => {
+        if (!showBasic) return undefined;
+        return calculateBasicSuppliedNutrients({
+            basicNeeds: results.basic,
+            formData,
+            selectedAmendment: report.selectedAmendment || '',
+            complexFertilizer: complexFertilizer || defaultComplexFertilizer,
+            basicFertilizers: report.basicFertilizers || {},
+        });
+    }, [showBasic, results.basic, formData, report.selectedAmendment, complexFertilizer, report.basicFertilizers]);
+
+    const effectiveFertigationNeeds = useMemo(() => {
+        if (!basicSupplied) return results.fertigation;
+        return subtractBasicSuppliedFromFertigationNeeds(results.fertigation, basicSupplied);
+    }, [results.fertigation, basicSupplied]);
 
     const cultureName = CULTURES.find(c => c.key === results.culture)?.name[lang] || results.culture;
 
     return (
-        <div className="bg-white p-4 md:p-8 rounded-xl shadow-lg space-y-10">
-            <div className="flex justify-between items-center flex-wrap gap-4">
-                <button
-                    onClick={onBack}
-                    className="bg-slate-200 text-slate-800 font-semibold py-2 px-4 rounded-lg hover:bg-slate-300 transition flex items-center gap-2"
-                >
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-                    </svg>
-                    {t('backToList', lang)}
-                </button>
-                <button
-                    onClick={() => onEdit(report)}
-                    className="bg-indigo-600 text-white font-semibold py-2 px-6 rounded-lg hover:bg-indigo-700 transition flex items-center gap-2 shadow-md"
-                >
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                    </svg>
-                    {t('editButton', lang)}
-                </button>
-            </div>
-
-            <div>
-                <h2 className="text-3xl font-bold text-center text-slate-800">
-                    {t('reportFor', lang, { culture: cultureName })}
-                </h2>
-                <p className="text-center text-slate-500 text-sm mt-1">
-                    {t('savedAt', lang)}: {new Date(report.timestamp).toLocaleString(lang === 'uk' ? 'uk-UA' : 'en-US')}
-                </p>
+        <div className="bg-white p-5 md:p-8 rounded-2xl border border-slate-200 space-y-8">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 pb-5">
+                <div>
+                    <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+                        {t('reportFor', lang, { culture: cultureName })}
+                    </h2>
+                    <p className="text-slate-500 text-xs mt-1 tabular-nums">
+                        {t('savedAt', lang)}: {new Date(report.timestamp).toLocaleString(lang === 'uk' ? 'uk-UA' : 'en-US')}
+                    </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                    <button
+                        onClick={onBack}
+                        className="bg-slate-100 text-slate-700 font-semibold py-2 px-4 rounded-lg hover:bg-slate-200 transition-colors flex items-center gap-2 text-sm whitespace-nowrap"
+                    >
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                        </svg>
+                        {t('backToList', lang)}
+                    </button>
+                    <button
+                        onClick={() => onEdit(report)}
+                        className="bg-emerald-600 text-white font-semibold py-2 px-5 rounded-lg hover:bg-emerald-700 transition-colors flex items-center gap-2 text-sm whitespace-nowrap"
+                    >
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                        </svg>
+                        {t('editButton', lang)}
+                    </button>
+                </div>
             </div>
             
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <InfoBlock title={t('inputData', lang)}>
                     {formData.fieldName && (<p><strong>{t('fieldNameLabel', lang)}:</strong> {formData.fieldName}</p>)}
                     <p><strong>{t('cultureLabel', lang)}:</strong> {cultureName}</p>
@@ -85,10 +112,15 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
                 </InfoBlock>
             </div>
 
+            <FormulaAdvisorSection
+                data={formData}
+                lang={lang}
+                readOnly={true}
+            />
 
-            <div className="space-y-10">
+            <div className="space-y-8">
                 {showBasic && (
-                    <div className="p-6 rounded-lg border">
+                    <div className="p-5 md:p-6 rounded-xl border border-slate-200">
                        <BasicApplicationCalculator 
                            needs={results.basic} 
                            formData={formData}
@@ -104,9 +136,11 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
                     </div>
                 )}
                 {showFertigation && (
-                    <div className="p-6 rounded-lg border">
+                    <div className="p-5 md:p-6 rounded-xl border border-slate-200">
                         <FertigationProgram 
-                            initialNeeds={results.fertigation} 
+                            initialNeeds={effectiveFertigationNeeds} 
+                            baseFertigationNeeds={results.fertigation}
+                            basicSupplied={basicSupplied}
                             culture={results.culture}
                             cultureParams={cultureParams}
                             formData={formData}
@@ -114,6 +148,8 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
                             setSpringFertilizer={setSpringFert}
                             nitrogenFertilizer={nitroFert}
                             setNitrogenFertilizer={setNitroFert}
+                            potassiumFertilizer={potassFert}
+                            setPotassiumFertilizer={setPotassFert}
                             springFertilizerRate={springFertRate}
                             setSpringFertilizerRate={setSpringFertRate}
                             readOnly={true}

@@ -259,6 +259,17 @@ export const INITIAL_FERTILIZER_CATALOG: FertilizerCatalogItem[] = [
     notes: 'Універсальне водорозчинне добриво з хелатними мікроелементами; несумісне з кальцієм.',
   },
   {
+    id: 'chicken-manure',
+    name: 'Курячий послід гранульований (NPK 2-2-1)',
+    category: 'complex',
+    form: 'granular',
+    applicationMethod: 'basic',
+    manufacturer: 'Органічне добриво / Біопродукт',
+    composition: { n: 2, p2o5: 2, k2o: 1, cao: 2.4, mgo: 0.2, s: 0.3 },
+    solubility: 'Органо-мінеральне гранульоване для основного внесення',
+    notes: 'Комплексне органічне добриво під основний обробіток ґрунту; містить кальцій, магній та гумінові сполуки.',
+  },
+  {
     id: 'lime',
     name: 'Вапно меліоративне (CaCO₃)',
     category: 'amendment',
@@ -279,6 +290,17 @@ export const INITIAL_FERTILIZER_CATALOG: FertilizerCatalogItem[] = [
     composition: { n: 0, p2o5: 0, k2o: 0, cao: 30, mgo: 20, s: 0 },
     solubility: 'Меліорант з високим магнієм',
     notes: 'Застосовується при pH ≤ 6.8 на бідних магнієм ґрунтах (+300 кг CaO і +200 кг MgO / т).',
+  },
+  {
+    id: 'defecate',
+    name: 'Дефекат цукрового виробництва',
+    category: 'amendment',
+    form: 'powder',
+    applicationMethod: 'basic',
+    manufacturer: 'Цукрові заводи (Україна)',
+    composition: { n: 0.3, p2o5: 0.5, k2o: 0.3, cao: 50, mgo: 10, s: 0.5 },
+    solubility: 'Меліорант для розкислення ґрунту',
+    notes: 'Застосовується при pH ≤ 6.8; +500 кг CaO і +100 кг MgO на 1 т меліоранту.',
   },
 ];
 
@@ -525,6 +547,16 @@ export function loadFromDbStorage<T>(key: string, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+export function loadCatalogFromStorage(): FertilizerCatalogItem[] {
+  const stored = loadFromDbStorage<FertilizerCatalogItem[]>(DB_STORAGE_KEYS.CATALOG, INITIAL_FERTILIZER_CATALOG);
+  if (!Array.isArray(stored) || stored.length === 0) {
+    return INITIAL_FERTILIZER_CATALOG;
+  }
+  const existingIds = new Set(stored.map((c) => c.id));
+  const missingBuiltIns = INITIAL_FERTILIZER_CATALOG.filter((c) => !existingIds.has(c.id));
+  return missingBuiltIns.length > 0 ? [...stored, ...missingBuiltIns] : stored;
 }
 
 export function saveToDbStorage<T>(key: string, data: T): void {

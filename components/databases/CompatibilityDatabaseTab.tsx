@@ -175,21 +175,21 @@ export const CompatibilityDatabaseTab: React.FC<CompatibilityDatabaseTabProps> =
                 openEditorForPair(matrixFertilizers[0].id, matrixFertilizers[1].id);
               }
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <span>{loc === 'uk' ? 'Додати / Змінити правило' : 'Add / Edit Rule'}</span>
           </button>
           <button
             type="button"
             onClick={handleExportXlsx}
-            className="px-3.5 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap"
+            className="px-3.5 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             {loc === 'uk' ? 'Експорт XLSX' : 'Export XLSX'}
           </button>
           <button
             type="button"
             onClick={onResetDefaults}
-            className="px-3.5 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
+            className="px-3 py-2 text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             {loc === 'uk' ? 'Скинути базові' : 'Reset'}
           </button>
@@ -198,7 +198,7 @@ export const CompatibilityDatabaseTab: React.FC<CompatibilityDatabaseTabProps> =
 
       {/* Rule Editor */}
       {isEditorOpen && (
-        <form onSubmit={handleSaveRule} className="p-4 border border-indigo-200 bg-indigo-50/40 rounded-xl space-y-3">
+        <form onSubmit={handleSaveRule} className="p-4 border border-emerald-200 bg-emerald-50/40 rounded-xl space-y-3">
           <div className="flex items-center justify-between">
             <h4 className="font-bold text-sm text-slate-900">
               {loc === 'uk' ? 'Правило сумісності пари добрив' : 'Compatibility Rule'}
@@ -270,7 +270,7 @@ export const CompatibilityDatabaseTab: React.FC<CompatibilityDatabaseTabProps> =
             <button
               type="submit"
               disabled={editA === editB}
-              className="px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg disabled:opacity-50"
+              className="px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg disabled:opacity-50"
             >
               {loc === 'uk' ? 'Зберегти правило' : 'Save Rule'}
             </button>
@@ -312,8 +312,8 @@ export const CompatibilityDatabaseTab: React.FC<CompatibilityDatabaseTabProps> =
                 onClick={() => toggleMixFert(fert.id)}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
                   active
-                    ? 'bg-indigo-600 text-white border-indigo-600'
-                    : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300'
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-300'
                 }`}
               >
                 {fert.name}
@@ -462,7 +462,7 @@ export const CompatibilityDatabaseTab: React.FC<CompatibilityDatabaseTabProps> =
                               : res.status === 'caution'
                                 ? 'bg-amber-50 text-amber-700 hover:bg-amber-100'
                                 : 'bg-emerald-50/60 text-emerald-700 hover:bg-emerald-100'
-                          } ${isSelected ? 'ring-2 ring-indigo-600' : ''}`}
+                          } ${isSelected ? 'ring-2 ring-emerald-600' : ''}`}
                           title={res.reason || (res.status === 'compatible' ? 'Сумісні' : '')}
                         >
                           {res.status === 'incompatible' ? '✕' : res.status === 'caution' ? '!' : '✓'}
@@ -511,7 +511,7 @@ export const CompatibilityDatabaseTab: React.FC<CompatibilityDatabaseTabProps> =
               <button
                 type="button"
                 onClick={() => openEditorForPair(activePairDetails.fertA!.id, activePairDetails.fertB!.id)}
-                className="px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg"
+                className="px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg"
               >
                 {loc === 'uk' ? 'Змінити правило' : 'Edit rule'}
               </button>

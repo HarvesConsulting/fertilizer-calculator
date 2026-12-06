@@ -6,6 +6,8 @@ import type {
     BasicFertilizerSelections,
     ComplexFertilizer,
     SpringFertilizer,
+    PriceParseRequest,
+    PriceParseTarget,
 } from './types';
 import { Stepper } from './components/Stepper';
 import { Step1SoilAnalysis } from './components/Step1SoilAnalysis';
@@ -19,11 +21,22 @@ import { generateXlsxReport } from './utils/reportGenerator';
 import { t, Language } from './i18n';
 import { SaveConfirmationModal } from './components/SaveConfirmationModal';
 import { calculateNutrientNeeds } from './utils/nutrientCalculations';
+import {
+    getEffectiveCultureParams,
+    loadFertigationRatioSettings,
+    saveFertigationRatioSettings,
+    type FertigationRatioSettings,
+} from './utils/fertigationSettings';
+import { SettingsModal } from './components/SettingsModal';
 import { ReferenceGuide } from './components/ReferenceGuide';
 import { DatabasesHub, DatabaseTabId } from './components/DatabasesHub';
-import { NutritionAnalysisView } from './components/NutritionAnalysisView';
+import {
+    NutritionAnalysisView,
+    extractSystemFertilizerTargets,
+    savedReportToAnalysisSystem,
+} from './components/NutritionAnalysisView';
 import { WeeklySchedulesView } from './components/WeeklySchedulesView';
-import { INITIAL_FERTILIZER_CATALOG } from './data/fertilizerDatabases';
+import { loadCatalogFromStorage } from './data/fertilizerDatabases';
 
 const createInitialComplexFertilizer = (): ComplexFertilizer => ({
     n: '', p2o5: '', k2o: '', cao: '', mg: '', rate: '', enabled: false
@@ -36,6 +49,7 @@ const createInitialSpringFertilizer = (): SpringFertilizer => ({
 interface FertilizerSelections {
     springFertilizer: SpringFertilizer;
     nitrogenFertilizer: string;
+    potassiumFertilizer: string;
     basicFertilizers: BasicFertilizerSelections;
     selectedAmendment: string;
     complexFertilizer: ComplexFertilizer;
@@ -45,6 +59,7 @@ interface FertilizerSelections {
 const createInitialSelections = (): FertilizerSelections => ({
     springFertilizer: createInitialSpringFertilizer(),
     nitrogenFertilizer: 'ammonium-nitrate',
+    potassiumFertilizer: 'potassium-sulfate',
     basicFertilizers: {},
     selectedAmendment: '',
     complexFertilizer: createInitialComplexFertilizer(),
@@ -79,6 +94,24 @@ interface AgroProject {
 
 type MainView = 'landing' | 'calculator' | 'schedules' | 'analysis' | 'reports' | 'reference' | 'databases';
 
+interface NavHistoryEntry {
+    mainView: MainView;
+    dbTab: DatabaseTabId;
+    analysisMode: 'single' | 'group' | null;
+    calculatorStep: number;
+    selectedReportId: string | null;
+}
+
+function isSameHistoryEntry(a: NavHistoryEntry, b: NavHistoryEntry): boolean {
+    return (
+        a.mainView === b.mainView &&
+        a.dbTab === b.dbTab &&
+        a.analysisMode === b.analysisMode &&
+        a.calculatorStep === b.calculatorStep &&
+        a.selectedReportId === b.selectedReportId
+    );
+}
+
 const CATEGORY_SHORT_LABELS: Record<string, { uk: string; en: string; es: string }> = {
     nitrogen: { uk: 'Азотні', en: 'Nitrogen', es: 'Nitrógeno' },
     phosphorus: { uk: 'Фосфорні', en: 'Phosphorus', es: 'Fósforo' },
@@ -92,7 +125,7 @@ function App() {
     const [mainView, setMainView] = useState<MainView>('landing');
     const [analysisMode, setAnalysisMode] = useState<'single' | 'group' | null>(null);
     const [currentStep, setCurrentStep] = useState(1);
-    const [analyses, setAnalyses] = useState<FormData[]>([{ ...INITIAL_FORM_DATA, culture: 'Томат', plannedYield: '100' }]);
+    const [analyses, setAnalyses] = useState<FormData[]>([{ ...INITIAL_FORM_DATA }]);
     const [activeAnalysisIndex, setActiveAnalysisIndex] = useState(0);
 
     const [results, setResults] = useState<CalculationResults | null>(null);
@@ -102,6 +135,7 @@ function App() {
     // Single mode states
     const [springFertilizer, setSpringFertilizer] = useState<SpringFertilizer>(createInitialSpringFertilizer());
     const [nitrogenFertilizer, setNitrogenFertilizer] = useState('ammonium-nitrate');
+    const [potassiumFertilizer, setPotassiumFertilizer] = useState('potassium-sulfate');
     const [basicFertilizers, setBasicFertilizers] = useState<BasicFertilizerSelections>({});
     const [selectedAmendment, setSelectedAmendment] = useState('');
     const [complexFertilizer, setComplexFertilizer] = useState<ComplexFertilizer>(createInitialComplexFertilizer());
@@ -114,6 +148,19 @@ function App() {
 
     // Navigation & UI state
     const [dbInitialTab, setDbInitialTab] = useState<DatabaseTabId>('stock');
+    const [priceParseRequest, setPriceParseRequest] = useState<PriceParseRequest | null>(null);
+    const [navState, setNavState] = useState<{ stack: NavHistoryEntry[]; index: number }>({
+        stack: [
+            {
+                mainView: 'landing',
+                dbTab: 'stock',
+                analysisMode: null,
+                calculatorStep: 1,
+                selectedReportId: null,
+            },
+        ],
+        index: 0,
+    });
     const [isDbMenuOpen, setIsDbMenuOpen] = useState(false);
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isTickerPaused, setIsTickerPaused] = useState(false);
@@ -139,6 +186,10 @@ function App() {
     });
     const [selectedReport, setSelectedReport] = useState<SavedReport | null>(null);
     const [customLogoUrl, setCustomLogoUrl] = useState<string | null>(localStorage.getItem('custom-logo'));
+    const [ratioSettings, setRatioSettings] = useState<FertigationRatioSettings>(() =>
+        loadFertigationRatioSettings()
+    );
+    const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
     const currentFormData = analyses[activeAnalysisIndex] || { ...INITIAL_FORM_DATA };
     const loc = language === 'uk' ? 'uk' : language === 'es' ? 'es' : 'en';
@@ -171,6 +222,76 @@ function App() {
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
+    const pushHistory = (patch: Partial<NavHistoryEntry>) => {
+        setNavState(prev => {
+            const current = prev.stack[prev.index];
+            const candidate: NavHistoryEntry = { ...current, ...patch };
+            if (isSameHistoryEntry(current, candidate)) {
+                return prev;
+            }
+            const trimmed = prev.stack.slice(0, prev.index + 1);
+            const nextStack = [...trimmed, candidate].slice(-50);
+            return {
+                stack: nextStack,
+                index: nextStack.length - 1,
+            };
+        });
+    };
+
+    const applyHistoryEntry = (entry: NavHistoryEntry) => {
+        setPriceParseRequest(null);
+        setIsDbMenuOpen(false);
+        setIsMobileMenuOpen(false);
+        setMainView(entry.mainView);
+        setDbInitialTab(entry.dbTab);
+        setAnalysisMode(entry.analysisMode);
+        setCurrentStep(entry.calculatorStep);
+
+        if (entry.mainView === 'calculator' && entry.calculatorStep >= 3) {
+            if (entry.analysisMode === 'group') {
+                setGroupResults(analyses.map(a => calculateNutrientNeeds(a, ratioSettings)));
+                setGroupFertilizerSelections(prev =>
+                    analyses.map((_, i) => prev[i] || createInitialSelections())
+                );
+            } else {
+                const active = analyses[activeAnalysisIndex] || analyses[0];
+                if (active) setResults(calculateNutrientNeeds(active, ratioSettings));
+            }
+            if (!calculationType) {
+                setCalculationType('full');
+            }
+        }
+
+        if (entry.mainView === 'reports') {
+            setSelectedReport(
+                entry.selectedReportId
+                    ? reports.find(r => r.id === entry.selectedReportId) || null
+                    : null
+            );
+        } else {
+            setSelectedReport(null);
+        }
+    };
+
+    const canGoBack = navState.index > 0;
+    const canGoForward = navState.index < navState.stack.length - 1;
+
+    const handleHistoryBack = () => {
+        if (navState.index <= 0) return;
+        const nextIndex = navState.index - 1;
+        const entry = navState.stack[nextIndex];
+        setNavState(prev => ({ ...prev, index: nextIndex }));
+        applyHistoryEntry(entry);
+    };
+
+    const handleHistoryForward = () => {
+        if (navState.index >= navState.stack.length - 1) return;
+        const nextIndex = navState.index + 1;
+        const entry = navState.stack[nextIndex];
+        setNavState(prev => ({ ...prev, index: nextIndex }));
+        applyHistoryEntry(entry);
+    };
+
     const updateCurrentAnalysis = (data: Partial<FormData>) => {
         setAnalyses(prev => {
             const newAnalyses = [...prev];
@@ -179,17 +300,27 @@ function App() {
         });
     };
 
-    const handleNext = () => setCurrentStep(prev => prev + 1);
-    const handleBack = () => setCurrentStep(prev => prev - 1);
+    const handleNext = () => {
+        const nextStep = currentStep + 1;
+        setCurrentStep(nextStep);
+        pushHistory({ mainView: 'calculator', analysisMode: analysisMode || 'single', calculatorStep: nextStep });
+    };
+
+    const handleBack = () => {
+        const prevStep = Math.max(1, currentStep - 1);
+        setCurrentStep(prevStep);
+        pushHistory({ mainView: 'calculator', analysisMode: analysisMode || 'single', calculatorStep: prevStep });
+    };
 
     const handleCalculate = () => {
-        setResults(calculateNutrientNeeds(currentFormData));
+        setResults(calculateNutrientNeeds(currentFormData, ratioSettings));
         setGroupResults([]);
         setCurrentStep(3);
+        pushHistory({ mainView: 'calculator', analysisMode: analysisMode || 'single', calculatorStep: 3 });
     };
 
     const handleCalculateAll = () => {
-        const allResults = analyses.map(f => calculateNutrientNeeds(f));
+        const allResults = analyses.map(f => calculateNutrientNeeds(f, ratioSettings));
         setGroupResults(allResults);
 
         setGroupFertilizerSelections(prev =>
@@ -199,24 +330,42 @@ function App() {
         setRecordedIndices(new Set(analyses.map((_, i) => i)));
         setResults(null);
         setCurrentStep(3);
+        pushHistory({ mainView: 'calculator', analysisMode: 'group', calculatorStep: 3 });
     };
 
     const handleSelectCalculation = (type: 'basic' | 'fertigation' | 'full') => {
         setCalculationType(type);
         setCurrentStep(4);
+        pushHistory({ mainView: 'calculator', analysisMode: analysisMode || 'single', calculatorStep: 4 });
     };
 
-    const handleReset = () => {
+    const resetConstructorState = () => {
         setCurrentStep(1);
-        setAnalyses([{ ...INITIAL_FORM_DATA, culture: 'Томат', plannedYield: '100' }]);
+        setAnalyses([{ ...INITIAL_FORM_DATA }]);
         setActiveAnalysisIndex(0);
         setResults(null);
         setGroupResults([]);
         setCalculationType(null);
+        setSpringFertilizer(createInitialSpringFertilizer());
+        setNitrogenFertilizer('ammonium-nitrate');
+        setPotassiumFertilizer('potassium-sulfate');
+        setBasicFertilizers({});
+        setSelectedAmendment('');
+        setComplexFertilizer(createInitialComplexFertilizer());
+        setSpringFertilizerRate(null);
         setRecordedIndices(new Set());
-        setMainView('landing');
-        setAnalysisMode(null);
         setGroupFertilizerSelections([]);
+        setPriceParseRequest(null);
+        setSelectedReport(null);
+        setIsMobileMenuOpen(false);
+        setIsDbMenuOpen(false);
+    };
+
+    const startNewConstructor = () => {
+        resetConstructorState();
+        setAnalysisMode('single');
+        setMainView('calculator');
+        pushHistory({ mainView: 'calculator', analysisMode: 'single', calculatorStep: 1, selectedReportId: null });
     };
 
     const openCalculatorInMode = (mode: 'single' | 'group') => {
@@ -226,6 +375,7 @@ function App() {
                     prev[i] || {
                         springFertilizer,
                         nitrogenFertilizer,
+                        potassiumFertilizer,
                         basicFertilizers,
                         selectedAmendment,
                         complexFertilizer,
@@ -233,35 +383,136 @@ function App() {
                     }
                 )
             );
-            setGroupResults(analyses.map(a => calculateNutrientNeeds(a)));
+            setGroupResults(analyses.map(a => calculateNutrientNeeds(a, ratioSettings)));
             setRecordedIndices(new Set(analyses.map((_, i) => i)));
-        } else if (mode === 'single' && !results && analyses[0]?.culture && analyses[0]?.plannedYield) {
-            setResults(calculateNutrientNeeds(analyses[0]));
+        } else if (mode === 'single' && currentStep >= 3 && !results && analyses[0]?.culture && analyses[0]?.plannedYield) {
+            setResults(calculateNutrientNeeds(analyses[0], ratioSettings));
         }
         setAnalysisMode(mode);
         setMainView('calculator');
+        setPriceParseRequest(null);
         setIsMobileMenuOpen(false);
         setIsDbMenuOpen(false);
+        pushHistory({ mainView: 'calculator', analysisMode: mode, calculatorStep: currentStep });
     };
 
     const openDatabaseTab = (tab: DatabaseTabId) => {
+        setPriceParseRequest(null);
         setDbInitialTab(tab);
         setMainView('databases');
         setIsDbMenuOpen(false);
         setIsMobileMenuOpen(false);
+        pushHistory({ mainView: 'databases', dbTab: tab });
+    };
+
+    const openPriceParsingForTargets = (targets: PriceParseTarget[], label?: string) => {
+        setPriceParseRequest({
+            targets,
+            autoStart: true,
+            label,
+            nonce: Date.now(),
+        });
+        setDbInitialTab('prices');
+        setMainView('databases');
+        setIsDbMenuOpen(false);
+        setIsMobileMenuOpen(false);
+        pushHistory({ mainView: 'databases', dbTab: 'prices' });
     };
 
     const navigateTo = (view: MainView) => {
+        const nextMode = view === 'calculator' && !analysisMode ? 'single' : analysisMode;
         if (view === 'calculator' && !analysisMode) {
             setAnalysisMode('single');
         }
+        setPriceParseRequest(null);
         setMainView(view);
         setIsDbMenuOpen(false);
         setIsMobileMenuOpen(false);
+        pushHistory({
+            mainView: view,
+            analysisMode: nextMode,
+            ...(view === 'reports' ? { selectedReportId: null } : {}),
+        });
     };
+
+    const currentCultureParams = useMemo(() => {
+        return getEffectiveCultureParams(currentFormData.culture, ratioSettings) || CULTURE_PARAMS[currentFormData.culture];
+    }, [currentFormData.culture, ratioSettings]);
+
+    const currentFertigationRatios = useMemo(() => {
+        if (!currentCultureParams) return undefined;
+        return {
+            calciumFactor: currentCultureParams.calciumFactor,
+            magnesiumFactor: currentCultureParams.magnesiumFactor,
+        };
+    }, [currentCultureParams]);
+
+    const handleSaveRatioSettings = (next: FertigationRatioSettings) => {
+        saveFertigationRatioSettings(next);
+        setRatioSettings(next);
+        if (results && analyses[activeAnalysisIndex]?.culture && analyses[activeAnalysisIndex]?.plannedYield) {
+            setResults(calculateNutrientNeeds(analyses[activeAnalysisIndex], next));
+        }
+        if (groupResults.length > 0) {
+            setGroupResults(analyses.map(a => calculateNutrientNeeds(a, next)));
+        }
+        showToast(t('settingsSavedToast', language), 'success');
+    };
+
+    const currentReportSignature = useMemo(() => {
+        if (!results || !calculationType) return '';
+        return JSON.stringify({
+            formData: currentFormData,
+            results,
+            calculationType,
+            springFertilizer,
+            nitrogenFertilizer,
+            potassiumFertilizer,
+            basicFertilizers,
+            selectedAmendment,
+            complexFertilizer,
+            springFertilizerRate: springFertilizerRate ?? null,
+            fertigationRatios: currentFertigationRatios ?? null,
+        });
+    }, [
+        currentFormData,
+        results,
+        calculationType,
+        springFertilizer,
+        nitrogenFertilizer,
+        potassiumFertilizer,
+        basicFertilizers,
+        selectedAmendment,
+        complexFertilizer,
+        springFertilizerRate,
+        currentFertigationRatios,
+    ]);
+
+    const isCurrentSavedToHistory = useMemo(() => {
+        if (!currentReportSignature || analysisMode === 'group') return false;
+        return reports.some((r) =>
+            JSON.stringify({
+                formData: r.formData,
+                results: r.results,
+                calculationType: r.calculationType,
+                springFertilizer: r.springFertilizer || createInitialSpringFertilizer(),
+                nitrogenFertilizer: r.nitrogenFertilizer || 'ammonium-nitrate',
+                potassiumFertilizer: r.potassiumFertilizer || 'potassium-sulfate',
+                basicFertilizers: r.basicFertilizers || {},
+                selectedAmendment: r.selectedAmendment || '',
+                complexFertilizer: r.complexFertilizer || createInitialComplexFertilizer(),
+                springFertilizerRate: r.springFertilizerRate ?? null,
+                fertigationRatios: r.fertigationRatios ?? null,
+            }) === currentReportSignature
+        );
+    }, [currentReportSignature, analysisMode, reports]);
 
     const handleSaveToHistory = () => {
         if (!results || !calculationType) return;
+        if (isCurrentSavedToHistory) {
+            showToast(t('saveToHistorySuccess', language), 'success');
+            return;
+        }
         const newReport: SavedReport = {
             id: Date.now().toString(),
             timestamp: new Date().toISOString(),
@@ -270,47 +521,15 @@ function App() {
             calculationType,
             springFertilizer,
             nitrogenFertilizer,
+            potassiumFertilizer,
             basicFertilizers,
             selectedAmendment,
             complexFertilizer,
             springFertilizerRate,
+            fertigationRatios: currentFertigationRatios,
         };
         setReports(prev => [newReport, ...prev]);
         showToast(t('saveToHistorySuccess', language), 'success');
-    };
-
-    const handleSaveDownload = () => {
-        if (!calculationType) return;
-
-        const project: AgroProject = {
-            version: '1.0',
-            type: 'project',
-            mode: analysisMode || 'single',
-            analyses,
-            activeAnalysisIndex,
-            calculationType,
-            selections: analysisMode === 'group'
-                ? groupFertilizerSelections
-                : [{
-                    springFertilizer,
-                    nitrogenFertilizer,
-                    basicFertilizers,
-                    selectedAmendment,
-                    complexFertilizer,
-                    springFertilizerRate,
-                }]
-        };
-
-        const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        const fileName = currentFormData.fieldName ? `${currentFormData.fieldName}_` : '';
-        const projectPrefix = analysisMode === 'group' ? 'agro_group_session' : `agro_project_${fileName}${currentFormData.culture}`;
-
-        a.href = url;
-        a.download = `${projectPrefix}.json`;
-        a.click();
-        URL.revokeObjectURL(url);
     };
 
     const handleEditReport = (report: SavedReport) => {
@@ -320,14 +539,16 @@ function App() {
         setActiveAnalysisIndex(0);
         setResults(report.results);
         setCalculationType(report.calculationType);
-        setSpringFertilizer(report.springFertilizer);
-        setNitrogenFertilizer(report.nitrogenFertilizer);
-        setBasicFertilizers(report.basicFertilizers);
-        setSelectedAmendment(report.selectedAmendment);
+        setSpringFertilizer(report.springFertilizer || createInitialSpringFertilizer());
+        setNitrogenFertilizer(report.nitrogenFertilizer || 'ammonium-nitrate');
+        setPotassiumFertilizer(report.potassiumFertilizer || 'potassium-sulfate');
+        setBasicFertilizers(report.basicFertilizers || {});
+        setSelectedAmendment(report.selectedAmendment || '');
         setComplexFertilizer(report.complexFertilizer || createInitialComplexFertilizer());
         setSpringFertilizerRate(report.springFertilizerRate ?? null);
         setCurrentStep(4);
         setSelectedReport(null);
+        pushHistory({ mainView: 'calculator', analysisMode: 'single', calculatorStep: 4, selectedReportId: null });
     };
 
     const handleLoadProject = (project: AgroProject) => {
@@ -341,20 +562,27 @@ function App() {
             const sel = project.selections[0];
             setSpringFertilizer(sel.springFertilizer);
             setNitrogenFertilizer(sel.nitrogenFertilizer);
+            setPotassiumFertilizer(sel.potassiumFertilizer || 'potassium-sulfate');
             setBasicFertilizers(sel.basicFertilizers);
             setSelectedAmendment(sel.selectedAmendment);
             setComplexFertilizer(sel.complexFertilizer);
             setSpringFertilizerRate(sel.springFertilizerRate);
-            setResults(calculateNutrientNeeds(project.analyses[0]));
+            setResults(calculateNutrientNeeds(project.analyses[0], ratioSettings));
         } else {
-            setGroupFertilizerSelections(project.selections);
-            const allResults = project.analyses.map(f => calculateNutrientNeeds(f));
+            setGroupFertilizerSelections(
+                project.selections.map(s => ({
+                    ...s,
+                    potassiumFertilizer: s.potassiumFertilizer || 'potassium-sulfate',
+                }))
+            );
+            const allResults = project.analyses.map(f => calculateNutrientNeeds(f, ratioSettings));
             setGroupResults(allResults);
             setRecordedIndices(new Set(project.analyses.map((_, i) => i)));
         }
 
         setCurrentStep(4);
         setSelectedReport(null);
+        pushHistory({ mainView: 'calculator', analysisMode: project.mode, calculatorStep: 4, selectedReportId: null });
     };
 
     const handleRecordCalculation = () => {
@@ -367,9 +595,10 @@ function App() {
     };
 
     const handleContinue = () => {
-        setAnalyses(prev => [...prev, { ...INITIAL_FORM_DATA, culture: 'Томат', plannedYield: '100' }]);
+        setAnalyses(prev => [...prev, { ...INITIAL_FORM_DATA }]);
         setActiveAnalysisIndex(analyses.length);
         setCurrentStep(1);
+        pushHistory({ mainView: 'calculator', analysisMode: analysisMode || 'single', calculatorStep: 1 });
     };
 
     const handleOpenSaveModal = () => setIsSaveModalOpen(true);
@@ -384,9 +613,10 @@ function App() {
                 formData,
                 results: result,
                 calculationType,
-                cultureParams: CULTURE_PARAMS[formData.culture],
+                cultureParams: getEffectiveCultureParams(formData.culture, ratioSettings) || CULTURE_PARAMS[formData.culture],
                 springFertilizer: selections.springFertilizer,
                 nitrogenFertilizer: selections.nitrogenFertilizer,
+                potassiumFertilizer: selections.potassiumFertilizer || 'potassium-sulfate',
                 basicFertilizers: selections.basicFertilizers,
                 selectedAmendment: selections.selectedAmendment,
                 complexFertilizer: selections.complexFertilizer,
@@ -399,67 +629,14 @@ function App() {
         setIsSaveModalOpen(false);
     };
 
-    // Active nutrition systems derived live from calculator state for Analysis & Weekly Schedules
-    const activeAnalysisSystems = useMemo(() => {
-        const resolvedType = calculationType || 'full';
-        if (analysisMode === 'group') {
-            return analyses
-                .filter(f => Boolean(f.culture))
-                .map((formData, idx) => {
-                    const cropLabel = CULTURES.find(c => c.key === formData.culture)?.name[language] || formData.culture;
-                    const label = formData.fieldName ? `${formData.fieldName} (${cropLabel})` : `${cropLabel} #${idx + 1}`;
-                    const sel = groupFertilizerSelections[idx] || createInitialSelections();
-                    return {
-                        label,
-                        formData,
-                        results: groupResults[idx] || calculateNutrientNeeds(formData),
-                        calculationType: resolvedType,
-                        basicFertilizers: sel.basicFertilizers,
-                        selectedAmendment: sel.selectedAmendment,
-                        complexFertilizer: sel.complexFertilizer,
-                        springFertilizer: sel.springFertilizer,
-                        nitrogenFertilizer: sel.nitrogenFertilizer,
-                        springFertilizerRate: sel.springFertilizerRate,
-                    };
-                });
-        }
-
-        const primary = analyses[activeAnalysisIndex] || analyses[0];
-        if (!primary || !primary.culture) return [];
-        const cropLabel = CULTURES.find(c => c.key === primary.culture)?.name[language] || primary.culture;
-        const label = primary.fieldName ? `${primary.fieldName} (${cropLabel})` : `${cropLabel} (${loc === 'uk' ? 'поточний' : 'current'})`;
-        return [{
-            label,
-            formData: primary,
-            results: results || calculateNutrientNeeds(primary),
-            calculationType: resolvedType,
-            basicFertilizers,
-            selectedAmendment,
-            complexFertilizer,
-            springFertilizer,
-            nitrogenFertilizer,
-            springFertilizerRate,
-        }];
-    }, [
-        analyses,
-        activeAnalysisIndex,
-        analysisMode,
-        results,
-        groupResults,
-        calculationType,
-        basicFertilizers,
-        selectedAmendment,
-        complexFertilizer,
-        springFertilizer,
-        nitrogenFertilizer,
-        springFertilizerRate,
-        groupFertilizerSelections,
-        language,
-        loc,
-    ]);
+    const analysisFertilizerTargets = useMemo(() => {
+        const catalog = loadCatalogFromStorage();
+        const savedSystems = reports.map(rep => savedReportToAnalysisSystem(rep, language));
+        return extractSystemFertilizerTargets(savedSystems, catalog, language);
+    }, [reports, language]);
 
     const tickerItems = useMemo(() => {
-        const featured = INITIAL_FERTILIZER_CATALOG.slice(0, 10).map(item => ({
+        const featured = loadCatalogFromStorage().slice(0, 10).map(item => ({
             id: item.id,
             category: CATEGORY_SHORT_LABELS[item.category]?.[loc] || item.category,
             name: item.name,
@@ -496,6 +673,14 @@ function App() {
                     lang={language}
                 />
             )}
+
+            <SettingsModal
+                isOpen={isSettingsOpen}
+                onClose={() => setIsSettingsOpen(false)}
+                settings={ratioSettings}
+                onSave={handleSaveRatioSettings}
+                lang={language}
+            />
 
             <input
                 type="file"
@@ -546,8 +731,39 @@ function App() {
             {/* Top Navigation Header */}
             <header className="bg-white border-b border-slate-200 sticky top-0 z-40">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-                    {/* Left Brand Zone */}
+                    {/* Left Back/Forward + Brand Zone */}
                     <div className="flex items-center gap-3 min-w-0">
+                        <div
+                            className="flex items-center gap-1 shrink-0"
+                            role="group"
+                            aria-label={loc === 'uk' ? 'Навігація назад і вперед' : 'Back and Forward navigation'}
+                        >
+                            <button
+                                type="button"
+                                onClick={handleHistoryBack}
+                                disabled={!canGoBack}
+                                title={loc === 'uk' ? 'Назад' : loc === 'es' ? 'Atrás' : 'Back'}
+                                aria-label={loc === 'uk' ? 'Назад' : 'Back'}
+                                className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+                                </svg>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleHistoryForward}
+                                disabled={!canGoForward}
+                                title={loc === 'uk' ? 'Вперед' : loc === 'es' ? 'Adelante' : 'Forward'}
+                                aria-label={loc === 'uk' ? 'Вперед' : 'Forward'}
+                                className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                                </svg>
+                            </button>
+                        </div>
+
                         <button
                             type="button"
                             onClick={() => navigateTo('landing')}
@@ -645,6 +861,20 @@ function App() {
                             <span>{t('savedPillLabel', language)}</span>
                             <span className="text-slate-400">·</span>
                             <span className="text-emerald-700 font-bold tabular-nums">{reports.length}</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setIsSettingsOpen(true)}
+                            title={t('settingsButton', language)}
+                            aria-label={t('settingsButton', language)}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                            </svg>
+                            <span className="hidden sm:inline">{t('settingsButton', language)}</span>
                         </button>
 
                         <select
@@ -770,42 +1000,20 @@ function App() {
                             <div
                                 role="button"
                                 tabIndex={0}
-                                onClick={() => openCalculatorInMode('single')}
+                                onClick={() => startNewConstructor()}
                                 onKeyDown={e => {
                                     if (e.key === 'Enter' || e.key === ' ') {
                                         e.preventDefault();
-                                        openCalculatorInMode('single');
+                                        startNewConstructor();
                                     }
                                 }}
                                 className="bg-emerald-700 hover:bg-emerald-800 text-white rounded-2xl p-6 min-h-[215px] flex flex-col justify-between transition-colors cursor-pointer group focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
                             >
-                                <div className="flex items-start justify-between">
+                                <div className="flex items-start">
                                     <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center">
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                                             <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
                                         </svg>
-                                    </div>
-                                    <div className="flex items-center gap-1.5">
-                                        <button
-                                            type="button"
-                                            onClick={e => {
-                                                e.stopPropagation();
-                                                openCalculatorInMode('single');
-                                            }}
-                                            className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 transition-colors"
-                                        >
-                                            {t('singleAnalysis', language)}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={e => {
-                                                e.stopPropagation();
-                                                openCalculatorInMode('group');
-                                            }}
-                                            className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 transition-colors"
-                                        >
-                                            {t('groupAnalysis', language)}
-                                        </button>
                                     </div>
                                 </div>
                                 <div className="space-y-2 mt-6">
@@ -836,7 +1044,7 @@ function App() {
                                         </svg>
                                     </div>
                                     <span className="text-xs font-medium text-slate-500 tabular-nums">
-                                        {loc === 'uk' ? `Полів у роботі: ${analyses.length}` : `Fields: ${analyses.length}`}
+                                        {loc === 'uk' ? `Збережених: ${reports.length}` : `Saved: ${reports.length}`}
                                     </span>
                                 </div>
                                 <div className="space-y-2 mt-6 w-full">
@@ -848,8 +1056,8 @@ function App() {
                                     </div>
                                     <p className="text-sm text-slate-600 leading-relaxed">
                                         {loc === 'uk'
-                                            ? 'Оперативний календар фертигації, внесення добрив по тижнях і контроль норм на площу.'
-                                            : 'Operational weekly fertigation schedule, rates per hectare, and field totals.'}
+                                            ? 'Заплановані на тиждень і дату внесення добрив згідно всіх збережених систем живлення.'
+                                            : 'Weekly and dated fertilizer applications across all saved nutrition systems.'}
                                     </p>
                                 </div>
                             </button>
@@ -902,8 +1110,8 @@ function App() {
                                     </div>
                                     <span className="text-xs font-medium text-slate-500 tabular-nums">
                                         {loc === 'uk'
-                                            ? `${activeAnalysisSystems.length + reports.length} систем до розбору`
-                                            : `${activeAnalysisSystems.length + reports.length} ready`}
+                                            ? `Збережених: ${reports.length}`
+                                            : `Saved: ${reports.length}`}
                                     </span>
                                 </div>
                                 <div className="space-y-2 mt-6 w-full">
@@ -984,13 +1192,13 @@ function App() {
 
                 {mainView === 'calculator' && (
                     <main className="bg-white p-5 md:p-8 rounded-2xl border border-slate-200 space-y-6">
-                        {/* Mode Switcher + Actions Header */}
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
+                        {/* Mode Switcher */}
+                        <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-4">
                             <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-fit">
                                 <button
                                     type="button"
                                     onClick={() => openCalculatorInMode('single')}
-                                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                                         analysisMode !== 'group'
                                             ? 'bg-white text-emerald-700 shadow-sm'
                                             : 'text-slate-600 hover:text-slate-900'
@@ -1001,29 +1209,13 @@ function App() {
                                 <button
                                     type="button"
                                     onClick={() => openCalculatorInMode('group')}
-                                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                                         analysisMode === 'group'
                                             ? 'bg-white text-emerald-700 shadow-sm'
                                             : 'text-slate-600 hover:text-slate-900'
                                     }`}
                                 >
                                     {t('groupAnalysis', language)}
-                                </button>
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => navigateTo('analysis')}
-                                    className="px-3.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
-                                >
-                                    {t('analysisTitle', language)}
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => navigateTo('landing')}
-                                    className="px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-                                >
-                                    {t('navHome', language)}
                                 </button>
                             </div>
                         </div>
@@ -1063,7 +1255,6 @@ function App() {
                             {currentStep === 1 && (
                                 <Step1SoilAnalysis
                                     onNext={handleNext}
-                                    onBack={() => navigateTo('landing')}
                                     data={currentFormData}
                                     onDataChange={updateCurrentAnalysis}
                                     lang={language}
@@ -1089,14 +1280,14 @@ function App() {
                             )}
                             {currentStep === 4 && (results || groupResults[activeAnalysisIndex]) && calculationType && (
                                 <Step4Results
-                                    onReset={handleReset}
                                     onBack={handleBack}
                                     results={(analysisMode === 'group' ? groupResults[activeAnalysisIndex] : results)!}
                                     type={calculationType}
                                     formData={currentFormData}
-                                    cultureParams={CULTURE_PARAMS[currentFormData.culture]}
+                                    onFormDataChange={updateCurrentAnalysis}
+                                    cultureParams={currentCultureParams}
                                     onSaveToHistory={handleSaveToHistory}
-                                    onSaveDownload={handleSaveDownload}
+                                    isSavedToHistory={isCurrentSavedToHistory}
                                     springFertilizer={
                                         analysisMode === 'group'
                                             ? (groupFertilizerSelections[activeAnalysisIndex]?.springFertilizer || createInitialSpringFertilizer())
@@ -1126,6 +1317,21 @@ function App() {
                                                 return next;
                                             })
                                             : setNitrogenFertilizer
+                                    }
+                                    potassiumFertilizer={
+                                        analysisMode === 'group'
+                                            ? (groupFertilizerSelections[activeAnalysisIndex]?.potassiumFertilizer || 'potassium-sulfate')
+                                            : potassiumFertilizer
+                                    }
+                                    setPotassiumFertilizer={
+                                        analysisMode === 'group'
+                                            ? val => setGroupFertilizerSelections(prev => {
+                                                const next = [...prev];
+                                                if (!next[activeAnalysisIndex]) next[activeAnalysisIndex] = createInitialSelections();
+                                                next[activeAnalysisIndex].potassiumFertilizer = typeof val === 'function' ? val(next[activeAnalysisIndex].potassiumFertilizer) : val;
+                                                return next;
+                                            })
+                                            : setPotassiumFertilizer
                                     }
                                     basicFertilizers={
                                         analysisMode === 'group'
@@ -1188,9 +1394,9 @@ function App() {
                                             : setSpringFertilizerRate
                                     }
                                     isGroupMode={analysisMode === 'group'}
-                                    onSaveAllTxt={() => {}}
                                     lang={language}
                                     onOpenAnalysis={() => navigateTo('analysis')}
+                                    onOpenSettings={() => setIsSettingsOpen(true)}
                                     onRecord={handleRecordCalculation}
                                     onOpenSaveModal={handleOpenSaveModal}
                                     onContinue={handleContinue}
@@ -1205,9 +1411,7 @@ function App() {
                 {mainView === 'schedules' && (
                     <WeeklySchedulesView
                         lang={language}
-                        activeSystems={activeAnalysisSystems}
                         reports={reports}
-                        onBack={() => navigateTo('landing')}
                         onOpenConstructor={() => openCalculatorInMode(analysisMode || 'single')}
                         onOpenAnalysis={() => navigateTo('analysis')}
                     />
@@ -1216,11 +1420,9 @@ function App() {
                 {mainView === 'analysis' && (
                     <NutritionAnalysisView
                         lang={language}
-                        activeSystems={activeAnalysisSystems}
                         reports={reports}
-                        onBack={() => navigateTo('landing')}
                         onOpenConstructor={() => openCalculatorInMode(analysisMode || 'single')}
-                        onOpenPricesDb={() => openDatabaseTab('prices')}
+                        onParsePrices={openPriceParsingForTargets}
                         onOpenStockDb={() => openDatabaseTab('stock')}
                     />
                 )}
@@ -1229,16 +1431,22 @@ function App() {
                     selectedReport ? (
                         <ReportDetail
                             report={selectedReport}
-                            onBack={() => setSelectedReport(null)}
+                            onBack={() => {
+                                setSelectedReport(null);
+                                pushHistory({ mainView: 'reports', selectedReportId: null });
+                            }}
                             onEdit={handleEditReport}
                             lang={language}
                         />
                     ) : (
                         <ReportsList
                             reports={reports}
-                            onView={setSelectedReport}
+                            onView={rep => {
+                                setSelectedReport(rep);
+                                pushHistory({ mainView: 'reports', selectedReportId: rep.id });
+                            }}
                             onDelete={id => setReports(reports.filter(r => r.id !== id))}
-                            onNewCalculation={handleReset}
+                            onNewCalculation={startNewConstructor}
                             onLoadReport={() => reportInputRef.current?.click()}
                             lang={language}
                         />
@@ -1248,12 +1456,14 @@ function App() {
                 {mainView === 'reference' && (
                     <ReferenceGuide
                         lang={language}
-                        onBack={() => navigateTo('landing')}
+                        ratioSettings={ratioSettings}
                         onSelectCulture={cultureKey => {
+                            const nextMode = analysisMode || 'single';
                             if (!analysisMode) setAnalysisMode('single');
                             updateCurrentAnalysis({ culture: cultureKey });
                             setMainView('calculator');
                             setCurrentStep(1);
+                            pushHistory({ mainView: 'calculator', analysisMode: nextMode, calculatorStep: 1 });
                         }}
                     />
                 )}
@@ -1262,7 +1472,13 @@ function App() {
                     <DatabasesHub
                         lang={language}
                         initialTab={dbInitialTab}
-                        onBack={() => navigateTo('landing')}
+                        onTabChange={tab => {
+                            setPriceParseRequest(null);
+                            setDbInitialTab(tab);
+                            pushHistory({ mainView: 'databases', dbTab: tab });
+                        }}
+                        priceParseRequest={priceParseRequest}
+                        analysisFertilizerTargets={analysisFertilizerTargets}
                     />
                 )}
             </div>

@@ -9,6 +9,8 @@ import type {
   FertilizerPriceItem,
   FertilizerStockItem,
   FormData,
+  NutrientNeeds,
+  PriceParseTarget,
   SavedReport,
   SpringFertilizer,
 } from '../types';
@@ -16,26 +18,30 @@ import {
   AMENDMENTS,
   AMENDMENT_EFFECTS,
   CULTURES,
-  CULTURE_PARAMS,
   FERTIGATION_CULTURES,
   SIMPLE_FERTILIZERS,
 } from '../constants';
+import { getEffectiveCultureParams } from '../utils/fertigationSettings';
 import {
   DB_STORAGE_KEYS,
   getCompatibilityStatus,
   INITIAL_COMPATIBILITY_RULES,
-  INITIAL_FERTILIZER_CATALOG,
   INITIAL_PRICE_ITEMS,
   INITIAL_STOCK_ITEMS,
+  loadCatalogFromStorage,
   loadFromDbStorage,
 } from '../data/fertilizerDatabases';
 import { calculateNutrientNeeds } from '../utils/nutrientCalculations';
-import { calculateFertigationPlan } from '../utils/fertigationCalculator';
+import {
+  calculateFertigationPlan,
+  subtractBasicSuppliedFromFertigationNeeds,
+  type SuppliedNutrients,
+} from '../utils/fertigationCalculator';
 import { Language, t } from '../i18n';
 
 declare const XLSX: any;
 
-interface ActiveAnalysisSystem {
+export interface ActiveAnalysisSystem {
   label: string;
   formData: FormData;
   results: CalculationResults;
@@ -45,16 +51,19 @@ interface ActiveAnalysisSystem {
   complexFertilizer: ComplexFertilizer;
   springFertilizer: SpringFertilizer;
   nitrogenFertilizer: string;
+  potassiumFertilizer?: string;
   springFertilizerRate: number | null;
+  fertigationRatios?: {
+    calciumFactor: number;
+    magnesiumFactor: number;
+  };
 }
 
 interface NutritionAnalysisViewProps {
   lang: Language;
-  activeSystems: ActiveAnalysisSystem[];
   reports: SavedReport[];
-  onBack: () => void;
   onOpenConstructor: () => void;
-  onOpenPricesDb: () => void;
+  onParsePrices: (targets: PriceParseTarget[], label?: string) => void;
   onOpenStockDb: () => void;
 }
 
@@ -112,21 +121,99 @@ function mapSimpleFertilizerId(element: string, pctVal: string): string | null {
 }
 
 function mapAmendmentId(val: string): string | null {
-  if (val === 'вапно') return 'lime';
-  if (val === 'доломітове борошно') return 'dolomite';
+  const normalized = (val || '').trim().toLowerCase();
+  if (normalized === 'дефекат') return 'defecate';
+  if (normalized === 'вапно') return 'lime';
+  if (normalized === 'доломітове борошно') return 'dolomite';
   return null;
 }
 
+function approxEq(a: number, b: number): boolean {
+  return Math.abs(a - b) < 0.15;
+}
+
 function matchComplexCatalogId(n: string, p: string, k: string): string | null {
-  const nn = parseFloat(n || '0');
-  const pp = parseFloat(p || '0');
-  const kk = parseFloat(k || '0');
-  if (nn === 16 && pp === 16 && kk === 16) return 'nitroammophoska-16';
-  if (nn === 9 && pp === 25 && kk === 25) return 'diammophoska-9';
-  if (nn === 11 && pp === 11 && kk === 21) return 'yaramila-cropcare';
-  if (nn === 12 && pp === 12 && kk === 17) return 'rosafert-12';
-  if (nn === 20 && pp === 20 && kk === 20) return 'npk-20-20-20';
+  const nn = parseFloat(n || '0') || 0;
+  const pp = parseFloat(p || '0') || 0;
+  const kk = parseFloat(k || '0') || 0;
+  if (approxEq(nn, 16) && approxEq(pp, 16) && approxEq(kk, 16)) return 'nitroammophoska-16';
+  if (approxEq(nn, 9) && approxEq(pp, 25) && approxEq(kk, 25)) return 'diammophoska-9';
+  if (approxEq(nn, 11) && approxEq(pp, 11) && approxEq(kk, 21)) return 'yaramila-cropcare';
+  if (approxEq(nn, 12) && approxEq(pp, 12) && approxEq(kk, 17)) return 'rosafert-12';
+  if (approxEq(nn, 20) && approxEq(pp, 20) && approxEq(kk, 20)) return 'npk-20-20-20';
+  if (approxEq(nn, 2) && approxEq(pp, 2) && approxEq(kk, 1)) return 'chicken-manure';
+  if (approxEq(nn, 12) && approxEq(pp, 52) && approxEq(kk, 0)) return 'ammophos';
+  if (approxEq(nn, 12) && approxEq(pp, 61) && approxEq(kk, 0)) return 'map-soluble';
+  if (approxEq(nn, 0) && approxEq(pp, 52) && approxEq(kk, 34)) return 'mkp-soluble';
+  if (approxEq(nn, 13.5) && approxEq(pp, 0) && approxEq(kk, 46)) return 'potassium-nitrate';
   return null;
+}
+
+function getComplexDisplayName(
+  n: string,
+  p: string,
+  k: string,
+  kind: 'basic' | 'starter',
+  matchedCatalogId: string | null,
+  catalogNameById: Map<string, string>,
+  loc: 'uk' | 'en' | 'es'
+): string {
+  if (matchedCatalogId) {
+    const found = catalogNameById.get(matchedCatalogId);
+    if (found) return found;
+  }
+  const nn = parseFloat(n || '0') || 0;
+  const pp = parseFloat(p || '0') || 0;
+  const kk = parseFloat(k || '0') || 0;
+  if (approxEq(nn, 2) && approxEq(pp, 2) && approxEq(kk, 1)) {
+    return loc === 'uk' ? 'Курячий послід (NPK 2-2-1)' : 'Chicken Manure (2-2-1)';
+  }
+  if (approxEq(nn, 16) && approxEq(pp, 16) && approxEq(kk, 16)) {
+    return loc === 'uk' ? 'Нітроамофоска NPK 16-16-16' : 'Nitroammophoska 16-16-16';
+  }
+  if (approxEq(nn, 9) && approxEq(pp, 25) && approxEq(kk, 25)) {
+    return loc === 'uk' ? 'Діамофоска NPK 9-25-25' : 'Diammophoska 9-25-25';
+  }
+  if (approxEq(nn, 11) && approxEq(pp, 11) && approxEq(kk, 21)) {
+    return 'YaraMila CROPCARE 11-11-21';
+  }
+  if (approxEq(nn, 12) && approxEq(pp, 12) && approxEq(kk, 17)) {
+    return 'ROSAFERT 12-12-17';
+  }
+  const formula = `${n || 0}-${p || 0}-${k || 0}`;
+  if (kind === 'starter') {
+    return loc === 'uk' ? `Стартове весняне (${formula})` : `Starter Fertilizer (${formula})`;
+  }
+  return loc === 'uk' ? `Комплексне осіннє (${formula})` : `Basic Complex (${formula})`;
+}
+
+function computeEffectiveComplexRate(
+  complex: ComplexFertilizer | undefined,
+  displayNeeds: NutrientNeeds[]
+): number {
+  if (!complex?.enabled) return 0;
+  const savedRate = parseFloat(complex.rate || '0');
+  if (complex.isManualRate) return savedRate > 0 ? savedRate : 0;
+  if (savedRate > 0) return savedRate;
+  const pctMap: Record<string, number> = {
+    P2O5: parseFloat(complex.p2o5 || '0') || 0,
+    K2O: parseFloat(complex.k2o || '0') || 0,
+    CaO: parseFloat(complex.cao || '0') || 0,
+    MgO: parseFloat(complex.mg || '0') || 0,
+  };
+  let maxRate = 0;
+  displayNeeds.forEach((need) => {
+    const pct = pctMap[need.element];
+    if (need.norm > 0 && pct > 0) {
+      const req = (need.norm / pct) * 100;
+      if (req > maxRate) maxRate = req;
+    }
+  });
+  return maxRate > 0 ? Math.round(maxRate) : 0;
+}
+
+function normalizeFertNameKey(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
 function assessSoilParam(
@@ -172,20 +259,504 @@ function assessSoilParam(
   return { level: 'optimal', label: loc === 'uk' ? 'Висока буферність' : 'High CEC' };
 }
 
+interface ExtractedSystemEntry {
+  key: string;
+  fertilizerId: string | null;
+  fallbackName: string;
+  stage: StageKey;
+  stageLabel: string;
+  rateKgPerHa: number;
+  note?: string;
+}
+
+export interface WeeklyFertigationFertilizerItem {
+  key: string;
+  fertilizerId: string;
+  fallbackName: string;
+  activeInfo: string;
+  rateKgPerHa: number;
+}
+
+export interface WeeklyFertigationBreakdownItem {
+  week: number;
+  fertilizers: WeeklyFertigationFertilizerItem[];
+}
+
+export interface ExtractedSystemBreakdown {
+  entries: ExtractedSystemEntry[];
+  weeklyFertigation: WeeklyFertigationBreakdownItem[];
+  fertigationIdsForCompat: string[];
+  suppliedActive: { N: number; P2O5: number; K2O: number; CaO: number; MgO: number };
+  effectiveFertigationNeeds: NutrientNeeds[];
+  results: CalculationResults;
+  phVal: number;
+  needsAmendment: boolean;
+  effectiveAmendmentKey: string;
+}
+
+export function extractSystemBreakdown(
+  sys: ActiveAnalysisSystem,
+  catalogNameById: Map<string, string>,
+  lang: Language,
+  loc: 'uk' | 'en' | 'es'
+): ExtractedSystemBreakdown {
+  const { formData, calculationType } = sys;
+  const phVal = parseFloat(formData.ph || '7.0') || 7.0;
+  const needsAmendment = phVal <= 6.8;
+  const baseCultureParams = getEffectiveCultureParams(formData.culture);
+  const cultureParams =
+    baseCultureParams && sys.fertigationRatios
+      ? { ...baseCultureParams, ...sys.fertigationRatios }
+      : baseCultureParams;
+  const results = sys.results || calculateNutrientNeeds(formData);
+  const showBasic = calculationType === 'basic' || calculationType === 'full';
+  const showFertigation = calculationType === 'fertigation' || calculationType === 'full';
+  const effectiveAmendmentKey = (sys.selectedAmendment || formData.amendment || '').trim();
+
+  const entries: ExtractedSystemEntry[] = [];
+  const weeklyFertigation: WeeklyFertigationBreakdownItem[] = [];
+  const fertigationIdsForCompat: string[] = [];
+  const suppliedActive = { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
+  const basicSuppliedActive: SuppliedNutrients = { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
+
+  // 1. Soil Amendment + Basic Application
+  let displayNeeds = results.basic.map((n) => ({ ...n }));
+  if ((showBasic || Boolean(effectiveAmendmentKey)) && effectiveAmendmentKey && needsAmendment) {
+    const eff = AMENDMENT_EFFECTS[effectiveAmendmentKey as keyof typeof AMENDMENT_EFFECTS];
+    const amendRateTons = Math.round((7 - phVal) * 5);
+    const amendRateKg = amendRateTons * 1000;
+    const amendLabel =
+      AMENDMENTS.find((a) => a.value === effectiveAmendmentKey)?.label[lang] ||
+      effectiveAmendmentKey;
+    if (amendRateKg > 0) {
+      entries.push({
+        key: `amendment-${effectiveAmendmentKey}`,
+        fertilizerId: mapAmendmentId(effectiveAmendmentKey),
+        fallbackName: amendLabel,
+        stage: 'amendment',
+        stageLabel: loc === 'uk' ? 'Меліорація ґрунту' : 'Soil Amendment',
+        rateKgPerHa: amendRateKg,
+        note: `pH ${phVal.toFixed(1)} → норма ${amendRateTons} т/га`,
+      });
+      if (eff) {
+        suppliedActive.CaO += eff.calcium * amendRateTons;
+        suppliedActive.MgO += eff.magnesium * amendRateTons;
+      }
+    }
+    if (showBasic && eff) {
+      displayNeeds = displayNeeds.map((need) => {
+        if (need.element === 'CaO') {
+          return { ...need, norm: Math.round(Math.max(0, need.norm - eff.calcium * amendRateTons)) };
+        }
+        if (need.element === 'MgO') {
+          return { ...need, norm: Math.round(Math.max(0, need.norm - eff.magnesium * amendRateTons)) };
+        }
+        return need;
+      });
+    }
+  }
+
+  if (showBasic) {
+    let finalNeeds = displayNeeds;
+    const complexRate = computeEffectiveComplexRate(sys.complexFertilizer, displayNeeds);
+    if (sys.complexFertilizer?.enabled && complexRate > 0) {
+      const { n, p2o5, k2o, cao, mg, catalogId, name } = sys.complexFertilizer;
+      const complexId = catalogId || matchComplexCatalogId(n, p2o5, k2o);
+      const label =
+        (complexId ? catalogNameById.get(complexId) : undefined) ||
+        name ||
+        getComplexDisplayName(n, p2o5, k2o, 'basic', complexId, catalogNameById, loc);
+      entries.push({
+        key: 'basic-complex',
+        fertilizerId: complexId,
+        fallbackName: label,
+        stage: 'basic',
+        stageLabel: loc === 'uk' ? 'Основне (комплексне)' : 'Basic (Complex)',
+        rateKgPerHa: complexRate,
+        note: `NPK ${n || 0}-${p2o5 || 0}-${k2o || 0}`,
+      });
+      const supN = complexRate * (parseFloat(n || '0') / 100);
+      const supP = complexRate * (parseFloat(p2o5 || '0') / 100);
+      const supK = complexRate * (parseFloat(k2o || '0') / 100);
+      const supCa = complexRate * (parseFloat(cao || '0') / 100);
+      const supMg = complexRate * (parseFloat(mg || '0') / 100);
+      suppliedActive.N += supN;
+      suppliedActive.P2O5 += supP;
+      suppliedActive.K2O += supK;
+      suppliedActive.CaO += supCa;
+      suppliedActive.MgO += supMg;
+
+      basicSuppliedActive.N += supN;
+      basicSuppliedActive.P2O5 += supP;
+      basicSuppliedActive.K2O += supK;
+      basicSuppliedActive.CaO += supCa;
+      basicSuppliedActive.MgO += supMg;
+
+      finalNeeds = displayNeeds.map((need) => {
+        if (need.element === 'P2O5') return { ...need, norm: Math.round(Math.max(0, need.norm - supP)) };
+        if (need.element === 'K2O') return { ...need, norm: Math.round(Math.max(0, need.norm - supK)) };
+        if (need.element === 'CaO') return { ...need, norm: Math.round(Math.max(0, need.norm - supCa)) };
+        if (need.element === 'MgO') return { ...need, norm: Math.round(Math.max(0, need.norm - supMg)) };
+        return need;
+      });
+    }
+
+    finalNeeds.forEach((need) => {
+      if (need.element === 'Меліорант' || need.norm <= 0) return;
+      const hasExplicitSelection =
+        sys.basicFertilizers && Object.prototype.hasOwnProperty.call(sys.basicFertilizers, need.element);
+      const selectionObj = hasExplicitSelection ? sys.basicFertilizers[need.element] : undefined;
+      const selectedPct = hasExplicitSelection
+        ? selectionObj?.selectedFertilizer || ''
+        : DEFAULT_SIMPLE_FERTILIZERS[need.element] || '';
+      const pctNum = parseFloat(selectedPct);
+      if (!pctNum || pctNum <= 0) return;
+      const hasManualRate = Boolean(selectionObj && selectionObj.manualRate !== undefined);
+      const fertRate = hasManualRate
+        ? Math.max(0, selectionObj?.manualRate ?? 0)
+        : Math.round((need.norm / pctNum) * 100);
+      if (fertRate <= 0) return;
+      const targetSupplied = hasManualRate ? fertRate * (pctNum / 100) : need.norm;
+      const fertId = selectionObj?.catalogId || mapSimpleFertilizerId(need.element, selectedPct);
+      const simpleObj = (SIMPLE_FERTILIZERS[need.element] || []).find(
+        (f) => String(f.value) === selectedPct
+      );
+      const catalogMatchedName = fertId ? catalogNameById.get(fertId) : undefined;
+      const fallbackLabel =
+        catalogMatchedName ||
+        (selectionObj?.fertilizerName ? `${selectionObj.fertilizerName} (${selectedPct}%)` : undefined) ||
+        (simpleObj
+          ? `${simpleObj.label[lang]} (${selectedPct}%)`
+          : `${need.element} (${selectedPct}%)`);
+      const isDefaultUsed = !hasExplicitSelection;
+      entries.push({
+        key: `basic-${need.element}`,
+        fertilizerId: fertId,
+        fallbackName: fallbackLabel,
+        stage: 'basic',
+        stageLabel: loc === 'uk' ? 'Основне внесення' : 'Basic Application',
+        rateKgPerHa: fertRate,
+        note: isDefaultUsed
+          ? `${need.element} · автовибір за замовчуванням`
+          : `${need.element} (${Math.round(targetSupplied * 10) / 10} кг д.р./га)`,
+      });
+      if (need.element === 'P2O5') {
+        suppliedActive.P2O5 += targetSupplied;
+        basicSuppliedActive.P2O5 += targetSupplied;
+      }
+      if (need.element === 'K2O') {
+        suppliedActive.K2O += targetSupplied;
+        basicSuppliedActive.K2O += targetSupplied;
+      }
+      if (need.element === 'CaO') {
+        suppliedActive.CaO += targetSupplied;
+        basicSuppliedActive.CaO += targetSupplied;
+      }
+      if (need.element === 'MgO') {
+        suppliedActive.MgO += targetSupplied;
+        basicSuppliedActive.MgO += targetSupplied;
+      }
+
+      if (selectionObj?.catalogId) {
+        const catItem = loadCatalogFromStorage().find((c) => c.id === selectionObj.catalogId);
+        if (catItem) {
+          if (catItem.composition.n > 0) {
+            const addN = fertRate * (catItem.composition.n / 100);
+            suppliedActive.N += addN;
+            basicSuppliedActive.N += addN;
+          }
+          if (need.element !== 'P2O5' && catItem.composition.p2o5 > 0) {
+            const addP = fertRate * (catItem.composition.p2o5 / 100);
+            suppliedActive.P2O5 += addP;
+            basicSuppliedActive.P2O5 += addP;
+          }
+          if (need.element !== 'K2O' && catItem.composition.k2o > 0) {
+            const addK = fertRate * (catItem.composition.k2o / 100);
+            suppliedActive.K2O += addK;
+            basicSuppliedActive.K2O += addK;
+          }
+          if (need.element !== 'CaO' && catItem.composition.cao > 0) {
+            const addCa = fertRate * (catItem.composition.cao / 100);
+            suppliedActive.CaO += addCa;
+            basicSuppliedActive.CaO += addCa;
+          }
+          if (need.element !== 'MgO' && catItem.composition.mgo > 0) {
+            const addMg = fertRate * (catItem.composition.mgo / 100);
+            suppliedActive.MgO += addMg;
+            basicSuppliedActive.MgO += addMg;
+          }
+        }
+      } else if (need.element === 'P2O5' && selectedPct === '52') {
+        const addN = fertRate * 0.12;
+        suppliedActive.N += addN;
+        basicSuppliedActive.N += addN;
+      } else if (need.element === 'CaO' && selectedPct === '26') {
+        const addN = fertRate * 0.155;
+        suppliedActive.N += addN;
+        basicSuppliedActive.N += addN;
+      }
+    });
+  }
+
+  const effectiveFertigationNeeds = showBasic
+    ? subtractBasicSuppliedFromFertigationNeeds(results.fertigation, basicSuppliedActive)
+    : results.fertigation;
+
+  // 2. Starter & Fertigation
+  if (showFertigation) {
+    const cultureKey = Object.keys(FERTIGATION_CULTURES).find((key) =>
+      FERTIGATION_CULTURES[key as keyof typeof FERTIGATION_CULTURES].startsWith(formData.culture)
+    );
+
+    let effectiveStarterRate = sys.springFertilizerRate;
+    if (sys.springFertilizer?.enabled && !effectiveStarterRate) {
+      const kPct = parseFloat(sys.springFertilizer.k || '0');
+      const initK = effectiveFertigationNeeds.find((n) => n.element === 'K2O')?.norm ?? 0;
+      const comp = sys.springFertilizer.kCompensation ?? 50;
+      if (kPct > 0 && initK > 0) {
+        effectiveStarterRate = Math.round(((initK * (comp / 100)) / kPct) * 100);
+      }
+    }
+
+    if (sys.springFertilizer?.enabled && effectiveStarterRate && effectiveStarterRate > 0) {
+      const { n, p, k, ca, mg, catalogId, name } = sys.springFertilizer;
+      const starterId = catalogId || matchComplexCatalogId(n, p, k);
+      const starterName =
+        (starterId ? catalogNameById.get(starterId) : undefined) ||
+        name ||
+        getComplexDisplayName(n, p, k, 'starter', starterId, catalogNameById, loc);
+      const hasK = (parseFloat(k || '0') || 0) > 0;
+      entries.push({
+        key: 'starter-spring',
+        fertilizerId: starterId,
+        fallbackName: starterName,
+        stage: 'starter',
+        stageLabel: loc === 'uk' ? 'Стартове внесення' : 'Starter Application',
+        rateKgPerHa: effectiveStarterRate,
+        note: hasK
+          ? `Компенсація K₂O ${sys.springFertilizer.kCompensation ?? 50}%`
+          : `NPK ${n || 0}-${p || 0}-${k || 0}`,
+      });
+      suppliedActive.N += effectiveStarterRate * (parseFloat(n || '0') / 100);
+      suppliedActive.P2O5 += effectiveStarterRate * (parseFloat(p || '0') / 100);
+      suppliedActive.K2O += effectiveStarterRate * (parseFloat(k || '0') / 100);
+      suppliedActive.CaO += effectiveStarterRate * (parseFloat(ca || '0') / 100);
+      suppliedActive.MgO += effectiveStarterRate * (parseFloat(mg || '0') / 100);
+    }
+
+    if (cultureParams && cultureKey) {
+      const kId = sys.potassiumFertilizer === 'potassium-nitrate' ? 'potassium-nitrate' : 'potassium-sulfate';
+      const kFallback = kId === 'potassium-nitrate' ? t('potassiumNitrate', lang) : t('potassiumSulfate', lang);
+      const kPctInfo = kId === 'potassium-nitrate' ? 'K₂O 46% · N 13.5%' : 'K₂O 52%';
+      const plan = calculateFertigationPlan({
+        initialNeeds: effectiveFertigationNeeds,
+        cultureKey,
+        cultureParams,
+        springFertilizer: sys.springFertilizer,
+        nitrogenFertilizer: sys.nitrogenFertilizer,
+        potassiumFertilizer: kId,
+        manualRate: effectiveStarterRate ?? null,
+      });
+
+      const nId = sys.nitrogenFertilizer === 'urea' ? 'urea' : 'ammonium-nitrate';
+      const fertigationEntries: { key: string; id: string; fallback: string; rate: number }[] = [
+        {
+          key: 'fert-n',
+          id: nId,
+          fallback: nId === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang),
+          rate: plan.totals.nitrogen,
+        },
+        {
+          key: 'fert-p',
+          id: 'phosphoric-acid',
+          fallback: t('phosphoricAcid', lang),
+          rate: plan.totals.phosphorus,
+        },
+        {
+          key: 'fert-k',
+          id: kId,
+          fallback: kFallback,
+          rate: plan.totals.potassium,
+        },
+        {
+          key: 'fert-ca',
+          id: 'calcium-nitrate',
+          fallback: t('calciumNitrate', lang),
+          rate: plan.totals.calcium,
+        },
+        {
+          key: 'fert-mg',
+          id: 'magnesium-sulfate',
+          fallback: t('magnesiumSulfate', lang),
+          rate: plan.totals.magnesium,
+        },
+      ];
+
+      fertigationEntries.forEach((fe) => {
+        if (fe.rate > 0.05) {
+          fertigationIdsForCompat.push(fe.id);
+          entries.push({
+            key: fe.key,
+            fertilizerId: fe.id,
+            fallbackName: fe.fallback,
+            stage: 'fertigation',
+            stageLabel: loc === 'uk' ? 'Фертигація (за сезон)' : 'Fertigation (Season)',
+            rateKgPerHa: Math.round(fe.rate * 10) / 10,
+          });
+        }
+      });
+
+      plan.adjustedNeeds.forEach((n) => {
+        if (n.element === 'N') suppliedActive.N += n.norm;
+        if (n.element === 'P2O5') suppliedActive.P2O5 += n.norm;
+        if (n.element === 'K2O') suppliedActive.K2O += n.norm;
+        if (n.element === 'CaO') suppliedActive.CaO += n.norm;
+        if (n.element === 'MgO') suppliedActive.MgO += n.norm;
+      });
+
+      plan.weeklyPlan.forEach((w: any) => {
+        if (!w) return;
+        const nPctInfo = nId === 'urea' ? 'N 46%' : 'N 34%';
+        const weekFerts: WeeklyFertigationFertilizerItem[] = [
+          {
+            key: `fert-n`,
+            fertilizerId: nId,
+            fallbackName: nId === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang),
+            activeInfo: nPctInfo,
+            rateKgPerHa: Math.round((w.nitrogen || 0) * 10) / 10,
+          },
+          {
+            key: `fert-p`,
+            fertilizerId: 'phosphoric-acid',
+            fallbackName: t('phosphoricAcid', lang),
+            activeInfo: 'P₂O₅ 68%',
+            rateKgPerHa: Math.round((w.phosphorus || 0) * 10) / 10,
+          },
+          {
+            key: `fert-k`,
+            fertilizerId: kId,
+            fallbackName: kFallback,
+            activeInfo: kPctInfo,
+            rateKgPerHa: Math.round((w.potassium || 0) * 10) / 10,
+          },
+          {
+            key: `fert-ca`,
+            fertilizerId: 'calcium-nitrate',
+            fallbackName: t('calciumNitrate', lang),
+            activeInfo: 'CaO 26% · N 15.5%',
+            rateKgPerHa: Math.round((w.calcium || 0) * 10) / 10,
+          },
+          {
+            key: `fert-mg`,
+            fertilizerId: 'magnesium-sulfate',
+            fallbackName: t('magnesiumSulfate', lang),
+            activeInfo: 'MgO 16%',
+            rateKgPerHa: Math.round((w.magnesium || 0) * 10) / 10,
+          },
+        ].filter((f) => f.rateKgPerHa > 0.05);
+
+        if (weekFerts.length > 0) {
+          weeklyFertigation.push({
+            week: w.week,
+            fertilizers: weekFerts,
+          });
+        }
+      });
+    }
+  }
+
+  return {
+    entries,
+    weeklyFertigation,
+    fertigationIdsForCompat,
+    suppliedActive,
+    effectiveFertigationNeeds,
+    results,
+    phVal,
+    needsAmendment,
+    effectiveAmendmentKey,
+  };
+}
+
+export function extractSystemFertilizerTargets(
+  systems: ActiveAnalysisSystem[],
+  catalog: FertilizerCatalogItem[],
+  lang: Language
+): PriceParseTarget[] {
+  const loc: 'uk' | 'en' | 'es' = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
+  const catalogNameById = new Map<string, string>();
+  catalog.forEach((c) => catalogNameById.set(c.id, c.name));
+
+  const seen = new Set<string>();
+  const targets: PriceParseTarget[] = [];
+
+  systems.forEach((sys) => {
+    const breakdown = extractSystemBreakdown(sys, catalogNameById, lang, loc);
+    breakdown.entries.forEach((entry) => {
+      const resolvedName =
+        (entry.fertilizerId ? catalogNameById.get(entry.fertilizerId) : undefined) ||
+        entry.fallbackName;
+      const key = entry.fertilizerId || normalizeFertNameKey(resolvedName);
+      if (!resolvedName || seen.has(key)) return;
+      seen.add(key);
+      targets.push({ fertilizerId: entry.fertilizerId, name: resolvedName });
+    });
+  });
+
+  return targets;
+}
+
+export function savedReportToAnalysisSystem(
+  rep: SavedReport,
+  lang: Language
+): ActiveAnalysisSystem {
+  const cropName =
+    CULTURES.find((c) => c.key === rep.formData.culture)?.name[lang] || rep.formData.culture;
+  const title = rep.formData.fieldName
+    ? `${rep.formData.fieldName} (${cropName})`
+    : cropName;
+  return {
+    label: title,
+    formData: rep.formData,
+    results: rep.results || calculateNutrientNeeds(rep.formData),
+    calculationType: rep.calculationType,
+    basicFertilizers: rep.basicFertilizers || {},
+    selectedAmendment: rep.selectedAmendment || '',
+    complexFertilizer: rep.complexFertilizer || {
+      n: '',
+      p2o5: '',
+      k2o: '',
+      cao: '',
+      mg: '',
+      rate: '',
+      enabled: false,
+    },
+    springFertilizer: rep.springFertilizer || {
+      n: '',
+      p: '',
+      k: '',
+      ca: '',
+      mg: '',
+      enabled: false,
+      kCompensation: 50,
+    },
+    nitrogenFertilizer: rep.nitrogenFertilizer || 'ammonium-nitrate',
+    potassiumFertilizer: rep.potassiumFertilizer || 'potassium-sulfate',
+    springFertilizerRate: rep.springFertilizerRate ?? null,
+    fertigationRatios: rep.fertigationRatios,
+  };
+}
+
 export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
   lang,
-  activeSystems,
   reports,
-  onBack,
   onOpenConstructor,
-  onOpenPricesDb,
+  onParsePrices,
   onOpenStockDb,
 }) => {
   const loc = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
 
-  const [catalog] = useState<FertilizerCatalogItem[]>(() =>
-    loadFromDbStorage(DB_STORAGE_KEYS.CATALOG, INITIAL_FERTILIZER_CATALOG)
-  );
+  const [catalog] = useState<FertilizerCatalogItem[]>(() => loadCatalogFromStorage());
   const [stockItems] = useState<FertilizerStockItem[]>(() =>
     loadFromDbStorage(DB_STORAGE_KEYS.STOCK, INITIAL_STOCK_ITEMS)
   );
@@ -197,55 +768,19 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
   );
 
   const sourceOptions = useMemo(() => {
-    const opts: { id: string; label: string; system: ActiveAnalysisSystem }[] = [];
-    activeSystems.forEach((sys, idx) => {
-      opts.push({
-        id: `active-${idx}`,
-        label: sys.label,
-        system: sys,
-      });
-    });
-    reports.forEach((rep) => {
-      const cropName =
-        CULTURES.find((c) => c.key === rep.formData.culture)?.name[lang] || rep.formData.culture;
-      const title = rep.formData.fieldName
-        ? `${rep.formData.fieldName} (${cropName})`
-        : cropName;
-      opts.push({
+    return reports.map((rep) => {
+      const sys = savedReportToAnalysisSystem(rep, lang);
+      const dateStr = new Date(rep.timestamp).toLocaleDateString(
+        loc === 'uk' ? 'uk-UA' : loc === 'es' ? 'es-ES' : 'en-US',
+        { day: '2-digit', month: '2-digit', year: 'numeric' }
+      );
+      return {
         id: `report-${rep.id}`,
-        label: `${loc === 'uk' ? 'Звіт' : 'Saved'}: ${title}`,
-        system: {
-          label: title,
-          formData: rep.formData,
-          results: rep.results || calculateNutrientNeeds(rep.formData),
-          calculationType: rep.calculationType,
-          basicFertilizers: rep.basicFertilizers || {},
-          selectedAmendment: rep.selectedAmendment || '',
-          complexFertilizer: rep.complexFertilizer || {
-            n: '',
-            p2o5: '',
-            k2o: '',
-            cao: '',
-            mg: '',
-            rate: '',
-            enabled: false,
-          },
-          springFertilizer: rep.springFertilizer || {
-            n: '',
-            p: '',
-            k: '',
-            ca: '',
-            mg: '',
-            enabled: false,
-            kCompensation: 50,
-          },
-          nitrogenFertilizer: rep.nitrogenFertilizer || 'ammonium-nitrate',
-          springFertilizerRate: rep.springFertilizerRate ?? null,
-        },
-      });
+        label: `${sys.label} (${dateStr})`,
+        system: sys,
+      };
     });
-    return opts;
-  }, [activeSystems, reports, lang, loc]);
+  }, [reports, lang, loc]);
 
   const [selectedSourceId, setSelectedSourceId] = useState<string>(
     () => sourceOptions[0]?.id || ''
@@ -257,83 +792,110 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
     [sourceOptions, selectedSourceId]
   );
 
-  // Stock map: sum kg across warehouses per fertilizerId
-  const stockByFertId = useMemo(() => {
-    const map = new Map<string, number>();
-    stockItems.forEach((s) => {
-      map.set(s.fertilizerId, (map.get(s.fertilizerId) || 0) + s.quantityKg);
-    });
-    return map;
-  }, [stockItems]);
-
-  // Price map: prefer UAH and lowest real price per ton for a fertilizerId
-  const priceByFertId = useMemo(() => {
-    const map = new Map<string, FertilizerPriceItem>();
-    priceItems.forEach((p) => {
-      const existing = map.get(p.fertilizerId);
-      if (!existing) {
-        map.set(p.fertilizerId, p);
-        return;
-      }
-      if (existing.currency !== 'UAH' && p.currency === 'UAH') {
-        map.set(p.fertilizerId, p);
-        return;
-      }
-      if (existing.currency === p.currency && p.currentPricePerTon < existing.currentPricePerTon) {
-        map.set(p.fertilizerId, p);
-      }
-    });
-    return map;
-  }, [priceItems]);
-
   const catalogMap = useMemo(() => {
     const map = new Map<string, FertilizerCatalogItem>();
     catalog.forEach((c) => map.set(c.id, c));
     return map;
   }, [catalog]);
 
+  const catalogNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    catalog.forEach((c) => map.set(c.id, c.name));
+    return map;
+  }, [catalog]);
+
+  // Stock maps: by fertilizerId and by normalized name
+  const { stockByFertId, stockByNormName } = useMemo(() => {
+    const byId = new Map<string, number>();
+    const byName = new Map<string, number>();
+    stockItems.forEach((s) => {
+      byId.set(s.fertilizerId, (byId.get(s.fertilizerId) || 0) + s.quantityKg);
+      const fertName =
+        catalogMap.get(s.fertilizerId)?.name ||
+        (s.fertilizerId.startsWith('custom:') ? s.fertilizerId.slice(7) : '');
+      if (fertName) {
+        const key = normalizeFertNameKey(fertName);
+        byName.set(key, (byName.get(key) || 0) + s.quantityKg);
+      }
+    });
+    return { stockByFertId: byId, stockByNormName: byName };
+  }, [stockItems, catalogMap]);
+
+  // Price maps: prefer UAH and lowest real price per ton, indexed by fertilizerId and normalized name
+  const { priceByFertId, priceByNormName } = useMemo(() => {
+    const pickBetter = (existing: FertilizerPriceItem | undefined, next: FertilizerPriceItem) => {
+      if (!existing) return next;
+      if (existing.currency !== 'UAH' && next.currency === 'UAH') return next;
+      if (existing.currency === next.currency && next.currentPricePerTon < existing.currentPricePerTon) {
+        return next;
+      }
+      return existing;
+    };
+    const byId = new Map<string, FertilizerPriceItem>();
+    const byName = new Map<string, FertilizerPriceItem>();
+    priceItems.forEach((p) => {
+      byId.set(p.fertilizerId, pickBetter(byId.get(p.fertilizerId), p));
+      const fertName =
+        catalogMap.get(p.fertilizerId)?.name ||
+        (p.fertilizerId.startsWith('custom:') ? p.fertilizerId.slice(7) : '');
+      if (fertName) {
+        const key = normalizeFertNameKey(fertName);
+        byName.set(key, pickBetter(byName.get(key), p));
+      }
+    });
+    return { priceByFertId: byId, priceByNormName: byName };
+  }, [priceItems, catalogMap]);
+
   // Full engineering breakdown of the selected nutrition system
   const analysisData = useMemo(() => {
     if (!selectedEntry) return null;
     const sys = selectedEntry.system;
-    const { formData, calculationType } = sys;
+    const { formData } = sys;
     const area = Math.max(0.01, parseFloat(formData.fieldArea || '1') || 1);
     const yieldVal = parseFloat(formData.plannedYield || '0') || 0;
-    const phVal = parseFloat(formData.ph || '7.0') || 7.0;
-    const needsAmendment = phVal <= 6.8;
-    const cultureParams = CULTURE_PARAMS[formData.culture];
-    const results = sys.results || calculateNutrientNeeds(formData);
-    const showBasic = calculationType === 'basic' || calculationType === 'full';
-    const showFertigation = calculationType === 'fertigation' || calculationType === 'full';
 
-    const lines: NomenclatureLine[] = [];
+    const breakdown = extractSystemBreakdown(sys, catalogNameById, lang, loc);
+    const {
+      entries,
+      fertigationIdsForCompat,
+      suppliedActive,
+      effectiveFertigationNeeds,
+      results,
+      phVal,
+      needsAmendment,
+      effectiveAmendmentKey,
+    } = breakdown;
 
-    const makeLine = (
-      key: string,
-      fertilizerId: string | null,
-      fallbackName: string,
-      stage: StageKey,
-      stageLabel: string,
-      rateKgPerHa: number,
-      note?: string
-    ): NomenclatureLine => {
-      const totalKg = Math.round(rateKgPerHa * area * 10) / 10;
+    const makeLine = (entry: ExtractedSystemEntry): NomenclatureLine => {
+      const totalKg = Math.round(entry.rateKgPerHa * area * 10) / 10;
       const totalTons = totalKg / 1000;
-      const stockAvailableKg = fertilizerId ? stockByFertId.get(fertilizerId) || 0 : 0;
+      const catalogName = entry.fertilizerId ? catalogMap.get(entry.fertilizerId)?.name : undefined;
+      const displayName = catalogName || entry.fallbackName;
+      const customKey = `custom:${displayName.trim()}`;
+      const normNameKey = normalizeFertNameKey(displayName);
+
+      const stockAvailableKg =
+        (entry.fertilizerId ? stockByFertId.get(entry.fertilizerId) : undefined) ??
+        stockByFertId.get(customKey) ??
+        stockByNormName.get(normNameKey) ??
+        0;
       const deficitKg = Math.max(0, totalKg - stockAvailableKg);
-      const bestPrice = fertilizerId ? priceByFertId.get(fertilizerId) || null : null;
+      const bestPrice =
+        (entry.fertilizerId ? priceByFertId.get(entry.fertilizerId) : undefined) ??
+        priceByFertId.get(customKey) ??
+        priceByNormName.get(normNameKey) ??
+        null;
       const currency: CurrencyCode = bestPrice?.currency || 'UAH';
       const costTotal = bestPrice ? totalTons * bestPrice.currentPricePerTon : null;
       const costPerHa = costTotal !== null ? costTotal / area : null;
-      const catalogName = fertilizerId ? catalogMap.get(fertilizerId)?.name : undefined;
 
       return {
-        key,
-        fertilizerId,
-        name: catalogName || fallbackName,
-        stage,
-        stageLabel,
-        rateKgPerHa,
+        key: entry.key,
+        fertilizerId: entry.fertilizerId,
+        name: displayName,
+        stage: entry.stage,
+        stageLabel: entry.stageLabel,
+        rateKgPerHa: entry.rateKgPerHa,
         totalKg,
         totalTons,
         stockAvailableKg,
@@ -342,237 +904,11 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
         costTotal,
         costPerHa,
         currency,
-        note,
+        note: entry.note,
       };
     };
 
-    // Track total supplied active ingredients (kg/ha)
-    const suppliedActive = { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
-
-    // 1. Basic Application
-    if (showBasic) {
-      let displayNeeds = results.basic.map((n) => ({ ...n }));
-      if (sys.selectedAmendment && needsAmendment) {
-        const eff = AMENDMENT_EFFECTS[sys.selectedAmendment as keyof typeof AMENDMENT_EFFECTS];
-        const amendRateTons = Math.round((7 - phVal) * 5);
-        const amendRateKg = amendRateTons * 1000;
-        const amendLabel =
-          AMENDMENTS.find((a) => a.value === sys.selectedAmendment)?.label[lang] ||
-          sys.selectedAmendment;
-        if (amendRateKg > 0) {
-          lines.push(
-            makeLine(
-              `amendment-${sys.selectedAmendment}`,
-              mapAmendmentId(sys.selectedAmendment),
-              amendLabel,
-              'amendment',
-              loc === 'uk' ? 'Меліорація ґрунту' : 'Soil Amendment',
-              amendRateKg,
-              `pH ${phVal.toFixed(1)} → норма ${amendRateTons} т/га`
-            )
-          );
-          if (eff) {
-            suppliedActive.CaO += eff.calcium * amendRateTons;
-            suppliedActive.MgO += eff.magnesium * amendRateTons;
-          }
-        }
-        if (eff) {
-          displayNeeds = displayNeeds.map((need) => {
-            if (need.element === 'CaO') {
-              return { ...need, norm: Math.round(Math.max(0, need.norm - eff.calcium * amendRateTons)) };
-            }
-            if (need.element === 'MgO') {
-              return { ...need, norm: Math.round(Math.max(0, need.norm - eff.magnesium * amendRateTons)) };
-            }
-            return need;
-          });
-        }
-      }
-
-      // Complex basic fertilizer
-      let finalNeeds = displayNeeds;
-      const complexRate = parseFloat(sys.complexFertilizer?.rate || '0');
-      if (sys.complexFertilizer?.enabled && complexRate > 0) {
-        const { n, p2o5, k2o, cao, mg } = sys.complexFertilizer;
-        const complexId = matchComplexCatalogId(n, p2o5, k2o);
-        const label = `Комплексне осіннє (${n || 0}-${p2o5 || 0}-${k2o || 0})`;
-        lines.push(
-          makeLine(
-            'basic-complex',
-            complexId,
-            label,
-            'basic',
-            loc === 'uk' ? 'Основне (комплексне)' : 'Basic (Complex)',
-            complexRate
-          )
-        );
-        const supN = complexRate * (parseFloat(n || '0') / 100);
-        const supP = complexRate * (parseFloat(p2o5 || '0') / 100);
-        const supK = complexRate * (parseFloat(k2o || '0') / 100);
-        const supCa = complexRate * (parseFloat(cao || '0') / 100);
-        const supMg = complexRate * (parseFloat(mg || '0') / 100);
-        suppliedActive.N += supN;
-        suppliedActive.P2O5 += supP;
-        suppliedActive.K2O += supK;
-        suppliedActive.CaO += supCa;
-        suppliedActive.MgO += supMg;
-
-        finalNeeds = displayNeeds.map((need) => {
-          if (need.element === 'P2O5') return { ...need, norm: Math.round(Math.max(0, need.norm - supP)) };
-          if (need.element === 'K2O') return { ...need, norm: Math.round(Math.max(0, need.norm - supK)) };
-          if (need.element === 'CaO') return { ...need, norm: Math.round(Math.max(0, need.norm - supCa)) };
-          if (need.element === 'MgO') return { ...need, norm: Math.round(Math.max(0, need.norm - supMg)) };
-          return need;
-        });
-      }
-
-      // Simple basic fertilizers
-      finalNeeds.forEach((need) => {
-        if (need.element === 'Меліорант' || need.norm <= 0) return;
-        const selectedPct =
-          sys.basicFertilizers[need.element]?.selectedFertilizer ||
-          DEFAULT_SIMPLE_FERTILIZERS[need.element] ||
-          '';
-        const pctNum = parseFloat(selectedPct);
-        if (!pctNum || pctNum <= 0) return;
-        const fertRate = Math.round((need.norm / pctNum) * 100);
-        const fertId = mapSimpleFertilizerId(need.element, selectedPct);
-        const simpleObj = (SIMPLE_FERTILIZERS[need.element] || []).find(
-          (f) => String(f.value) === selectedPct
-        );
-        const fallbackLabel = simpleObj
-          ? `${simpleObj.label[lang]} (${selectedPct}%)`
-          : `${need.element} (${selectedPct}%)`;
-        const isDefaultUsed = !sys.basicFertilizers[need.element]?.selectedFertilizer;
-        lines.push(
-          makeLine(
-            `basic-${need.element}`,
-            fertId,
-            fallbackLabel,
-            'basic',
-            loc === 'uk' ? 'Основне внесення' : 'Basic Application',
-            fertRate,
-            isDefaultUsed
-              ? `${need.element} · автовибір за замовчуванням`
-              : `${need.element} (${need.norm} кг д.р./га)`
-          )
-        );
-        if (need.element === 'P2O5') suppliedActive.P2O5 += need.norm;
-        if (need.element === 'K2O') suppliedActive.K2O += need.norm;
-        if (need.element === 'CaO') suppliedActive.CaO += need.norm;
-        if (need.element === 'MgO') suppliedActive.MgO += need.norm;
-      });
-    }
-
-    // 2. Fertigation & Starter
-    const fertigationIdsForCompat: string[] = [];
-    if (showFertigation && cultureParams) {
-      const cultureKey = Object.keys(FERTIGATION_CULTURES).find((key) =>
-        FERTIGATION_CULTURES[key as keyof typeof FERTIGATION_CULTURES].startsWith(formData.culture)
-      );
-
-      // Starter rate calculation
-      let effectiveStarterRate = sys.springFertilizerRate;
-      if (sys.springFertilizer?.enabled && !effectiveStarterRate) {
-        const kPct = parseFloat(sys.springFertilizer.k || '0');
-        const initK = results.fertigation.find((n) => n.element === 'K2O')?.norm ?? 0;
-        const comp = sys.springFertilizer.kCompensation ?? 50;
-        if (kPct > 0 && initK > 0) {
-          effectiveStarterRate = Math.round(((initK * (comp / 100)) / kPct) * 100);
-        }
-      }
-
-      if (sys.springFertilizer?.enabled && effectiveStarterRate && effectiveStarterRate > 0) {
-        const { n, p, k, ca, mg } = sys.springFertilizer;
-        const starterId = matchComplexCatalogId(n, p, k);
-        lines.push(
-          makeLine(
-            'starter-spring',
-            starterId,
-            `Стартове весняне (${n || 0}-${p || 0}-${k || 0})`,
-            'starter',
-            loc === 'uk' ? 'Стартове внесення' : 'Starter Application',
-            effectiveStarterRate,
-            `Компенсація K₂O ${sys.springFertilizer.kCompensation ?? 50}%`
-          )
-        );
-        suppliedActive.N += effectiveStarterRate * (parseFloat(n || '0') / 100);
-        suppliedActive.P2O5 += effectiveStarterRate * (parseFloat(p || '0') / 100);
-        suppliedActive.K2O += effectiveStarterRate * (parseFloat(k || '0') / 100);
-        suppliedActive.CaO += effectiveStarterRate * (parseFloat(ca || '0') / 100);
-        suppliedActive.MgO += effectiveStarterRate * (parseFloat(mg || '0') / 100);
-      }
-
-      if (cultureKey) {
-        const plan = calculateFertigationPlan({
-          initialNeeds: results.fertigation,
-          cultureKey,
-          cultureParams,
-          springFertilizer: sys.springFertilizer,
-          nitrogenFertilizer: sys.nitrogenFertilizer,
-          manualRate: effectiveStarterRate ?? null,
-        });
-
-        const nId = sys.nitrogenFertilizer === 'urea' ? 'urea' : 'ammonium-nitrate';
-        const fertigationEntries: { key: string; id: string; fallback: string; rate: number }[] = [
-          {
-            key: 'fert-n',
-            id: nId,
-            fallback: nId === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang),
-            rate: plan.totals.nitrogen,
-          },
-          {
-            key: 'fert-p',
-            id: 'phosphoric-acid',
-            fallback: t('phosphoricAcid', lang),
-            rate: plan.totals.phosphorus,
-          },
-          {
-            key: 'fert-k',
-            id: 'potassium-sulfate',
-            fallback: t('potassiumSulfate', lang),
-            rate: plan.totals.potassium,
-          },
-          {
-            key: 'fert-ca',
-            id: 'calcium-nitrate',
-            fallback: t('calciumNitrate', lang),
-            rate: plan.totals.calcium,
-          },
-          {
-            key: 'fert-mg',
-            id: 'magnesium-sulfate',
-            fallback: t('magnesiumSulfate', lang),
-            rate: plan.totals.magnesium,
-          },
-        ];
-
-        fertigationEntries.forEach((fe) => {
-          if (fe.rate > 0.05) {
-            fertigationIdsForCompat.push(fe.id);
-            lines.push(
-              makeLine(
-                fe.key,
-                fe.id,
-                fe.fallback,
-                'fertigation',
-                loc === 'uk' ? 'Фертигація (за сезон)' : 'Fertigation (Season)',
-                Math.round(fe.rate * 10) / 10
-              )
-            );
-          }
-        });
-
-        // Add fertigation active ingredients
-        plan.adjustedNeeds.forEach((n) => {
-          if (n.element === 'N') suppliedActive.N += n.norm;
-          if (n.element === 'P2O5') suppliedActive.P2O5 += n.norm;
-          if (n.element === 'K2O') suppliedActive.K2O += n.norm;
-          if (n.element === 'CaO') suppliedActive.CaO += n.norm;
-          if (n.element === 'MgO') suppliedActive.MgO += n.norm;
-        });
-      }
-    }
+    const lines: NomenclatureLine[] = entries.map(makeLine);
 
     // Consolidated nomenclature (merge identical fertilizerId/name across stages)
     const consolidatedMap = new Map<string, NomenclatureLine>();
@@ -658,7 +994,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
 
     const elementMatrix = ['N', 'P2O5', 'K2O', 'CaO', 'MgO'].map((el) => {
       const basicNeed = results.basic.find((b) => b.element === el)?.norm ?? 0;
-      const fertNeed = results.fertigation.find((f) => f.element === el)?.norm ?? 0;
+      const fertNeed = effectiveFertigationNeeds.find((f) => f.element === el)?.norm ?? 0;
       const supplied =
         el === 'N'
           ? suppliedActive.N
@@ -695,6 +1031,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
       yieldVal,
       phVal,
       needsAmendment,
+      effectiveAmendmentKey,
       lines,
       consolidatedLines,
       totalPhysicalKg,
@@ -707,7 +1044,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
       compatConflicts,
       elementMatrix,
     };
-  }, [selectedEntry, stockByFertId, priceByFertId, catalogMap, compatRules, lang, loc]);
+  }, [selectedEntry, stockByFertId, stockByNormName, priceByFertId, priceByNormName, catalogMap, catalogNameById, compatRules, lang, loc]);
 
   const handleExportXlsx = () => {
     if (!analysisData || typeof XLSX === 'undefined') return;
@@ -747,8 +1084,8 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
         <h2 className="text-2xl font-bold text-slate-900">{t('analysisTitle', lang)}</h2>
         <p className="text-sm text-slate-600 max-w-xl mx-auto">
           {loc === 'uk'
-            ? 'Спочатку заповніть аналіз ґрунту та розрахуйте систему живлення в Конструкторі або завантажте збережений звіт.'
-            : 'Complete a soil analysis and calculation in the Builder first.'}
+            ? 'Немає збережених систем живлення для аналізу. Виконайте розрахунок у Конструкторі та натисніть «Зберегти в історію» або завантажте збережений звіт.'
+            : 'No saved nutrition systems yet. Run a calculation in the Builder and click "Save to History", or load a saved report.'}
         </p>
         <button
           type="button"
@@ -791,23 +1128,16 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
           <button
             type="button"
             onClick={handleExportXlsx}
-            className="px-4 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap"
+            className="px-4 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             {loc === 'uk' ? 'Експорт аналізу XLSX' : 'Export Analysis XLSX'}
           </button>
           <button
             type="button"
             onClick={onOpenConstructor}
-            className="px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap"
+            className="px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             {loc === 'uk' ? 'Змінити у Конструкторі' : 'Edit in Builder'}
-          </button>
-          <button
-            type="button"
-            onClick={onBack}
-            className="px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
-          >
-            {loc === 'uk' ? 'На головну' : 'Home'}
           </button>
         </div>
       </div>
@@ -893,8 +1223,18 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
             {analysisData.missingPriceLines.length > 0 && (
               <button
                 type="button"
-                onClick={onOpenPricesDb}
-                className="text-indigo-600 hover:underline font-semibold"
+                onClick={() =>
+                  onParsePrices(
+                    analysisData.missingPriceLines.map((l) => ({
+                      fertilizerId: l.fertilizerId,
+                      name: l.name,
+                    })),
+                    loc === 'uk'
+                      ? `Добрива без ціни (${analysisData.missingPriceLines.length})`
+                      : `Missing price items (${analysisData.missingPriceLines.length})`
+                  )
+                }
+                className="text-emerald-700 hover:underline font-semibold"
               >
                 {loc === 'uk'
                   ? `Без ціни: ${analysisData.missingPriceLines.length}`
@@ -998,25 +1338,53 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                 : 'Linked directly to your real Price Monitoring and Warehouse Stock databases.'}
             </p>
           </div>
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit shrink-0">
-            <button
-              type="button"
-              onClick={() => setViewMode('stages')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                viewMode === 'stages' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {loc === 'uk' ? 'По етапах' : 'By Stage'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('consolidated')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                viewMode === 'consolidated' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {loc === 'uk' ? 'Зведена закупівля' : 'Consolidated'}
-            </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {analysisData.consolidatedLines.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  onParsePrices(
+                    analysisData.consolidatedLines.map((l) => ({
+                      fertilizerId: l.fertilizerId,
+                      name: l.name,
+                    })),
+                    loc === 'uk'
+                      ? `Усі добрива з аналізу (${analysisData.consolidatedLines.length})`
+                      : `All analysis fertilizers (${analysisData.consolidatedLines.length})`
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9" />
+                </svg>
+                <span>
+                  {loc === 'uk'
+                    ? `Спарсити ціни всіх добрив (${analysisData.consolidatedLines.length})`
+                    : `Parse All Fertilizers (${analysisData.consolidatedLines.length})`}
+                </span>
+              </button>
+            )}
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit shrink-0">
+              <button
+                type="button"
+                onClick={() => setViewMode('stages')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                  viewMode === 'stages' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {loc === 'uk' ? 'По етапах' : 'By Stage'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('consolidated')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                  viewMode === 'consolidated' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {loc === 'uk' ? 'Зведена закупівля' : 'Consolidated'}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1080,15 +1448,33 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                             <div className="font-semibold text-slate-900">
                               {line.bestPrice.currentPricePerTon.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[line.currency]}
                             </div>
-                            <div className="text-[11px] text-slate-500">
-                              {line.bestPrice.sourceType === 'web_parsed' ? 'Веб' : 'Вручну'} · {line.bestPrice.supplier}
+                            <div className="text-[11px] text-slate-500 flex items-center justify-end gap-1.5">
+                              <span>{line.bestPrice.sourceType === 'web_parsed' ? 'Веб' : 'Вручну'} · {line.bestPrice.supplier}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onParsePrices(
+                                    [{ fertilizerId: line.fertilizerId, name: line.name }],
+                                    line.name
+                                  )
+                                }
+                                title={loc === 'uk' ? 'Спарсити актуальну ціну для цього добрива' : 'Re-parse price'}
+                                className="text-emerald-700 hover:underline font-semibold"
+                              >
+                                ↻
+                              </button>
                             </div>
                           </div>
                         ) : (
                           <button
                             type="button"
-                            onClick={onOpenPricesDb}
-                            className="text-xs font-semibold text-indigo-600 hover:underline"
+                            onClick={() =>
+                              onParsePrices(
+                                [{ fertilizerId: line.fertilizerId, name: line.name }],
+                                line.name
+                              )
+                            }
+                            className="text-xs font-semibold text-emerald-700 hover:underline"
                           >
                             {loc === 'uk' ? '+ Вказати ціну' : '+ Set price'}
                           </button>
@@ -1197,10 +1583,20 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
               </span>
               <button
                 type="button"
-                onClick={onOpenPricesDb}
+                onClick={() =>
+                  onParsePrices(
+                    analysisData.missingPriceLines.map((l) => ({
+                      fertilizerId: l.fertilizerId,
+                      name: l.name,
+                    })),
+                    loc === 'uk'
+                      ? `Добрива без ціни (${analysisData.missingPriceLines.length})`
+                      : `Missing price items (${analysisData.missingPriceLines.length})`
+                  )
+                }
                 className="px-3 py-1.5 font-semibold text-amber-950 bg-white border border-amber-300 rounded-md hover:bg-amber-100 whitespace-nowrap shrink-0"
               >
-                {loc === 'uk' ? 'Заповнити ціни' : 'Add Prices'}
+                {loc === 'uk' ? 'Спарсити / заповнити' : 'Parse / Add Prices'}
               </button>
             </div>
           )}
@@ -1213,7 +1609,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
           </h3>
 
           <div className="space-y-2.5 text-xs">
-            {analysisData.needsAmendment && !analysisData.system.selectedAmendment && (
+            {analysisData.needsAmendment && !analysisData.effectiveAmendmentKey && (
               <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
                 <strong>{loc === 'uk' ? 'Рекомендація по pH:' : 'pH Warning:'}</strong>{' '}
                 {loc === 'uk'

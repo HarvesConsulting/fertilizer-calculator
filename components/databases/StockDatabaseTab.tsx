@@ -166,7 +166,7 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
           <button
             type="button"
             onClick={() => setIsAddOpen((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
@@ -209,7 +209,7 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
 
       {/* Add Stock Form */}
       {isAddOpen && (
-        <form onSubmit={handleAddSubmit} className="p-4 md:p-5 border border-indigo-200 bg-indigo-50/40 rounded-xl space-y-4">
+        <form onSubmit={handleAddSubmit} className="p-4 md:p-5 border border-emerald-200 bg-emerald-50/40 rounded-xl space-y-4">
           <div className="flex items-center justify-between">
             <h4 className="font-bold text-sm text-slate-900">
               {loc === 'uk' ? 'Оприбуткування нової позиції' : 'New Warehouse Position'}
@@ -224,7 +224,7 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
               <select
                 value={newFertId}
                 onChange={(e) => setNewFertId(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               >
                 {catalog.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -241,7 +241,7 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
                 list="warehouse-suggestions"
                 value={newWarehouse}
                 onChange={(e) => setNewWarehouse(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               />
               <datalist id="warehouse-suggestions">
                 {warehouses.map((w) => (
@@ -256,7 +256,7 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
                 value={newBatch}
                 onChange={(e) => setNewBatch(e.target.value)}
                 placeholder="LOT-2026-01"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               />
             </label>
             <label className="block text-xs font-medium text-slate-700">
@@ -268,7 +268,7 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
                 required
                 value={newQty}
                 onChange={(e) => setNewQty(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm tabular-nums focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm tabular-nums focus:outline-none focus:border-emerald-600"
               />
             </label>
             <label className="block text-xs font-medium text-slate-700">
@@ -280,7 +280,7 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
                 required
                 value={newMin}
                 onChange={(e) => setNewMin(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm tabular-nums focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm tabular-nums focus:outline-none focus:border-emerald-600"
               />
             </label>
             <label className="block text-xs font-medium text-slate-700">
@@ -289,7 +289,7 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
                 type="text"
                 value={newNotes}
                 onChange={(e) => setNewNotes(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               />
             </label>
           </div>
@@ -303,7 +303,7 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
             </button>
             <button
               type="submit"
-              className="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
+              className="px-5 py-2 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors"
             >
               {loc === 'uk' ? 'Додати на склад' : 'Add'}
             </button>
@@ -317,7 +317,7 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="font-bold text-sm text-slate-900">
               {loc === 'uk' ? 'Рух по складу:' : 'Stock Movement:'}{' '}
-              <span className="text-indigo-700">
+              <span className="text-emerald-700">
                 {catalogMap.get(stock.find((s) => s.id === adjustingStockId)?.fertilizerId || '')?.name || ''}
               </span>
             </h4>
@@ -355,7 +355,7 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
                 required
                 value={adjustAmount}
                 onChange={(e) => setAdjustAmount(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm tabular-nums focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm tabular-nums focus:outline-none focus:border-emerald-600"
               />
             </label>
             <label className="block text-xs font-medium text-slate-700">
@@ -365,12 +365,12 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
                 value={adjustComment}
                 onChange={(e) => setAdjustComment(e.target.value)}
                 placeholder={loc === 'uk' ? 'Наприклад: Поле №4 Томат' : 'Field / Note'}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               />
             </label>
             <button
               type="submit"
-              className="px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg"
+              className="px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors"
             >
               {loc === 'uk' ? 'Провести операцію' : 'Apply'}
             </button>
@@ -385,12 +385,12 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={loc === 'uk' ? 'Пошук за добривом, складом або партією...' : 'Search stock...'}
-          className="flex-1 px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+          className="flex-1 px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
         />
         <select
           value={warehouseFilter}
           onChange={(e) => setWarehouseFilter(e.target.value)}
-          className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+          className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
         >
           <option value="all">{loc === 'uk' ? 'Усі склади' : 'All warehouses'}</option>
           {warehouses.map((w) => (

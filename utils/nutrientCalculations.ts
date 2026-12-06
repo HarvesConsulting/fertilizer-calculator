@@ -1,13 +1,16 @@
 
 import type { FormData, CalculationResults, NutrientNeeds } from '../types';
-import { CULTURE_PARAMS } from '../constants';
+import { getEffectiveCultureParams, type FertigationRatioSettings } from './fertigationSettings';
 
-export const calculateNutrientNeeds = (formData: FormData): CalculationResults | null => {
+export const calculateNutrientNeeds = (
+    formData: FormData,
+    ratioSettings?: FertigationRatioSettings
+): CalculationResults | null => {
     const numericData = Object.entries(formData)
         .filter(([key]) => !['culture', 'amendment', 'fieldName', 'sowingDate'].includes(key))
         .reduce((acc, [key, value]) => ({ ...acc, [key]: parseFloat(value as string) }), {} as Record<string, number>);
 
-    const params = CULTURE_PARAMS[formData.culture];
+    const params = getEffectiveCultureParams(formData.culture, ratioSettings);
     if (!params) return null;
 
     // --- 1. Basic Application Logic (Основне внесення) ---

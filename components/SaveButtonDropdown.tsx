@@ -44,13 +44,13 @@ const XlsxIcon = () => (
 );
 
 const UploadIcon = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
     </svg>
 );
 
 const SaveIcon = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
     </svg>
 );
@@ -92,9 +92,9 @@ const ICONS: Record<string, React.ReactNode> = {
 };
 
 const BADGE_CLASSES: Record<NonNullable<DropdownAction['badgeVariant']>, string> = {
-    emerald: 'bg-emerald-100 text-emerald-700 border border-emerald-200',
-    amber: 'bg-amber-100 text-amber-700 border border-amber-200',
-    indigo: 'bg-indigo-100 text-indigo-700 border border-indigo-200',
+    emerald: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+    amber: 'bg-amber-50 text-amber-800 border border-amber-200',
+    indigo: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
     slate: 'bg-slate-100 text-slate-600 border border-slate-200',
 };
 
@@ -156,7 +156,7 @@ export const DropdownButton: React.FC<DropdownButtonProps> = ({
                 onClick={() => setIsOpen(prev => !prev)}
                 className={
                     buttonClassName ||
-                    'w-full sm:w-auto inline-flex justify-center items-center gap-2 bg-white text-slate-700 font-semibold py-3 px-4 rounded-lg hover:bg-slate-100 transition-all duration-300 border border-slate-300 shadow-sm'
+                    'w-full sm:w-auto inline-flex justify-center items-center gap-2 bg-white text-slate-700 font-semibold py-2.5 px-4 rounded-lg hover:bg-slate-50 transition-colors border border-slate-300 whitespace-nowrap'
                 }
                 id={buttonId}
                 title={title}

@@ -31,7 +31,7 @@ export const Step2CropYield: React.FC<Step2Props> = ({ onBack, onCalculate, data
 
     return (
         <form onSubmit={handleSubmit} className="space-y-8">
-            <h2 className="text-2xl font-semibold text-slate-800 border-b pb-4 mb-6">{t('step2Title', lang)}</h2>
+            <h2 className="text-xl font-bold text-slate-900 border-b border-slate-200 pb-4">{t('step2Title', lang)}</h2>
             <div className="space-y-6">
                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <StyledFormField
@@ -78,17 +78,17 @@ export const Step2CropYield: React.FC<Step2Props> = ({ onBack, onCalculate, data
                     />
                 </div>
             </div>
-            <div className="flex justify-between items-center pt-4">
+            <div className="flex justify-between items-center pt-6 border-t border-slate-200">
                 <button
                     type="button"
                     onClick={onBack}
-                    className="bg-slate-300 text-slate-800 font-bold py-3 px-10 rounded-lg hover:bg-slate-400 transition duration-300"
+                    className="bg-slate-100 text-slate-700 font-semibold py-2.5 px-6 rounded-lg hover:bg-slate-200 transition-colors"
                 >
                     {t('backButton', lang)}
                 </button>
                 <button
                     type="submit"
-                    className="bg-emerald-600 text-white font-bold py-3 px-10 rounded-lg hover:bg-emerald-700 transition duration-300 shadow-sm text-lg disabled:bg-emerald-300 disabled:cursor-not-allowed"
+                    className="bg-emerald-600 text-white font-semibold py-2.5 px-8 rounded-lg hover:bg-emerald-700 transition-colors text-base disabled:bg-emerald-300 disabled:cursor-not-allowed"
                     disabled={isGroupMode ? isCalculationDisabled : (!data.culture || !data.plannedYield)}
                     title={isGroupMode && isCalculationDisabled ? t('calculateDisabledTooltip', lang) : ''}
                 >

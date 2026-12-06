@@ -1093,19 +1093,47 @@ const SEARCH_SYNONYMS: Record<string, { searchTerms: string[]; requiredAny: stri
   },
 };
 
-function buildSearchConfig(q: SearchPriceQuery): {
+function buildSearchConfig(
+  q: SearchPriceQuery,
+  catalog: CatalogPromptEntry[]
+): {
   searchTerms: string[];
   requiredAny: string[];
   rejectWords: string[];
 } {
-  const preset = SEARCH_SYNONYMS[q.fertilizerId];
-  if (preset) {
+  const presetById = SEARCH_SYNONYMS[q.fertilizerId];
+  if (presetById) {
+    return {
+      searchTerms: presetById.searchTerms,
+      requiredAny: presetById.requiredAny,
+      rejectWords: presetById.rejectWords || [],
+    };
+  }
+
+  const synonymCatalog: CatalogPromptEntry[] = [
+    ...catalog,
+    ...Object.keys(SEARCH_SYNONYMS).map((id) => ({ id, name: id })),
+  ];
+  const guessedId = guessCatalogId(q.name, synonymCatalog);
+  if (guessedId && SEARCH_SYNONYMS[guessedId]) {
+    const preset = SEARCH_SYNONYMS[guessedId];
     return {
       searchTerms: preset.searchTerms,
       requiredAny: preset.requiredAny,
       rejectWords: preset.rejectWords || [],
     };
   }
+
+  const npkMatch = q.name.match(/(\d{1,2})\s*[-:/]\s*(\d{1,2})\s*[-:/]\s*(\d{1,2})/);
+  if (npkMatch) {
+    const [, a, b, c] = npkMatch;
+    return {
+      searchTerms: [`добриво npk ${a} ${b} ${c}`, `${a}-${b}-${c} добриво`],
+      requiredAny: [`${a}-${b}-${c}`, `${a}:${b}:${c}`, `${a}/${b}/${c}`, `${a} ${b} ${c}`],
+      rejectWords: [],
+    };
+  }
+
   const cleanName = q.name.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
   const words = cleanName
     .toLowerCase()
@@ -1113,8 +1141,8 @@ function buildSearchConfig(q: SearchPriceQuery): {
     .filter((w) => w.length >= 4)
     .map((w) => w.slice(0, Math.max(4, w.length - 1)));
   return {
-    searchTerms: [cleanName],
-    requiredAny: words.length > 0 ? words : [cleanName.toLowerCase()],
+    searchTerms: [cleanName || q.name],
+    requiredAny: words.length > 0 ? words : [cleanName.toLowerCase() || q.name.toLowerCase()],
     rejectWords: [],
   };
 }
@@ -1169,12 +1197,14 @@ async function searchSingleQueryAcrossMarketplaces(
   query: SearchPriceQuery,
   catalog: CatalogPromptEntry[]
 ): Promise<{ offers: ParsedWebOffer[]; sources: { title: string; uri: string }[] }> {
-  const cfg = buildSearchConfig(query);
+  const cfg = buildSearchConfig(query, catalog);
   const sources: { title: string; uri: string }[] = [];
   const collected: ParsedWebOffer[] = [];
-  const minRealisticPerTon = ['lime', 'dolomite', 'superphosphate'].includes(query.fertilizerId)
-    ? 1500
-    : 12000;
+  const resolvedId = guessCatalogId(query.name, catalog) || query.fertilizerId;
+  const isLowerPricedBulk =
+    ['lime', 'dolomite', 'superphosphate'].includes(resolvedId) ||
+    /(вапн|доломіт|суперфосфат|гіпс)/i.test(query.name);
+  const minRealisticPerTon = isLowerPricedBulk ? 1500 : 12000;
 
   const endpoints: { url: string; siteTitle: string; fallbackSupplier: string }[] = [];
   const primaryTerm = cfg.searchTerms[0];

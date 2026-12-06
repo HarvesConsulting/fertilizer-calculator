@@ -2,8 +2,9 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { FERTIGATION_SCHEDULES } from './FertigationSchedules';
 import { FERTIGATION_CULTURES } from '../constants';
-import type { NutrientNeeds, CultureParams, SpringFertilizer, FormData } from '../types';
-import { calculateFertigationPlan } from '../utils/fertigationCalculator';
+import type { NutrientNeeds, CultureParams, SpringFertilizer, FormData, FertilizerCatalogItem } from '../types';
+import { loadCatalogFromStorage } from '../data/fertilizerDatabases';
+import { calculateFertigationPlan, type SuppliedNutrients } from '../utils/fertigationCalculator';
 import { FertigationChart } from './FertigationChart';
 import { Tooltip } from './Tooltip';
 import { InfoIcon } from './InfoIcon';
@@ -12,6 +13,8 @@ import { Language, t } from '../i18n';
 
 interface FertigationProgramProps {
     initialNeeds: NutrientNeeds[];
+    baseFertigationNeeds?: NutrientNeeds[];
+    basicSupplied?: SuppliedNutrients;
     culture: string;
     cultureParams: CultureParams;
     formData: Partial<FormData>;
@@ -19,31 +22,34 @@ interface FertigationProgramProps {
     setSpringFertilizer: React.Dispatch<React.SetStateAction<SpringFertilizer>>;
     nitrogenFertilizer: string;
     setNitrogenFertilizer: React.Dispatch<React.SetStateAction<string>>;
+    potassiumFertilizer?: string;
+    setPotassiumFertilizer?: React.Dispatch<React.SetStateAction<string>>;
     springFertilizerRate: number | null;
     setSpringFertilizerRate: (rate: number | null) => void;
     readOnly?: boolean;
     lang: Language;
     isGroupMode?: boolean;
+    onOpenSettings?: () => void;
 }
 
 const NutrientInput: React.FC<{ label: string; name: string; value: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void; disabled?: boolean; }> = ({ label, name, value, onChange, disabled }) => (
     <div>
-        <label htmlFor={name} className="block text-sm font-medium text-slate-700 text-center">{label}</label>
-        <div className="mt-1 relative rounded-md shadow-sm">
+        <label htmlFor={name} className="block text-xs font-semibold text-slate-700 text-center">{label}</label>
+        <div className="mt-1 relative">
             <input
                 type="number"
                 name={name}
                 id={name}
                 value={value}
                 onChange={onChange}
-                className="w-full pl-3 pr-8 py-2 border border-slate-300 rounded-md text-center focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-slate-100"
+                className="w-full pl-3 pr-8 py-2 bg-white border border-slate-300 rounded-lg text-center text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600 disabled:bg-slate-100"
                 placeholder="0"
                 min="0"
                 step="0.1"
                 disabled={disabled}
             />
             <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-                <span className="text-slate-500 sm:text-sm">%</span>
+                <span className="text-slate-500 text-xs">%</span>
             </div>
         </div>
     </div>
@@ -52,6 +58,8 @@ const NutrientInput: React.FC<{ label: string; name: string; value: string; onCh
 
 export const FertigationProgram: React.FC<FertigationProgramProps> = ({ 
     initialNeeds, 
+    baseFertigationNeeds,
+    basicSupplied,
     culture,
     cultureParams,
     formData,
@@ -59,23 +67,44 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
     setSpringFertilizer,
     nitrogenFertilizer,
     setNitrogenFertilizer,
+    potassiumFertilizer = 'potassium-sulfate',
+    setPotassiumFertilizer,
     springFertilizerRate,
     setSpringFertilizerRate,
     readOnly = false,
     lang,
     isGroupMode = false,
+    onOpenSettings,
 }) => {
     const [isCompatibilityModalOpen, setIsCompatibilityModalOpen] = useState(false);
-    const [isRateManuallySet, setIsRateManuallySet] = useState(false);
-    
-    useEffect(() => {
-        if (!readOnly && !isGroupMode) {
-            setSpringFertilizer({ n: '', p: '', k: '', ca: '', mg: '', enabled: false, kCompensation: 50 });
-            setNitrogenFertilizer('ammonium-nitrate');
-            setSpringFertilizerRate(null);
-            setIsRateManuallySet(false);
-        }
-    }, [initialNeeds, setSpringFertilizer, setNitrogenFertilizer, setSpringFertilizerRate, readOnly, isGroupMode]);
+
+    const catalog = useMemo<FertilizerCatalogItem[]>(() => loadCatalogFromStorage(), []);
+
+    const starterDbOptions = useMemo(() => {
+        return catalog
+            .filter(item => {
+                if (item.category === 'amendment') return false;
+                const { n, p2o5, k2o, cao, mgo } = item.composition;
+                return n > 0 || p2o5 > 0 || k2o > 0 || cao > 0 || mgo > 0;
+            })
+            .sort((a, b) => {
+                const aScore = a.category === 'complex' ? 0 : a.category === 'water_soluble' ? 1 : 2;
+                const bScore = b.category === 'complex' ? 0 : b.category === 'water_soluble' ? 1 : 2;
+                if (aScore !== bScore) return aScore - bScore;
+                return a.name.localeCompare(b.name);
+            });
+    }, [catalog]);
+
+    const formatCatalogShort = (item: FertilizerCatalogItem): string => {
+        const { n, p2o5, k2o, cao, mgo } = item.composition;
+        const parts: string[] = [];
+        if (n > 0) parts.push(`N ${n}`);
+        if (p2o5 > 0) parts.push(`P ${p2o5}`);
+        if (k2o > 0) parts.push(`K ${k2o}`);
+        if (cao > 0) parts.push(`Ca ${cao}`);
+        if (mgo > 0) parts.push(`Mg ${mgo}`);
+        return parts.length > 0 ? `${item.name} (${parts.join(' · ')})` : item.name;
+    };
 
     const findCultureKey = (cultureName: string) => {
         return Object.keys(FERTIGATION_CULTURES).find(key => 
@@ -96,6 +125,23 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         }
         return null;
     }, [springFertilizer.enabled, springFertilizer.k, initialNeeds, springFertilizer.kCompensation]);
+
+    const fieldIdentity = `${isGroupMode ? 'group' : 'single'}::${formData.fieldName || ''}::${culture}`;
+    const prevFieldIdentityRef = React.useRef<string>(fieldIdentity);
+
+    const [isRateManuallySet, setIsRateManuallySet] = useState<boolean>(() => {
+        if (!springFertilizer.enabled || springFertilizerRate === null) return false;
+        return calculatedRate !== springFertilizerRate;
+    });
+
+    useEffect(() => {
+        if (prevFieldIdentityRef.current !== fieldIdentity) {
+            prevFieldIdentityRef.current = fieldIdentity;
+            setIsRateManuallySet(
+                Boolean(springFertilizer.enabled && springFertilizerRate !== null && calculatedRate !== springFertilizerRate)
+            );
+        }
+    }, [fieldIdentity, springFertilizer.enabled, springFertilizerRate, calculatedRate]);
     
     useEffect(() => {
         if (!readOnly && !isRateManuallySet) {
@@ -115,7 +161,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         const rateToUse = springFertilizerRate ?? calculatedRate;
 
         const newPlanData = calculateFertigationPlan({
-            initialNeeds, cultureKey, cultureParams, springFertilizer, nitrogenFertilizer,
+            initialNeeds, cultureKey, cultureParams, springFertilizer, nitrogenFertilizer, potassiumFertilizer,
             manualRate: rateToUse
         });
         
@@ -124,7 +170,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             totals: newPlanData.totals,
         }
 
-    }, [initialNeeds, cultureKey, cultureParams, springFertilizer, nitrogenFertilizer, springFertilizerRate, calculatedRate]);
+    }, [initialNeeds, cultureKey, cultureParams, springFertilizer, nitrogenFertilizer, potassiumFertilizer, springFertilizerRate, calculatedRate]);
     
     const { weeklyPlan, totals } = planData;
     
@@ -134,8 +180,11 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
              if (isEnabled) {
                 return { ...prev, enabled: true, kCompensation: prev.kCompensation || 50 };
             }
-            return { n: '', p: '', k: '', ca: '', mg: '', enabled: false, kCompensation: 50 };
+            return { n: '', p: '', k: '', ca: '', mg: '', enabled: false, kCompensation: 50, catalogId: undefined, name: undefined };
         });
+        if (!isEnabled) {
+            setSpringFertilizerRate(null);
+        }
         setIsRateManuallySet(false);
     };
     
@@ -145,33 +194,64 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             setSpringFertilizer(prev => ({ ...prev, kCompensation: parseFloat(value) || 0 }));
             setIsRateManuallySet(false);
         } else {
-            setSpringFertilizer(prev => ({ ...prev, [name]: value }));
+            setSpringFertilizer(prev => ({ ...prev, [name]: value, catalogId: undefined, name: undefined }));
         }
     };
 
+    const handleSelectStarterFromDb = (e: React.ChangeEvent<HTMLSelectElement>) => {
+        const catalogId = e.target.value;
+        if (!catalogId) {
+            setSpringFertilizer(prev => ({ ...prev, catalogId: undefined, name: undefined }));
+            return;
+        }
+        const item = catalog.find(c => c.id === catalogId);
+        if (!item) return;
+        setSpringFertilizer(prev => ({
+            ...prev,
+            enabled: true,
+            n: item.composition.n ? String(item.composition.n) : '0',
+            p: item.composition.p2o5 ? String(item.composition.p2o5) : '0',
+            k: item.composition.k2o ? String(item.composition.k2o) : '0',
+            ca: item.composition.cao ? String(item.composition.cao) : '0',
+            mg: item.composition.mgo ? String(item.composition.mgo) : '0',
+            catalogId: item.id,
+            name: item.name,
+        }));
+        setIsRateManuallySet(false);
+    };
+
     const handleYaraMilaClick = () => {
+        const cat = catalog.find(c => c.id === 'yaramila-cropcare');
         setSpringFertilizer(prev => ({
             ...prev,
             enabled: true,
             n: '11', p: '11', k: '21', ca: '0', mg: '2.6',
+            catalogId: 'yaramila-cropcare',
+            name: cat?.name,
         }));
         setIsRateManuallySet(false);
     };
     
     const handleRosafertClick = () => {
+        const cat = catalog.find(c => c.id === 'rosafert-12');
         setSpringFertilizer(prev => ({
             ...prev,
             enabled: true,
             n: '12', p: '12', k: '17', ca: '4.3', mg: '2',
+            catalogId: 'rosafert-12',
+            name: cat?.name,
         }));
         setIsRateManuallySet(false);
     };
 
     const handleDiammophoskaClick = () => {
+        const cat = catalog.find(c => c.id === 'diammophoska-9');
         setSpringFertilizer(prev => ({
             ...prev,
             enabled: true,
             n: '9', p: '25', k: '25', ca: '0', mg: '0',
+            catalogId: 'diammophoska-9',
+            name: cat?.name,
         }));
         setIsRateManuallySet(false);
     };
@@ -188,13 +268,50 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
     };
 
 
+    const hasBasicDeduction = Boolean(
+        basicSupplied &&
+        (basicSupplied.N > 0 ||
+            basicSupplied.P2O5 > 0 ||
+            basicSupplied.K2O > 0 ||
+            basicSupplied.CaO > 0 ||
+            basicSupplied.MgO > 0)
+    );
+
+    const basicDeductionBlock = hasBasicDeduction && basicSupplied ? (
+        <div className="mb-5 p-4 border border-slate-200 rounded-xl bg-slate-50/70 space-y-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                <h4 className="text-xs font-bold text-slate-800">{t('basicDeductedFromFertigationHeader', lang)}</h4>
+                <span className="text-xs text-slate-500">{t('basicDeductedFromFertigationSub', lang)}</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 tabular-nums">
+                {(['N', 'P2O5', 'K2O', 'CaO', 'MgO'] as const).map((el) => {
+                    const remaining = initialNeeds.find(n => n.element === el)?.norm ?? 0;
+                    const base = baseFertigationNeeds?.find(n => n.element === el)?.norm ?? remaining;
+                    const deducted = basicSupplied[el] || 0;
+                    const displayLabel = el === 'P2O5' ? 'P₂O₅' : el === 'K2O' ? 'K₂O' : el;
+                    return (
+                        <div key={el} className="bg-white border border-slate-200 rounded-lg px-3 py-2">
+                            <div className="text-[11px] font-semibold text-slate-500">{displayLabel}</div>
+                            <div className="text-sm font-bold text-slate-900 mt-0.5">{remaining}</div>
+                            {deducted > 0 && (
+                                <div className="text-[11px] text-emerald-700 font-medium">
+                                    {base} − {Number(deducted.toFixed(1))}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    ) : null;
+
     if (!cultureKey || !FERTIGATION_SCHEDULES[cultureKey]) {
         return (
             <div>
-                <h3 className="text-xl font-semibold mb-4 text-slate-700 border-b pb-2">{t('fertigationProgramHeader', lang)}</h3>
-                <div className="bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4" role="alert">
-                    <p className="font-bold">{t('noScheduleWarningTitle', lang)}</p>
-                    <p>{t('noScheduleWarningText', lang, { culture: culture })}</p>
+                <h3 className="text-lg font-bold mb-4 text-slate-900 border-b border-slate-200 pb-2">{t('fertigationProgramHeader', lang)}</h3>
+                <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-4" role="alert">
+                    <p className="font-bold text-sm">{t('noScheduleWarningTitle', lang)}</p>
+                    <p className="text-sm mt-0.5">{t('noScheduleWarningText', lang, { culture: culture })}</p>
                 </div>
             </div>
         );
@@ -203,17 +320,19 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
     if (initialNeeds.every(need => need.norm === 0)) {
          return (
             <div>
-                <h3 className="text-xl font-semibold mb-4 text-slate-700 border-b pb-2">{t('fertigationProgramHeader', lang)}</h3>
-                <p>{t('fertigationNotNeeded', lang)}</p>
+                <h3 className="text-lg font-bold mb-4 text-slate-900 border-b border-slate-200 pb-2">{t('fertigationProgramHeader', lang)}</h3>
+                {basicDeductionBlock}
+                <p className="text-sm text-slate-600">{t('fertigationNotNeeded', lang)}</p>
             </div>
         );
     }
 
     const nitrogenFertilizerName = nitrogenFertilizer === 'ammonium-nitrate' ? t('ammoniumNitrate', lang) : t('urea', lang);
-    const chartLabels = [nitrogenFertilizerName, 'Ортофосфорна к-та', 'Сульфат калію', 'Нітрат кальцію', 'Сульфат магнію'];
+    const potassiumFertilizerName = potassiumFertilizer === 'potassium-nitrate' ? t('potassiumNitrate', lang) : t('potassiumSulfate', lang);
+    const chartLabels = [nitrogenFertilizerName, 'Ортофосфорна к-та', potassiumFertilizerName, 'Нітрат кальцію', 'Сульфат магнію'];
     if (lang === 'en') {
         chartLabels[1] = 'Orthophosphoric acid';
-        chartLabels[2] = 'Potassium sulfate';
+        chartLabels[2] = potassiumFertilizerName;
         chartLabels[3] = 'Calcium nitrate';
         chartLabels[4] = 'Magnesium sulfate';
     }
@@ -222,18 +341,36 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
 
     return (
         <div>
-            <h3 className="text-xl font-semibold mb-4 text-slate-700 border-b pb-2">{t('fertigationProgramHeader', lang)}</h3>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 border-b border-slate-200 pb-2">
+                <h3 className="text-lg font-bold text-slate-900">{t('fertigationProgramHeader', lang)}</h3>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="text-slate-600 tabular-nums">
+                        {t('settingsActiveRatioLabel', lang)}: <strong className="text-slate-900">1 : {cultureParams.calciumFactor} : {cultureParams.magnesiumFactor}</strong>
+                    </span>
+                    {!readOnly && onOpenSettings && (
+                        <button
+                            type="button"
+                            onClick={onOpenSettings}
+                            className="text-emerald-700 hover:text-emerald-800 font-semibold underline underline-offset-2"
+                        >
+                            {t('settingsConfigureLink', lang)}
+                        </button>
+                    )}
+                </div>
+            </div>
             
-             <div className="mb-6 p-4 border border-indigo-200 rounded-lg bg-indigo-50">
+            {basicDeductionBlock}
+
+             <div className="mb-5 p-4 border border-emerald-200 rounded-xl bg-emerald-50/50">
                 <div className="relative flex items-start">
                     <div className="flex h-6 items-center">
-                        <input id="spring-fert-toggle" aria-describedby="spring-fert-description" name="spring-fert-toggle" type="checkbox" checked={springFertilizer.enabled} onChange={handleToggleSpringFertilizer} className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600" disabled={readOnly} />
+                        <input id="spring-fert-toggle" aria-describedby="spring-fert-description" name="spring-fert-toggle" type="checkbox" checked={springFertilizer.enabled} onChange={handleToggleSpringFertilizer} className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600" disabled={readOnly} />
                     </div>
                     <div className="ml-3 text-sm leading-6">
-                        <label htmlFor="spring-fert-toggle" className="font-medium text-slate-900 cursor-pointer">
+                        <label htmlFor="spring-fert-toggle" className="font-semibold text-slate-900 cursor-pointer">
                             {t('addSpringFertilizer', lang)}
                         </label>
-                        <p id="spring-fert-description" className="text-slate-500">
+                        <p id="spring-fert-description" className="text-slate-600 text-xs mt-0.5">
                             {t('addSpringFertilizerDesc', lang)}
                         </p>
                     </div>
@@ -241,43 +378,63 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             </div>
 
             {springFertilizer.enabled && (
-                <div className="mb-8 p-4 border rounded-lg bg-slate-50 space-y-4 shadow-inner">
+                <div className="mb-6 p-4 border border-slate-200 rounded-xl bg-slate-50/70 space-y-4">
                      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
-                        <h4 className="text-lg font-semibold text-slate-800">{t('springFertilizerHeader', lang)}</h4>
+                        <h4 className="text-sm font-bold text-slate-900">{t('springFertilizerHeader', lang)}</h4>
                         {!readOnly && (
                             <div className="flex flex-wrap gap-2">
-                                <button type="button" onClick={handleYaraMilaClick} className="bg-indigo-100 text-indigo-700 text-xs font-semibold px-4 py-1.5 rounded-full hover:bg-indigo-200 transition-colors flex-shrink-0" title="Заповнити поля даними YaraMila CROPCARE 11-11-21">
+                                <button type="button" onClick={handleYaraMilaClick} className="bg-white border border-slate-200 text-slate-700 hover:border-emerald-400 hover:text-emerald-700 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors flex-shrink-0" title="Заповнити поля даними YaraMila CROPCARE 11-11-21">
                                     {t('yaraMilaButton', lang)}
                                 </button>
-                                <button type="button" onClick={handleRosafertClick} className="bg-emerald-100 text-emerald-700 text-xs font-semibold px-4 py-1.5 rounded-full hover:bg-emerald-200 transition-colors flex-shrink-0" title="Заповнити поля даними ROSAFERT 12-12-17">
+                                <button type="button" onClick={handleRosafertClick} className="bg-white border border-slate-200 text-slate-700 hover:border-emerald-400 hover:text-emerald-700 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors flex-shrink-0" title="Заповнити поля даними ROSAFERT 12-12-17">
                                     {t('rosafertButton', lang)}
                                 </button>
-                                <button type="button" onClick={handleDiammophoskaClick} className="bg-amber-100 text-amber-700 text-xs font-semibold px-4 py-1.5 rounded-full hover:bg-amber-200 transition-colors flex-shrink-0" title="Заповнити поля даними Діамофоска 9-25-25">
+                                <button type="button" onClick={handleDiammophoskaClick} className="bg-white border border-slate-200 text-slate-700 hover:border-emerald-400 hover:text-emerald-700 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors flex-shrink-0" title="Заповнити поля даними Діамофоска 9-25-25">
                                     {t('diammophoskaButton', lang)}
                                 </button>
                             </div>
                         )}
                      </div>
+                     {!readOnly && (
+                         <div>
+                             <label htmlFor="starter-db-select" className="block text-xs font-medium text-slate-600 mb-1">
+                                 {t('selectFromDb', lang)}
+                             </label>
+                             <select
+                                 id="starter-db-select"
+                                 value={springFertilizer.catalogId || ''}
+                                 onChange={handleSelectStarterFromDb}
+                                 className="w-full sm:max-w-lg px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
+                             >
+                                 <option value="">{t('selectFromDbPlaceholder', lang)}</option>
+                                 {starterDbOptions.map(item => (
+                                     <option key={item.id} value={item.id}>
+                                         {formatCatalogShort(item)}
+                                     </option>
+                                 ))}
+                             </select>
+                         </div>
+                     )}
 
-                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                          <NutrientInput label={t('nitrogenAnalysisLabel', lang)} name="n" value={springFertilizer.n} onChange={handleFertilizerChange} disabled={readOnly} />
                          <NutrientInput label={t('phosphorusLabel', lang)} name="p" value={springFertilizer.p} onChange={handleFertilizerChange} disabled={readOnly} />
                          <NutrientInput label={t('potassiumLabel', lang)} name="k" value={springFertilizer.k} onChange={handleFertilizerChange} disabled={readOnly} />
                          <NutrientInput label={t('calciumLabel', lang)} name="ca" value={springFertilizer.ca} onChange={handleFertilizerChange} disabled={readOnly} />
                          <NutrientInput label={t('magnesiumLabel', lang)} name="mg" value={springFertilizer.mg} onChange={handleFertilizerChange} disabled={readOnly} />
                          <div className="relative group">
-                            <label htmlFor="kCompensation" className="block text-sm font-medium text-slate-700 text-center flex items-center justify-center gap-1">
+                            <label htmlFor="kCompensation" className="block text-xs font-semibold text-slate-700 text-center flex items-center justify-center gap-1">
                                 {t('kCompensationLabel', lang)}
-                                <Tooltip text={t('kCompensationTooltip', lang)}><InfoIcon className="h-4 w-4" /></Tooltip>
+                                <Tooltip text={t('kCompensationTooltip', lang)}><InfoIcon className="h-3.5 w-3.5" /></Tooltip>
                             </label>
-                            <div className="mt-1 relative rounded-md shadow-sm">
+                            <div className="mt-1 relative">
                                 <input
                                     type="number"
                                     name="kCompensation"
                                     id="kCompensation"
                                     value={springFertilizer.kCompensation ?? 50}
                                     onChange={handleFertilizerChange}
-                                    className="w-full pl-3 pr-8 py-2 border border-indigo-300 bg-indigo-50/50 rounded-md text-center font-semibold text-indigo-700 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-slate-100"
+                                    className="w-full pl-3 pr-8 py-2 border border-emerald-300 bg-emerald-50/40 rounded-lg text-center text-sm font-semibold tabular-nums text-emerald-800 focus:outline-none focus:border-emerald-600 disabled:bg-slate-100"
                                     placeholder="50"
                                     min="0"
                                     max="100"
@@ -285,15 +442,15 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                     disabled={readOnly}
                                 />
                                 <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-                                    <span className="text-indigo-500 sm:text-sm">%</span>
+                                    <span className="text-emerald-600 text-xs">%</span>
                                 </div>
                             </div>
                         </div>
                      </div>
-                     <div className="pt-2">
-                         <div className="bg-indigo-100/60 p-3 rounded-lg">
+                     <div className="pt-1">
+                         <div className="bg-emerald-50/70 border border-emerald-200 p-3 rounded-xl">
                             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2">
-                                 <label htmlFor="manual-rate" className="font-medium text-slate-800 flex items-center gap-1.5">
+                                 <label htmlFor="manual-rate" className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
                                      {t('applicationRate', lang)}
                                      <Tooltip text={rateTooltipText}><InfoIcon className="h-4 w-4" /></Tooltip>
                                  </label>
@@ -302,7 +459,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                          <button 
                                              type="button" 
                                              onClick={handleAutoCalculateRate} 
-                                             className="bg-indigo-200 text-indigo-800 text-xs font-semibold px-3 py-1.5 rounded-md hover:bg-indigo-300 transition"
+                                             className="bg-white border border-emerald-300 text-emerald-700 text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-emerald-100 transition-colors"
                                              title={t('autoCalculateTooltip', lang)}
                                          >
                                              {t('autoCalculateButton', lang)}
@@ -315,36 +472,57 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                             value={springFertilizerRate ?? ''}
                                             onChange={handleRateChange}
                                             disabled={readOnly}
-                                            className="w-32 text-right font-bold text-lg text-indigo-700 bg-white/50 border border-indigo-200 rounded-md py-1.5 pl-3 pr-14 focus:outline-none focus:ring-2 focus:ring-indigo-400 disabled:bg-slate-100 disabled:text-slate-500"
+                                            className="w-32 text-right font-bold text-base tabular-nums text-emerald-800 bg-white border border-emerald-300 rounded-lg py-1.5 pl-3 pr-14 focus:outline-none focus:border-emerald-600 disabled:bg-slate-100 disabled:text-slate-500"
                                             placeholder={calculatedRate?.toString() || '0'}
                                             min="0"
                                             step="1"
                                          />
-                                         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none">kg/ha</span>
+                                         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500 pointer-events-none">kg/ha</span>
                                      </div>
                                  </div>
                             </div>
-                             {(springFertilizerRate ?? 0) > 0 && <p className="text-sm text-slate-600 mt-2 text-right font-medium">{t('totalForArea', lang)} <span className="font-bold text-indigo-700">{(springFertilizerRate! * area).toFixed(1)} kg</span></p>}
+                             {(springFertilizerRate ?? 0) > 0 && <p className="text-sm text-slate-600 mt-2 text-right font-medium tabular-nums">{t('totalForArea', lang)} <span className="font-bold text-emerald-700">{(springFertilizerRate! * area).toFixed(1)} kg</span></p>}
+                             {springFertilizer.enabled && (parseFloat(springFertilizer.k || '0') <= 0) && (
+                                 <p className="text-xs text-amber-700 mt-1.5">{t('starterNoKHint', lang)}</p>
+                             )}
                          </div>
                      </div>
                 </div>
             )}
 
-            <div className="mb-8 p-4 border rounded-lg bg-slate-50 space-y-4">
-                <h4 className="text-lg font-semibold text-slate-800">{t('nitrogenFertilizerChoiceHeader', lang)}</h4>
-                 <div>
-                    <label htmlFor="nitrogen-fertilizer" className="block text-sm font-medium text-slate-700">{t('nitrogenFertilizerLabel', lang)}</label>
-                    <select id="nitrogen-fertilizer" value={nitrogenFertilizer} onChange={(e) => setNitrogenFertilizer(e.target.value)} className="mt-1 block w-full md:w-1/3 pl-3 pr-10 py-2 text-base border-slate-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md disabled:bg-slate-100" disabled={readOnly}>
-                        <option value="ammonium-nitrate">{t('ammoniumNitrate', lang)}</option>
-                        <option value="urea">{t('urea', lang)}</option>
-                    </select>
+            <div className="mb-6 p-4 border border-slate-200 rounded-xl bg-slate-50/70 space-y-3">
+                <h4 className="text-sm font-bold text-slate-900">{t('fertigationFertilizersChoiceHeader', lang)}</h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label htmlFor="nitrogen-fertilizer" className="block text-xs font-medium text-slate-600">{t('nitrogenFertilizerLabel', lang)}</label>
+                        <select id="nitrogen-fertilizer" value={nitrogenFertilizer} onChange={(e) => setNitrogenFertilizer(e.target.value)} className="mt-1.5 block w-full px-3 py-2 bg-white text-sm border border-slate-300 focus:outline-none focus:border-emerald-600 rounded-lg disabled:bg-slate-100" disabled={readOnly}>
+                            <option value="ammonium-nitrate">{t('ammoniumNitrate', lang)}</option>
+                            <option value="urea">{t('urea', lang)}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label htmlFor="potassium-fertilizer" className="block text-xs font-medium text-slate-600">{t('potassiumFertilizerLabel', lang)}</label>
+                        <select
+                            id="potassium-fertilizer"
+                            value={potassiumFertilizer}
+                            onChange={(e) => setPotassiumFertilizer?.(e.target.value)}
+                            className="mt-1.5 block w-full px-3 py-2 bg-white text-sm border border-slate-300 focus:outline-none focus:border-emerald-600 rounded-lg disabled:bg-slate-100"
+                            disabled={readOnly || !setPotassiumFertilizer}
+                        >
+                            <option value="potassium-sulfate">{t('potassiumSulfate', lang)} (52% K₂O)</option>
+                            <option value="potassium-nitrate">{t('potassiumNitrate', lang)} (46% K₂O · 13.5% N)</option>
+                        </select>
+                    </div>
                 </div>
+                {potassiumFertilizer === 'potassium-nitrate' && (
+                    <p className="text-xs text-emerald-700 font-medium">{t('potassiumNitrateNote', lang)}</p>
+                )}
             </div>
 
-            <div className="flex flex-col sm:flex-row justify-between items-center mb-4 gap-4">
-                 <h4 className="text-lg font-semibold text-slate-800">{t('weeklyPlanHeader', lang)}</h4>
-                 <button type="button" onClick={() => setIsCompatibilityModalOpen(true)} className="flex-shrink-0 flex items-center gap-2 bg-white text-indigo-700 border-2 border-indigo-200 font-semibold py-2 px-4 rounded-lg hover:bg-indigo-50 hover:border-indigo-300 transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:ring-offset-2 text-sm">
-                     <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" /></svg>
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-3">
+                 <h4 className="text-base font-bold text-slate-900">{t('weeklyPlanHeader', lang)}</h4>
+                 <button type="button" onClick={() => setIsCompatibilityModalOpen(true)} className="flex-shrink-0 inline-flex items-center gap-2 bg-white text-emerald-700 border border-emerald-200 font-semibold py-2 px-3.5 rounded-lg hover:bg-emerald-50 transition-colors text-xs whitespace-nowrap">
+                     <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" /></svg>
                      <span>{t('compatibilityTableButton', lang)}</span>
                  </button>
             </div>
@@ -353,30 +531,30 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             {weeklyPlan && weeklyPlan.length > 0 ? (
                 <FertigationChart data={weeklyPlan} labels={chartLabels} fieldArea={area} lang={lang} sowingDate={formData.sowingDate} />
             ) : (
-                <div className="text-center py-8 bg-slate-50 rounded-lg">
-                    <p className="text-slate-600">Немає даних для побудови графіка.</p>
+                <div className="text-center py-8 bg-slate-50 rounded-xl border border-slate-200">
+                    <p className="text-slate-600 text-sm">Немає даних для побудови графіка.</p>
                 </div>
             )}
 
-            <div className="mt-8">
-                 <h4 className="text-lg font-semibold mb-4 text-slate-800">{t('totalForSeasonHeader', lang)}</h4>
-                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
+            <div className="mt-6">
+                 <h4 className="text-sm font-bold mb-3 text-slate-900">{t('totalForSeasonHeader', lang)}</h4>
+                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 tabular-nums">
                      {[
-                         { label: chartLabels[0], value: totals.nitrogen, color: 'border-indigo-500' },
-                         { label: chartLabels[1], value: totals.phosphorus, color: 'border-emerald-500' },
-                         { label: chartLabels[2], value: totals.potassium, color: 'border-amber-500' },
-                         { label: chartLabels[3], value: totals.calcium, color: 'border-sky-500' },
-                         { label: chartLabels[4], value: totals.magnesium, color: 'border-rose-500' },
+                         { label: chartLabels[0], value: totals.nitrogen },
+                         { label: chartLabels[1], value: totals.phosphorus },
+                         { label: chartLabels[2], value: totals.potassium },
+                         { label: chartLabels[3], value: totals.calcium },
+                         { label: chartLabels[4], value: totals.magnesium },
                      ].map(item => (
-                        <div key={item.label} className={`bg-slate-50 p-4 rounded-lg shadow-sm border-t-4 ${item.color}`}>
-                            <p className="text-sm text-slate-600 truncate" title={item.label}>{item.label}</p>
-                            <p className="text-2xl font-bold text-slate-800 mt-1">{item.value.toFixed(1)} <span className="text-base font-medium text-slate-500">kg/ha</span></p>
-                            <p className="text-sm font-semibold text-indigo-700">{t('totalLabel', lang)} {(item.value * area).toFixed(1)} kg</p>
+                        <div key={item.label} className="bg-slate-50/70 p-3.5 rounded-xl border border-slate-200">
+                            <p className="text-xs text-slate-500 truncate" title={item.label}>{item.label}</p>
+                            <p className="text-xl font-bold text-slate-900 mt-1">{item.value.toFixed(1)} <span className="text-xs font-medium text-slate-500">kg/ha</span></p>
+                            <p className="text-xs font-semibold text-emerald-700 mt-0.5">{t('totalLabel', lang)} {(item.value * area).toFixed(1)} kg</p>
                         </div>
                      ))}
                  </div>
             </div>
-            <CompatibilityModal isOpen={isCompatibilityModalOpen} onClose={() => setIsCompatibilityModalOpen(false)} nitrogenFertilizerName={nitrogenFertilizerName} lang={lang} />
+            <CompatibilityModal isOpen={isCompatibilityModalOpen} onClose={() => setIsCompatibilityModalOpen(false)} nitrogenFertilizerName={nitrogenFertilizerName} potassiumFertilizerName={potassiumFertilizerName} lang={lang} />
         </div>
     );
 };

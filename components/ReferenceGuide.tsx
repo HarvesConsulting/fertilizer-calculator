@@ -10,11 +10,12 @@ import {
 import { FERTIGATION_SCHEDULES } from './FertigationSchedules';
 import { Language, t } from '../i18n';
 import { calculateNutrientNeeds } from '../utils/nutrientCalculations';
+import { getEffectiveCultureParams, type FertigationRatioSettings } from '../utils/fertigationSettings';
 
 interface ReferenceGuideProps {
     lang: Language;
-    onBack: () => void;
     onSelectCulture?: (cultureKey: string) => void;
+    ratioSettings?: FertigationRatioSettings;
 }
 
 type RefTab = 'crops' | 'methodology' | 'fertilizers';
@@ -33,6 +34,7 @@ const FERTIGATION_FERTILIZERS = [
     { key: 'urea', nutrient: 'N', pct: '46%' },
     { key: 'phosphoricAcid', nutrient: 'P₂O₅', pct: '68%' },
     { key: 'potassiumSulfate', nutrient: 'K₂O', pct: '52%' },
+    { key: 'potassiumNitrate', nutrient: 'K₂O (+N)', pct: '46% K₂O + 13.5% N' },
     { key: 'calciumNitrate', nutrient: 'CaO (+N)', pct: '26% CaO + 15.5% N' },
     { key: 'magnesiumSulfate', nutrient: 'MgO', pct: '16%' },
 ] as const;
@@ -52,7 +54,7 @@ function formatRangeLabel(min: number, max: number): string {
     return `${min}–${max}`;
 }
 
-export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, onSelectCulture }) => {
+export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onSelectCulture, ratioSettings }) => {
     const [activeTab, setActiveTab] = useState<RefTab>('crops');
     const [cropSubView, setCropSubView] = useState<CropSubView>('detail');
     const [searchQuery, setSearchQuery] = useState('');
@@ -82,7 +84,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
         () => CULTURES.find((c) => c.key === selectedCropKey) || CULTURES[0],
         [selectedCropKey]
     );
-    const activeParams = CULTURE_PARAMS[activeCrop.key];
+    const activeParams = getEffectiveCultureParams(activeCrop.key, ratioSettings) || CULTURE_PARAMS[activeCrop.key];
 
     const availableSchedules = useMemo(() => getSchedulesForCulture(activeCrop.key), [activeCrop.key]);
     const activeScheduleKey = useMemo(() => {
@@ -113,8 +115,8 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
             magnesium: '100',
             cec: sampleCec || '0',
             amendment: '',
-        });
-    }, [activeCrop.key, sampleYield, sampleN, sampleK, sampleP, sampleCec]);
+        }, ratioSettings);
+    }, [activeCrop.key, sampleYield, sampleN, sampleK, sampleP, sampleCec, ratioSettings]);
 
     const matchedKRange = useMemo(() => {
         const kVal = parseFloat(sampleK || '0') || 0;
@@ -144,23 +146,13 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
         list?.find((n) => n.element === el)?.norm ?? 0;
 
     return (
-        <main className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 md:p-8 space-y-6">
+        <main className="bg-white rounded-2xl border border-slate-200 p-5 md:p-8 space-y-6">
             {/* Page header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+            <div className="border-b border-slate-200 pb-5">
                 <div className="space-y-1 max-w-3xl">
                     <h2 className="text-2xl font-bold text-slate-900 tracking-tight">{t('refTitle', lang)}</h2>
                     <p className="text-sm text-slate-600 leading-relaxed">{t('refSubtitle', lang)}</p>
                 </div>
-                <button
-                    type="button"
-                    onClick={onBack}
-                    className="self-start md:self-auto inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
-                >
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-                    </svg>
-                    <span>{t('calculator', lang)}</span>
-                </button>
             </div>
 
             {/* Primary Navigation Tabs */}
@@ -178,7 +170,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
                         onClick={() => setActiveTab(tab.id)}
                         className={`px-4 py-2 text-sm font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                             activeTab === tab.id
-                                ? 'bg-white text-indigo-700 shadow-sm'
+                                ? 'bg-white text-emerald-700 shadow-sm'
                                 : 'text-slate-600 hover:text-slate-900'
                         }`}
                     >
@@ -208,7 +200,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder={t('refSearchPlaceholder', lang)}
-                                className="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                                className="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/15 focus:border-emerald-600"
                             />
                         </div>
 
@@ -247,7 +239,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
                                         <p className="p-4 text-sm text-slate-500 text-center">{t('refNoCropsFound', lang)}</p>
                                     ) : (
                                         filteredCultures.map((culture) => {
-                                            const params = CULTURE_PARAMS[culture.key];
+                                            const params = getEffectiveCultureParams(culture.key, ratioSettings) || CULTURE_PARAMS[culture.key];
                                             const schedules = getSchedulesForCulture(culture.key);
                                             const isSelected = culture.key === activeCrop.key;
                                             return (
@@ -257,14 +249,14 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
                                                     onClick={() => handlePickCrop(culture.key)}
                                                     className={`w-full text-left px-4 py-3 transition-colors ${
                                                         isSelected
-                                                            ? 'bg-indigo-600 text-white'
+                                                            ? 'bg-emerald-600 text-white'
                                                             : 'hover:bg-white text-slate-800'
                                                     }`}
                                                 >
                                                     <div className="font-semibold text-sm">{culture.name[lang]}</div>
                                                     <div
                                                         className={`text-xs mt-0.5 tabular-nums ${
-                                                            isSelected ? 'text-indigo-100' : 'text-slate-500'
+                                                            isSelected ? 'text-emerald-100' : 'text-slate-500'
                                                         }`}
                                                     >
                                                         N ×{params.nitrogenFactor} · Ca {params.calciumFactor} · Mg {params.magnesiumFactor}
@@ -296,7 +288,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
                                         <button
                                             type="button"
                                             onClick={() => onSelectCulture(activeCrop.key)}
-                                            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
                                         >
                                             <span>{t('refUseInCalc', lang)}</span>
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -367,7 +359,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
                                                         return (
                                                             <tr
                                                                 key={idx}
-                                                                className={isMatched ? 'bg-indigo-50/70 font-semibold text-indigo-950' : 'hover:bg-slate-50'}
+                                                                className={isMatched ? 'bg-emerald-50/80 font-semibold text-emerald-950' : 'hover:bg-slate-50'}
                                                             >
                                                                 <td className="py-2.5 px-4 text-slate-700">
                                                                     {formatRangeLabel(range.min, range.max)} mg/kg
@@ -413,7 +405,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
                                                     step="1"
                                                     value={sampleYield}
                                                     onChange={(e) => setSampleYield(e.target.value)}
-                                                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-indigo-500"
+                                                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                                 />
                                             </label>
                                             <label className="block text-xs text-slate-600">
@@ -424,7 +416,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
                                                     step="0.5"
                                                     value={sampleN}
                                                     onChange={(e) => setSampleN(e.target.value)}
-                                                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-indigo-500"
+                                                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                                 />
                                             </label>
                                             <label className="block text-xs text-slate-600">
@@ -435,7 +427,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
                                                     step="1"
                                                     value={sampleP}
                                                     onChange={(e) => setSampleP(e.target.value)}
-                                                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-indigo-500"
+                                                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                                 />
                                             </label>
                                             <label className="block text-xs text-slate-600">
@@ -446,7 +438,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
                                                     step="5"
                                                     value={sampleK}
                                                     onChange={(e) => setSampleK(e.target.value)}
-                                                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-indigo-500"
+                                                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                                 />
                                             </label>
                                             <label className="block text-xs text-slate-600">
@@ -457,7 +449,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
                                                     step="1"
                                                     value={sampleCec}
                                                     onChange={(e) => setSampleCec(e.target.value)}
-                                                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-indigo-500"
+                                                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                                 />
                                             </label>
                                         </div>
@@ -547,7 +539,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
                                                         onClick={() => setSelectedScheduleVariant(variant.scheduleKey)}
                                                         className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
                                                             activeScheduleKey === variant.scheduleKey
-                                                                ? 'bg-white text-indigo-700 shadow-sm'
+                                                                ? 'bg-white text-emerald-700 shadow-sm'
                                                                 : 'text-slate-600 hover:text-slate-900'
                                                         }`}
                                                     >
@@ -586,7 +578,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
                                                                 <td className="py-2 px-3 font-medium text-slate-700">
                                                                     {t('chartWeekLabel', lang)} {weekNum}
                                                                 </td>
-                                                                <td className={`py-2 px-3 text-right ${dist.N > 0 ? 'font-semibold text-indigo-700' : 'text-slate-300'}`}>
+                                                                <td className={`py-2 px-3 text-right ${dist.N > 0 ? 'font-semibold text-slate-900' : 'text-slate-300'}`}>
                                                                     {pct(dist.N)}
                                                                 </td>
                                                                 <td className={`py-2 px-3 text-right ${dist.P > 0 ? 'font-semibold text-emerald-700' : 'text-slate-300'}`}>
@@ -654,7 +646,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
                                     </thead>
                                     <tbody className="divide-y divide-slate-200 tabular-nums">
                                         {filteredCultures.map((culture) => {
-                                            const p = CULTURE_PARAMS[culture.key];
+                                            const p = getEffectiveCultureParams(culture.key, ratioSettings) || CULTURE_PARAMS[culture.key];
                                             const ranges = [...p.potassiumRanges].sort((a, b) => a.min - b.min);
                                             const schedules = getSchedulesForCulture(culture.key);
                                             return (
@@ -664,9 +656,9 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
                                                         handlePickCrop(culture.key);
                                                         setCropSubView('detail');
                                                     }}
-                                                    className="hover:bg-indigo-50/60 cursor-pointer transition-colors"
+                                                    className="hover:bg-emerald-50/60 cursor-pointer transition-colors"
                                                 >
-                                                    <td className="py-2.5 px-3 font-semibold text-indigo-700 whitespace-nowrap">
+                                                    <td className="py-2.5 px-3 font-semibold text-emerald-700 whitespace-nowrap">
                                                         {culture.name[lang]}
                                                     </td>
                                                     <td className="py-2.5 px-3 text-right font-medium text-slate-900">{p.nitrogenFactor}</td>
@@ -798,6 +790,13 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
                                 <ul className="space-y-2 text-slate-600 leading-relaxed list-disc pl-4">
                                     <li>
                                         {lang === 'uk'
+                                            ? 'У комплексній програмі елементи живлення (N, P₂O₅, K₂O, CaO, MgO), внесені з основними добривами, автоматично віднімаються від потреби, що береться для розрахунку фертигації.'
+                                            : lang === 'es'
+                                                ? 'En el programa integral, los nutrientes aplicados con los fertilizantes de fondo se descuentan automáticamente de la necesidad de fertirrigación.'
+                                                : 'In the comprehensive program, nutrients applied with basic fertilizers are automatically subtracted from the fertigation needs.'}
+                                    </li>
+                                    <li>
+                                        {lang === 'uk'
                                             ? 'Стартове добриво автоматично покриває задану частку K₂O (за замовчуванням 50%): Норма = (Потреба_K₂O × %_комп / %_K_добрива).'
                                             : lang === 'es'
                                                 ? 'El fertilizante de arranque cubre por defecto el 50% de la necesidad de K₂O y recalcula CaO y MgO según el K₂O restante.'
@@ -846,7 +845,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
                                                 <tr key={`${element}-${fert.value}`} className="hover:bg-slate-50">
                                                     <td className="py-2.5 px-4 font-semibold text-slate-800">{element}</td>
                                                     <td className="py-2.5 px-4 text-slate-700">{fert.label[lang]}</td>
-                                                    <td className="py-2.5 px-4 text-right font-semibold text-indigo-700">{fert.value}%</td>
+                                                    <td className="py-2.5 px-4 text-right font-semibold text-emerald-700">{fert.value}%</td>
                                                 </tr>
                                             ))
                                         )}
@@ -872,7 +871,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({ lang, onBack, on
                                             <tr key={item.key} className="hover:bg-slate-50">
                                                 <td className="py-2.5 px-4 font-semibold text-slate-800">{item.nutrient}</td>
                                                 <td className="py-2.5 px-4 text-slate-700">{t(item.key, lang)}</td>
-                                                <td className="py-2.5 px-4 text-right font-semibold text-indigo-700">{item.pct}</td>
+                                                <td className="py-2.5 px-4 text-right font-semibold text-emerald-700">{item.pct}</td>
                                             </tr>
                                         ))}
                                     </tbody>

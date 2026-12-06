@@ -51,7 +51,7 @@ async function startServer() {
     try {
       const rawQueries = Array.isArray(req.body?.queries) ? req.body.queries : [];
       const queries: SearchPriceQuery[] = rawQueries
-        .slice(0, 10)
+        .slice(0, 20)
         .filter((q: any) => typeof q?.fertilizerId === 'string' && typeof q?.name === 'string' && q.name.trim())
         .map((q: any) => ({
           fertilizerId: q.fertilizerId.slice(0, 80),

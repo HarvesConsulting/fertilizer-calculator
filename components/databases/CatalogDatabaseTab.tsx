@@ -181,7 +181,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
           <button
             type="button"
             onClick={openCreateForm}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
@@ -191,7 +191,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
           <button
             type="button"
             onClick={handleExportXlsx}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <span>{labels.exportBtn}</span>
           </button>
@@ -199,7 +199,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
             <button
               type="button"
               onClick={() => setConfirmReset(true)}
-              className="px-3.5 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
+              className="px-3 py-2 text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               {labels.resetBtn}
             </button>
@@ -230,7 +230,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
 
       {/* Add / Edit Form */}
       {isFormOpen && (
-        <form onSubmit={handleSubmit} className="p-4 md:p-5 border border-indigo-200 bg-indigo-50/40 rounded-xl space-y-4">
+        <form onSubmit={handleSubmit} className="p-4 md:p-5 border border-emerald-200 bg-emerald-50/40 rounded-xl space-y-4">
           <div className="flex items-center justify-between">
             <h4 className="font-bold text-slate-900 text-sm">
               {editingId
@@ -259,7 +259,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
                 value={formState.name}
                 onChange={(e) => setFormState((prev) => ({ ...prev, name: e.target.value }))}
                 placeholder="Наприклад: Мастер NPK 18-18-18"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               />
             </label>
             <label className="block text-xs font-medium text-slate-700">
@@ -267,7 +267,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
               <select
                 value={formState.category}
                 onChange={(e) => setFormState((prev) => ({ ...prev, category: e.target.value as FertilizerCategory }))}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               >
                 {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -283,7 +283,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
                 onChange={(e) =>
                   setFormState((prev) => ({ ...prev, applicationMethod: e.target.value as FertilizerApplicationMethod }))
                 }
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               >
                 {Object.entries(METHOD_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -298,7 +298,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
               <select
                 value={formState.form}
                 onChange={(e) => setFormState((prev) => ({ ...prev, form: e.target.value as FertilizerForm }))}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               >
                 {Object.entries(FORM_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -314,7 +314,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
                 value={formState.manufacturer}
                 onChange={(e) => setFormState((prev) => ({ ...prev, manufacturer: e.target.value }))}
                 placeholder="Yara / Haifa / Ostchem"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               />
             </label>
             <label className="block text-xs font-medium text-slate-700 sm:col-span-2">
@@ -324,7 +324,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
                 value={formState.solubility || ''}
                 onChange={(e) => setFormState((prev) => ({ ...prev, solubility: e.target.value }))}
                 placeholder="Наприклад: 350 г/л (20°C)"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               />
             </label>
           </div>
@@ -349,7 +349,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
                   step="0.1"
                   value={formState.composition[key]}
                   onChange={(e) => updateComp(key, e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-sm tabular-nums focus:outline-none focus:border-indigo-500"
+                  className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-sm tabular-nums focus:outline-none focus:border-emerald-600"
                 />
               </label>
             ))}
@@ -361,7 +361,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
               type="text"
               value={formState.notes || ''}
               onChange={(e) => setFormState((prev) => ({ ...prev, notes: e.target.value }))}
-              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-indigo-500"
+              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
             />
           </label>
 
@@ -375,7 +375,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
             </button>
             <button
               type="submit"
-              className="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
+              className="px-5 py-2 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors"
             >
               {loc === 'uk' ? 'Зберегти в базу' : 'Save'}
             </button>
@@ -390,12 +390,12 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={labels.searchPlaceholder}
-          className="flex-1 px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+          className="flex-1 px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
         />
         <select
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
-          className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+          className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
         >
           <option value="all">{labels.allCategories}</option>
           {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
@@ -407,7 +407,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
         <select
           value={methodFilter}
           onChange={(e) => setMethodFilter(e.target.value)}
-          className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+          className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
         >
           <option value="all">{labels.allMethods}</option>
           {Object.entries(METHOD_LABELS).map(([k, v]) => (
@@ -470,7 +470,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
                       <button
                         type="button"
                         onClick={() => openEditForm(item)}
-                        className="px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 rounded"
+                        className="px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 rounded"
                       >
                         {loc === 'uk' ? 'Редагувати' : 'Edit'}
                       </button>

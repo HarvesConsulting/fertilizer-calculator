@@ -50,60 +50,48 @@ export const ReportsList: React.FC<ReportsListProps> = ({ reports, onView, onDel
     }
     
     return (
-        <div className="bg-white p-4 md:p-8 rounded-xl shadow-lg">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b pb-4 mb-6 gap-4">
-                <h2 className="text-2xl font-semibold text-slate-800">{t('myReports', lang)}</h2>
-                <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-                    <button
-                        onClick={onLoadReport}
-                        className="w-full sm:w-auto bg-emerald-100 text-emerald-800 font-semibold py-2 px-4 rounded-lg hover:bg-emerald-200 transition flex items-center justify-center gap-2"
-                        title={t('loadReport', lang)}
-                    >
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-                        </svg>
-                        <span>{t('loadButton', lang)}</span>
-                    </button>
-                    <button
-                        onClick={onNewCalculation}
-                        className="w-full sm:w-auto bg-slate-200 text-slate-800 font-semibold py-2 px-4 rounded-lg hover:bg-slate-300 transition flex items-center justify-center gap-2"
-                    >
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                             <path strokeLinecap="round" strokeLinejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m12 0a2 2 0 100-4m0 4a2 2 0 110-4m-6 0a2 2 0 100-4m0 4a2 2 0 110-4" />
-                             <path strokeLinecap="round" strokeLinejoin="round" d="M12 18a2 2 0 100-4m0 4a2 2 0 110-4" />
-                        </svg>
-                        <span>{t('newCalculationButton', lang)}</span>
-                    </button>
-                </div>
+        <div className="bg-white p-5 md:p-8 rounded-2xl border border-slate-200 space-y-6">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-slate-200 pb-4 gap-4">
+                <h2 className="text-2xl font-bold text-slate-900 tracking-tight">{t('myReports', lang)}</h2>
+                <button
+                    onClick={onLoadReport}
+                    className="w-full sm:w-auto bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold py-2 px-4 rounded-lg hover:bg-emerald-100 transition-colors flex items-center justify-center gap-2 text-sm whitespace-nowrap"
+                    title={t('loadReport', lang)}
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                    </svg>
+                    <span>{t('loadButton', lang)}</span>
+                </button>
             </div>
-            <div className="space-y-4">
+            <div className="space-y-3">
                 {reports.map(report => {
                     const cultureName = CULTURES.find(c => c.key === report.formData.culture)?.name[lang] || report.formData.culture;
                     const title = report.formData.fieldName ? `${report.formData.fieldName} (${cultureName})` : cultureName;
                     
                     return (
-                    <div key={report.id} className="p-4 border rounded-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-4 hover:bg-slate-50 transition-colors">
+                    <div key={report.id} className="p-4 border border-slate-200 rounded-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4 hover:bg-slate-50/70 transition-colors">
                         <div className="flex-grow">
-                            <h3 className="font-bold text-lg text-indigo-700">
+                            <h3 className="font-bold text-base text-slate-900">
                                 {title}
                             </h3>
-                            <p className="text-sm text-slate-600">
-                                {t('yieldLabel', lang)}: {report.formData.plannedYield} t/ha, {t('areaLabel', lang)}: {report.formData.fieldArea || 1} ha
+                            <p className="text-sm text-slate-600 tabular-nums mt-0.5">
+                                {t('yieldLabel', lang)}: {report.formData.plannedYield} t/ha · {t('areaLabel', lang)}: {report.formData.fieldArea || 1} ha
                             </p>
-                            <p className="text-xs text-slate-500 mt-1">
+                            <p className="text-xs text-slate-500 mt-1 tabular-nums">
                                 {t('savedOn', lang)}: {formatDate(report.timestamp, lang)}
                             </p>
                         </div>
                         <div className="flex items-center gap-2 flex-shrink-0 w-full md:w-auto">
                             <button
                                 onClick={() => onView(report)}
-                                className="w-full md:w-auto flex-1 bg-indigo-100 text-indigo-700 font-semibold py-2 px-4 rounded-lg hover:bg-indigo-200 transition"
+                                className="w-full md:w-auto flex-1 bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold py-2 px-4 rounded-lg hover:bg-emerald-100 transition-colors text-sm whitespace-nowrap"
                             >
                                 {t('viewButton', lang)}
                             </button>
                             <button
                                 onClick={() => onDelete(report.id)}
-                                className="w-auto bg-red-100 text-red-700 p-2 rounded-lg hover:bg-red-200 transition"
+                                className="w-auto text-rose-600 hover:bg-rose-50 p-2 rounded-lg transition-colors"
                                 aria-label={t('deleteButton', lang)}
                             >
                                 <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>

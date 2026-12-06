@@ -1,14 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CurrencyCode,
   FertilizerCatalogItem,
   FertilizerPriceItem,
   ParsedWebOffer,
+  PriceParseRequest,
+  PriceParseTarget,
   PriceSourceType,
 } from '../../types';
 import { Language } from '../../i18n';
 
 declare const XLSX: any;
+
+const MAX_WEB_SEARCH_ITEMS = 20;
 
 interface PricesDatabaseTabProps {
   catalog: FertilizerCatalogItem[];
@@ -29,6 +33,8 @@ interface PricesDatabaseTabProps {
   ) => void;
   onDeletePrice: (id: string) => void;
   lang: Language;
+  parseRequest?: PriceParseRequest | null;
+  analysisTargets?: PriceParseTarget[];
 }
 
 type InputPanelMode = 'none' | 'parse_web' | 'manual';
@@ -158,13 +164,17 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
   onLogPriceUpdate,
   onDeletePrice,
   lang,
+  parseRequest = null,
+  analysisTargets = [],
 }) => {
   const loc = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
 
   const [panelMode, setPanelMode] = useState<InputPanelMode>(() =>
-    prices.length === 0 ? 'parse_web' : 'none'
+    parseRequest ? 'parse_web' : prices.length === 0 ? 'parse_web' : 'none'
   );
-  const [webSubMode, setWebSubMode] = useState<WebParseSubMode>('url');
+  const [webSubMode, setWebSubMode] = useState<WebParseSubMode>(() =>
+    parseRequest ? 'search' : 'url'
+  );
 
   // Filtering & selection
   const [search, setSearch] = useState('');
@@ -193,6 +203,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
   );
   const [searchRegion, setSearchRegion] = useState('Україна');
   const [isSearchingWeb, setIsSearchingWeb] = useState(false);
+  const [activeSearchBanner, setActiveSearchBanner] = useState<string | null>(null);
 
   // Parsed offers review state
   const [parsedDrafts, setParsedDrafts] = useState<ReviewOfferDraft[]>([]);
@@ -210,11 +221,74 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
   const [logParseUrlVal, setLogParseUrlVal] = useState('');
   const [isUpdatingFromUrl, setIsUpdatingFromUrl] = useState(false);
 
+  const lastHandledNonceRef = useRef<number>(0);
+  const searchSeqRef = useRef<number>(0);
+
   const catalogMap = useMemo(() => {
     const map = new Map<string, FertilizerCatalogItem>();
     catalog.forEach((c) => map.set(c.id, c));
     return map;
   }, [catalog]);
+
+  // Combined selectable search options: standard catalog + any custom-named fertilizers from active analysis/request/prices
+  const searchSelectOptions = useMemo(() => {
+    const list: { id: string; name: string; isCustomTarget?: boolean }[] = catalog.map((c) => ({
+      id: c.id,
+      name: c.name,
+    }));
+    const seenIds = new Set(list.map((i) => i.id));
+    const addTarget = (target: PriceParseTarget) => {
+      if (target.fertilizerId && seenIds.has(target.fertilizerId)) return;
+      const customId = `custom:${target.name.trim()}`;
+      if (seenIds.has(customId)) return;
+      seenIds.add(customId);
+      list.unshift({ id: customId, name: target.name.trim(), isCustomTarget: true });
+    };
+    analysisTargets.forEach(addTarget);
+    parseRequest?.targets.forEach(addTarget);
+    prices.forEach((p) => {
+      if (!seenIds.has(p.fertilizerId)) {
+        seenIds.add(p.fertilizerId);
+        const cleanName = p.fertilizerId.startsWith('custom:')
+          ? p.fertilizerId.slice(7)
+          : p.fertilizerId;
+        list.unshift({ id: p.fertilizerId, name: cleanName, isCustomTarget: true });
+      }
+    });
+    return list;
+  }, [catalog, analysisTargets, parseRequest, prices]);
+
+  const searchOptionNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    searchSelectOptions.forEach((opt) => map.set(opt.id, opt.name));
+    return map;
+  }, [searchSelectOptions]);
+
+  const getDisplayFertilizerName = (fertilizerId: string): string => {
+    const fromCatalog = catalogMap.get(fertilizerId)?.name;
+    if (fromCatalog) return fromCatalog;
+    const fromOptions = searchOptionNameMap.get(fertilizerId);
+    if (fromOptions) return fromOptions;
+    return fertilizerId.startsWith('custom:') ? fertilizerId.slice(7) : fertilizerId;
+  };
+
+  const resolveTargetsToQueryEntries = (targets: PriceParseTarget[]) => {
+    const seen = new Set<string>();
+    const entries: { selectId: string; fertilizerId: string; name: string }[] = [];
+    for (const target of targets) {
+      const hasCatalogId = Boolean(target.fertilizerId && catalogMap.has(target.fertilizerId));
+      const selectId = hasCatalogId ? target.fertilizerId! : `custom:${target.name.trim()}`;
+      if (seen.has(selectId)) continue;
+      seen.add(selectId);
+      entries.push({
+        selectId,
+        fertilizerId: selectId,
+        name: (hasCatalogId ? catalogMap.get(selectId)?.name : undefined) || target.name.trim(),
+      });
+      if (entries.length >= MAX_WEB_SEARCH_ITEMS) break;
+    }
+    return entries;
+  };
 
   const suppliers = useMemo(() => {
     return Array.from(new Set(prices.map((p) => p.supplier).filter(Boolean)));
@@ -246,7 +320,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
   const filteredPrices = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = prices.filter((item) => {
-      const fertName = catalogMap.get(item.fertilizerId)?.name || item.fertilizerId;
+      const fertName = getDisplayFertilizerName(item.fertilizerId);
       if (supplierFilter !== 'all' && item.supplier !== supplierFilter) return false;
       if (sourceFilter !== 'all' && (item.sourceType || 'manual') !== sourceFilter) return false;
       if (!q) return true;
@@ -266,11 +340,11 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
         const db = getPriceDelta(b)?.pct ?? -999;
         return db - da;
       }
-      const na = catalogMap.get(a.fertilizerId)?.name || a.fertilizerId;
-      const nb = catalogMap.get(b.fertilizerId)?.name || b.fertilizerId;
+      const na = getDisplayFertilizerName(a.fertilizerId);
+      const nb = getDisplayFertilizerName(b.fertilizerId);
       return na.localeCompare(nb, 'uk');
     });
-  }, [prices, catalogMap, supplierFilter, sourceFilter, search, sortBy]);
+  }, [prices, catalogMap, searchOptionNameMap, supplierFilter, sourceFilter, search, sortBy]);
 
   const selectedItem = useMemo(
     () => prices.find((p) => p.id === selectedPriceId) || filteredPrices[0] || null,
@@ -363,7 +437,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
         offers.map((o, idx) => ({
           ...o,
           draftId: `draft-url-${Date.now()}-${idx}`,
-          selectedFertId: o.matchedFertilizerId || catalog[0]?.id || '',
+          selectedFertId: o.matchedFertilizerId || searchSelectOptions[0]?.id || catalog[0]?.id || '',
           editedPricePerTon: o.pricePerTon.toString(),
           saved: false,
         }))
@@ -388,29 +462,39 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
     }
   };
 
-  // Search live prices across web resources
-  const handleSearchWebSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (selectedSearchIds.length === 0) return;
+  // Reusable web search runner (used by form submit, preset buttons, and Nutrition Analysis deep-links)
+  const runWebSearch = async (
+    queries: { fertilizerId: string; name: string }[],
+    contextLabel?: string
+  ) => {
+    const trimmed = queries.slice(0, MAX_WEB_SEARCH_ITEMS);
+    if (trimmed.length === 0) return;
+
+    const seq = ++searchSeqRef.current;
     setIsSearchingWeb(true);
     setParseFeedback(null);
     setParsedDrafts([]);
     setWebSources([]);
+    setActiveSearchBanner(
+      contextLabel ||
+        (trimmed.length === 1
+          ? trimmed[0].name
+          : loc === 'uk'
+            ? `Вибрано позицій: ${trimmed.length}`
+            : `Selected items: ${trimmed.length}`)
+    );
 
     try {
-      const queries = selectedSearchIds
-        .map((id) => ({
-          fertilizerId: id,
-          name: catalogMap.get(id)?.name || id,
-        }))
-        .slice(0, 10);
-
       const resp = await fetch('/api/prices/search-web', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ queries, region: searchRegion.trim() || 'Україна' }),
+        body: JSON.stringify({ queries: trimmed, region: searchRegion.trim() || 'Україна' }),
       });
+      if (seq !== searchSeqRef.current) return;
+
       const data = await resp.json();
+      if (seq !== searchSeqRef.current) return;
+
       if (!resp.ok) {
         setParseFeedback({ type: 'error', text: data?.error || 'Не вдалося виконати веб-пошук цін.' });
         return;
@@ -432,13 +516,34 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
       }
 
       setParsedDrafts(
-        offers.map((o, idx) => ({
-          ...o,
-          draftId: `draft-search-${Date.now()}-${idx}`,
-          selectedFertId: o.matchedFertilizerId || catalog[0]?.id || '',
-          editedPricePerTon: o.pricePerTon.toString(),
-          saved: false,
-        }))
+        offers.map((o, idx) => {
+          const lowerProd = o.productName.toLowerCase();
+          const matchedByCatalogName = catalog.find((c) => {
+            const base = c.name.split('(')[0].trim().toLowerCase();
+            return base.length >= 4 && lowerProd.includes(base);
+          })?.id;
+          const matchedByQueryName = trimmed.find((q) => {
+            const base = q.name.split('(')[0].trim().toLowerCase();
+            return base.length >= 4 && lowerProd.includes(base);
+          })?.fertilizerId;
+          const hasExplicitMatch =
+            o.matchedFertilizerId &&
+            (catalogMap.has(o.matchedFertilizerId) ||
+              searchOptionNameMap.has(o.matchedFertilizerId) ||
+              trimmed.some((q) => q.fertilizerId === o.matchedFertilizerId));
+          const validCatalogId = hasExplicitMatch
+            ? o.matchedFertilizerId!
+            : matchedByQueryName ||
+              matchedByCatalogName ||
+              (trimmed.length === 1 ? trimmed[0].fertilizerId : catalog[0]?.id || '');
+          return {
+            ...o,
+            draftId: `draft-search-${Date.now()}-${idx}`,
+            selectedFertId: validCatalogId,
+            editedPricePerTon: o.pricePerTon.toString(),
+            saved: false,
+          };
+        })
       );
       setParseFeedback({
         type: 'success',
@@ -448,13 +553,63 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
             : `Found ${offers.length} live web offer(s).`,
       });
     } catch {
+      if (seq !== searchSeqRef.current) return;
       setParseFeedback({
         type: 'error',
         text: loc === 'uk' ? 'Помилка зʼєднання під час веб-пошуку.' : 'Network error during web search.',
       });
     } finally {
-      setIsSearchingWeb(false);
+      if (seq === searchSeqRef.current) {
+        setIsSearchingWeb(false);
+      }
     }
+  };
+
+  // Trigger targeted or batch parsing when navigated from Nutrition Analysis
+  useEffect(() => {
+    if (!parseRequest || parseRequest.targets.length === 0) return;
+    if (lastHandledNonceRef.current === parseRequest.nonce) return;
+    lastHandledNonceRef.current = parseRequest.nonce;
+
+    const resolved = resolveTargetsToQueryEntries(parseRequest.targets);
+    if (resolved.length === 0) return;
+
+    setPanelMode('parse_web');
+    setWebSubMode('search');
+    setSelectedSearchIds(resolved.map((r) => r.selectId));
+
+    const firstTargetId = resolved[0].fertilizerId;
+    if (firstTargetId) {
+      setManualFertId(firstTargetId);
+    }
+
+    const bannerText =
+      parseRequest.label ||
+      (resolved.length === 1
+        ? resolved[0].name
+        : loc === 'uk'
+          ? `Усі добрива з аналізу (${resolved.length})`
+          : `All analysis fertilizers (${resolved.length})`);
+
+    if (parseRequest.autoStart) {
+      void runWebSearch(
+        resolved.map((r) => ({ fertilizerId: r.fertilizerId, name: r.name })),
+        bannerText
+      );
+    }
+  }, [parseRequest]);
+
+  // Search live prices across web resources
+  const handleSearchWebSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selectedSearchIds.length === 0) return;
+    const queries = selectedSearchIds
+      .map((id) => ({
+        fertilizerId: id,
+        name: searchOptionNameMap.get(id) || catalogMap.get(id)?.name || id,
+      }))
+      .slice(0, MAX_WEB_SEARCH_ITEMS);
+    await runWebSearch(queries);
   };
 
   const handleSaveDraftOffer = (draftId: string) => {
@@ -548,7 +703,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
 
       setParseFeedback({
         type: 'success',
-        text: `Оновлено: ${catalogMap.get(item.fertilizerId)?.name || item.fertilizerId} — ${matching.pricePerTon.toLocaleString('uk-UA')} ${CURRENCY_SYMBOLS[matching.currency]}/т.`,
+        text: `Оновлено: ${getDisplayFertilizerName(item.fertilizerId)} — ${matching.pricePerTon.toLocaleString('uk-UA')} ${CURRENCY_SYMBOLS[matching.currency]}/т.`,
       });
     } catch {
       setParseFeedback({
@@ -586,7 +741,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
   const toggleSearchId = (id: string) => {
     setSelectedSearchIds((prev) => {
       if (prev.includes(id)) return prev.filter((x) => x !== id);
-      if (prev.length >= 10) return prev;
+      if (prev.length >= MAX_WEB_SEARCH_ITEMS) return prev;
       return [...prev, id];
     });
   };
@@ -598,7 +753,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
       const delta = getPriceDelta(item);
       const aiCost = getActiveNutrientCost(item.currentPricePerTon, fert);
       return {
-        'Добриво': fert?.name || item.fertilizerId,
+        'Добриво': getDisplayFertilizerName(item.fertilizerId),
         'Постачальник': item.supplier,
         'Ціна за 1 т': item.currentPricePerTon,
         'Валюта': item.currency,
@@ -667,10 +822,10 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
           <button
             type="button"
             onClick={() => setPanelMode((prev) => (prev === 'parse_web' ? 'none' : 'parse_web'))}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
               panelMode === 'parse_web'
-                ? 'bg-indigo-700 text-white shadow-sm'
-                : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                ? 'bg-emerald-700 text-white'
+                : 'bg-emerald-600 hover:bg-emerald-700 text-white'
             }`}
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -681,9 +836,9 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
           <button
             type="button"
             onClick={() => setPanelMode((prev) => (prev === 'manual' ? 'none' : 'manual'))}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
               panelMode === 'manual'
-                ? 'bg-slate-900 text-white border-slate-900'
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-600'
                 : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
             }`}
           >
@@ -711,7 +866,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
         </div>
         <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70">
           <div className="text-xs text-slate-500">{loc === 'uk' ? 'З веб-ресурсів' : 'Web Parsed'}</div>
-          <div className="text-2xl font-bold text-indigo-700 mt-1">{summary.webParsedCount}</div>
+          <div className="text-2xl font-bold text-emerald-700 mt-1">{summary.webParsedCount}</div>
         </div>
         <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70">
           <div className="text-xs text-slate-500">{loc === 'uk' ? 'Введено вручну' : 'Manual Entries'}</div>
@@ -751,11 +906,11 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
 
       {/* OPTION 1: Web Resource Parsing Panel */}
       {panelMode === 'parse_web' && (
-        <div className="border border-indigo-200 bg-indigo-50/30 rounded-xl p-4 md:p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-indigo-100 pb-3">
+        <div className="border border-emerald-200 bg-emerald-50/35 rounded-xl p-4 md:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-emerald-100 pb-3">
             <div>
               <h4 className="font-bold text-slate-900">
-                {loc === 'uk' ? 'Варіант 1: Парсинг цін на веб-ресурсах' : 'Option 1: Parse Web Resources'}
+                {loc === 'uk' ? 'Парсинг цін з веб-ресурсів' : 'Parse Web Resources'}
               </h4>
               <p className="text-xs text-slate-600 mt-0.5">
                 {loc === 'uk'
@@ -767,9 +922,9 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
               <button
                 type="button"
                 onClick={() => setWebSubMode('url')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
                   webSubMode === 'url'
-                    ? 'bg-indigo-600 text-white'
+                    ? 'bg-emerald-600 text-white'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -778,9 +933,9 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
               <button
                 type="button"
                 onClick={() => setWebSubMode('search')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
                   webSubMode === 'search'
-                    ? 'bg-indigo-600 text-white'
+                    ? 'bg-emerald-600 text-white'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -822,13 +977,54 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
             </form>
           ) : (
             <form onSubmit={handleSearchWebSubmit} className="space-y-3">
+              {activeSearchBanner && (
+                <div className="px-3 py-2 rounded-lg bg-white border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between gap-2">
+                  <span>
+                    <strong className="font-semibold">
+                      {loc === 'uk' ? 'Цільовий парсинг за назвою:' : 'Targeted parsing:'}
+                    </strong>{' '}
+                    {activeSearchBanner}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSearchBanner(null)}
+                    className="text-emerald-600 hover:text-emerald-900 font-semibold"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-slate-700">
                   {loc === 'uk'
-                    ? `Оберіть добрива для пошуку цін (${selectedSearchIds.length}/10):`
-                    : `Select fertilizers to search (${selectedSearchIds.length}/10):`}
+                    ? `Оберіть добрива для пошуку цін (${selectedSearchIds.length}/${MAX_WEB_SEARCH_ITEMS}):`
+                    : `Select fertilizers to search (${selectedSearchIds.length}/${MAX_WEB_SEARCH_ITEMS}):`}
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {analysisTargets.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={isSearchingWeb}
+                      onClick={() => {
+                        const entries = resolveTargetsToQueryEntries(analysisTargets);
+                        setSelectedSearchIds(entries.map((entry) => entry.selectId));
+                        void runWebSearch(
+                          entries.map((entry) => ({
+                            fertilizerId: entry.fertilizerId,
+                            name: entry.name,
+                          })),
+                          loc === 'uk'
+                            ? `Усі добрива з аналізу (${entries.length})`
+                            : `All analysis fertilizers (${entries.length})`
+                        );
+                      }}
+                      className="px-2.5 py-1 rounded-md text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 transition-colors whitespace-nowrap"
+                    >
+                      {loc === 'uk'
+                        ? `Спарсити всі з аналізу (${Math.min(analysisTargets.length, MAX_WEB_SEARCH_ITEMS)})`
+                        : `Parse All from Analysis (${Math.min(analysisTargets.length, MAX_WEB_SEARCH_ITEMS)})`}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() =>
@@ -836,7 +1032,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                         POPULAR_SEARCH_IDS.filter((id) => catalog.some((c) => c.id === id))
                       )
                     }
-                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-900"
                   >
                     {loc === 'uk' ? 'Популярні (6)' : 'Popular (6)'}
                   </button>
@@ -850,15 +1046,15 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto p-2.5 bg-white border border-slate-200 rounded-lg">
-                {catalog.map((c) => {
+                {searchSelectOptions.map((c) => {
                   const checked = selectedSearchIds.includes(c.id);
-                  const disabled = !checked && selectedSearchIds.length >= 10;
+                  const disabled = !checked && selectedSearchIds.length >= MAX_WEB_SEARCH_ITEMS;
                   return (
                     <label
                       key={c.id}
                       className={`flex items-center gap-2 px-2 py-1.5 rounded text-xs cursor-pointer ${
                         checked
-                          ? 'bg-indigo-50 text-indigo-900 font-semibold'
+                          ? 'bg-emerald-50 text-emerald-900 font-semibold'
                           : disabled
                             ? 'opacity-40 cursor-not-allowed text-slate-400'
                             : 'hover:bg-slate-50 text-slate-700'
@@ -869,7 +1065,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                         checked={checked}
                         disabled={disabled}
                         onChange={() => toggleSearchId(c.id)}
-                        className="rounded border-slate-300 text-indigo-600"
+                        className="rounded border-slate-300 text-emerald-600"
                       />
                       <span className="truncate">{c.name}</span>
                     </label>
@@ -887,7 +1083,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                 <button
                   type="submit"
                   disabled={isSearchingWeb || selectedSearchIds.length === 0}
-                  className="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+                  className="px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
                 >
                   {isSearchingWeb
                     ? loc === 'uk'
@@ -947,7 +1143,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                               }
                               className="w-full max-w-xs px-2 py-1 bg-slate-50 border border-slate-300 rounded text-xs"
                             >
-                              {catalog.map((c) => (
+                              {searchSelectOptions.map((c) => (
                                 <option key={c.id} value={c.id}>
                                   {c.name}
                                 </option>
@@ -961,7 +1157,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                                 href={safeHref}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-[11px] text-indigo-600 hover:underline mt-0.5"
+                                className="inline-flex items-center gap-1 text-[11px] text-emerald-700 hover:underline mt-0.5"
                               >
                                 <span>{getDomainLabel(safeHref)}</span>
                                 <span>↗</span>
@@ -997,7 +1193,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleSaveDraftOffer(draft.draftId)}
-                                className="px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded"
+                                className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded"
                               >
                                 {loc === 'uk' ? 'Зберегти' : 'Save'}
                               </button>
@@ -1025,7 +1221,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                           href={safe}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-indigo-600 hover:underline"
+                          className="text-emerald-700 hover:underline"
                         >
                           {s.title || getDomainLabel(safe)} ↗
                         </a>
@@ -1045,7 +1241,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
           <div className="flex items-center justify-between border-b border-slate-200 pb-3">
             <div>
               <h4 className="font-bold text-slate-900">
-                {loc === 'uk' ? 'Варіант 2: Введення ціни вручну' : 'Option 2: Manual Price Entry'}
+                {loc === 'uk' ? 'Введення ціни вручну' : 'Manual Price Entry'}
               </h4>
               <p className="text-xs text-slate-600 mt-0.5">
                 {loc === 'uk'
@@ -1066,7 +1262,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                 onChange={(e) => setManualFertId(e.target.value)}
                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
               >
-                {catalog.map((c) => (
+                {searchSelectOptions.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
@@ -1154,7 +1350,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
 
             <div className="p-2.5 bg-white border border-slate-200 rounded-lg text-xs tabular-nums">
               <span className="text-slate-500 block">{loc === 'uk' ? 'Перерахунок на 1 тонну:' : 'Converted per ton:'}</span>
-              <span className="font-bold text-indigo-700 text-sm">
+              <span className="font-bold text-emerald-700 text-sm">
                 {manualConversion.perTon
                   ? `${manualConversion.perTon.toLocaleString('uk-UA')} ${CURRENCY_SYMBOLS[manualCurrency]} / т`
                   : '—'}
@@ -1174,10 +1370,10 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
           </label>
 
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setPanelMode('none')} className="px-4 py-2 text-sm bg-white border border-slate-300 rounded-lg">
+            <button type="button" onClick={() => setPanelMode('none')} className="px-4 py-2 text-sm bg-white border border-slate-300 rounded-lg hover:bg-slate-50">
               {loc === 'uk' ? 'Скасувати' : 'Cancel'}
             </button>
-            <button type="submit" className="px-5 py-2 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg">
+            <button type="submit" className="px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors">
               {loc === 'uk' ? 'Зберегти ціну' : 'Save Price'}
             </button>
           </div>
@@ -1191,7 +1387,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={loc === 'uk' ? 'Пошук добрива, постачальника або домену...' : 'Search fertilizer, supplier, or URL...'}
-          className="flex-1 px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
+          className="flex-1 px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
         />
         <select
           value={sourceFilter}
@@ -1243,7 +1439,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
             <button
               type="button"
               onClick={() => setPanelMode('parse_web')}
-              className="px-4 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors"
+              className="px-4 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors"
             >
               {loc === 'uk' ? 'Парсинг цін з веб-ресурсів' : 'Parse Web Resources'}
             </button>
@@ -1291,11 +1487,11 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                         key={item.id}
                         onClick={() => handleSelectRow(item)}
                         className={`cursor-pointer transition-colors ${
-                          isSelected ? 'bg-indigo-50/70' : 'hover:bg-slate-50'
+                          isSelected ? 'bg-emerald-50/70' : 'hover:bg-slate-50'
                         }`}
                       >
                         <td className="py-3 px-4">
-                          <div className="font-semibold text-slate-900">{fert?.name || item.fertilizerId}</div>
+                          <div className="font-semibold text-slate-900">{getDisplayFertilizerName(item.fertilizerId)}</div>
                           <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <span>{item.supplier} · {item.updatedAt}</span>
                             {isWeb ? (
@@ -1305,12 +1501,12 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   onClick={(e) => e.stopPropagation()}
-                                  className="text-indigo-600 hover:underline font-medium"
+                                  className="text-emerald-700 hover:underline font-medium"
                                 >
                                   Веб: {getDomainLabel(safeSourceUrl)} ↗
                                 </a>
                               ) : (
-                                <span className="text-indigo-600 font-medium">Веб-парсинг</span>
+                                <span className="text-emerald-700 font-medium">Веб-парсинг</span>
                               )
                             ) : (
                               <span className="text-slate-600 font-medium">Вручну</span>
@@ -1326,7 +1522,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                         <td className="py-3 px-3 text-right whitespace-nowrap">
                           {aiCost ? (
                             <div>
-                              <div className="font-semibold text-indigo-700">
+                              <div className="font-semibold text-emerald-700">
                                 {aiCost.costPerKg.toFixed(1)} {symbol}
                               </div>
                               <div className="text-[11px] text-slate-500">за 1 кг {aiCost.label}</div>
@@ -1361,7 +1557,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                                 disabled={refreshingRowId === item.id}
                                 onClick={() => handleRefreshItemFromUrl(item)}
                                 title={loc === 'uk' ? 'Оновити ціну парсингом з URL' : 'Refresh from URL'}
-                                className="px-2 py-1 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 rounded disabled:opacity-50"
+                                className="px-2 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 rounded disabled:opacity-50"
                               >
                                 {refreshingRowId === item.id ? '...' : '↻'}
                               </button>
@@ -1401,7 +1597,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                     </span>
                   </div>
                   <h4 className="text-base font-bold text-slate-900 mt-0.5">
-                    {catalogMap.get(selectedItem.fertilizerId)?.name || selectedItem.fertilizerId}
+                    {getDisplayFertilizerName(selectedItem.fertilizerId)}
                   </h4>
                   <p className="text-xs text-slate-600 mt-0.5">
                     {selectedItem.supplier}
@@ -1412,7 +1608,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                       href={getSafeExternalUrl(selectedItem.sourceUrl)!}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs text-indigo-600 hover:underline mt-1 break-all"
+                      className="inline-flex items-center gap-1 text-xs text-emerald-700 hover:underline mt-1 break-all"
                     >
                       <span>{selectedItem.sourceUrl}</span>
                       <span>↗</span>
@@ -1434,7 +1630,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                     <svg viewBox={`0 0 ${chartData.width} ${chartData.height}`} className="w-full h-36 overflow-visible">
                       <polyline
                         fill="none"
-                        stroke="#4f46e5"
+                        stroke="#059669"
                         strokeWidth="2.5"
                         strokeLinecap="round"
                         strokeLinejoin="round"
@@ -1442,7 +1638,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                       />
                       {chartData.points.map((pt, idx) => (
                         <g key={idx}>
-                          <circle cx={pt.x} cy={pt.y} r="4.5" fill="#ffffff" stroke="#4f46e5" strokeWidth="2.5" />
+                          <circle cx={pt.x} cy={pt.y} r="4.5" fill="#ffffff" stroke="#059669" strokeWidth="2.5" />
                           <text
                             x={pt.x}
                             y={pt.y - 10}
@@ -1485,7 +1681,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                         type="button"
                         onClick={() => setUpdateMode('url')}
                         className={`px-2.5 py-1 text-[11px] font-semibold rounded ${
-                          updateMode === 'url' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'
+                          updateMode === 'url' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'
                         }`}
                       >
                         {loc === 'uk' ? 'Парсинг URL' : 'Parse URL'}
@@ -1547,14 +1743,14 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                         />
                       </div>
                       {quickLogConversion.perTon && logUnit !== 'ton' && (
-                        <div className="text-xs text-indigo-700 font-semibold tabular-nums">
+                        <div className="text-xs text-emerald-700 font-semibold tabular-nums">
                           {loc === 'uk' ? 'За 1 т:' : 'Per ton:'}{' '}
                           {quickLogConversion.perTon.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[selectedItem.currency]}
                         </div>
                       )}
                       <button
                         type="submit"
-                        className="w-full py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors"
+                        className="w-full py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors"
                       >
                         {loc === 'uk' ? 'Зберегти ручне оновлення' : 'Save Manual Update'}
                       </button>
@@ -1572,7 +1768,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                         type="button"
                         disabled={isUpdatingFromUrl || !logParseUrlVal.trim()}
                         onClick={() => handleRefreshItemFromUrl(selectedItem, logParseUrlVal)}
-                        className="w-full py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 rounded-md transition-colors"
+                        className="w-full py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-md transition-colors"
                       >
                         {isUpdatingFromUrl
                           ? loc === 'uk'
