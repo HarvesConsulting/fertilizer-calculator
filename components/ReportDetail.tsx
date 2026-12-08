@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import type { SavedReport, ComplexFertilizer } from '../types';
 import { BasicApplicationCalculator } from './BasicApplicationCalculator';
 import { FertigationProgram } from './FertigationProgram';
-import { CULTURES } from '../constants';
+import { getCultureDisplayName } from '../utils/cropReferenceStorage';
 import { getEffectiveCultureParams } from '../utils/fertigationSettings';
 import { Language, t } from '../i18n';
 import {
@@ -63,7 +63,7 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
         return subtractBasicSuppliedFromFertigationNeeds(results.fertigation, basicSupplied);
     }, [results.fertigation, basicSupplied]);
 
-    const cultureName = CULTURES.find(c => c.key === results.culture)?.name[lang] || results.culture;
+    const cultureName = getCultureDisplayName(results.culture, lang);
 
     return (
         <div className="bg-white p-5 md:p-8 rounded-2xl border border-slate-200 space-y-8">

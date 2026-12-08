@@ -3,9 +3,12 @@ import type { FormData, CalculationResults, CultureParams, ComplexFertilizer, Sp
 import {
     calculateBasicSuppliedNutrients,
     calculateFertigationPlan,
+    calculateNonIrrigatedNitrogenPlan,
+    isNonIrrigatedTopdressingCrop,
     subtractBasicSuppliedFromFertigationNeeds,
 } from './fertigationCalculator';
-import { AMENDMENTS, FERTIGATION_CULTURES, SIMPLE_FERTILIZERS, AMENDMENT_EFFECTS, CULTURES } from '../constants';
+import { AMENDMENTS, SIMPLE_FERTILIZERS, AMENDMENT_EFFECTS } from '../constants';
+import { findScheduleKeyForCulture, getCultureDisplayName } from './cropReferenceStorage';
 import { Language, t, TranslationKey } from '../i18n';
 
 declare const XLSX: any;
@@ -76,7 +79,7 @@ const getMergesForHeader = (startRow: number) => [
 
 export const generateTxtReport = (data: ReportData): string => {
     const { formData, results, calculationType, complexFertilizer, lang } = data;
-    const cultureName = CULTURES.find(c => c.key === formData.culture)?.name[lang] || formData.culture;
+    const cultureName = getCultureDisplayName(formData.culture, lang);
     let report = `==================================================\n   HarvestConsulting\n==================================================\n\n   ${t('resultsTitle', lang, { cultureName })}\n\n`;
     if (calculationType !== 'fertigation') {
         report += `---------- ${t('basicApplicationSection', lang)} ----------\n`;
@@ -102,7 +105,7 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
     const objectsOverview = reports.map((r, i) => ({
         "№": i + 1,
         [t('fieldNameLabel', lang)]: r.formData.fieldName || `Поле ${i + 1}`,
-        [t('cultureLabel', lang)]: CULTURES.find(c => c.key === r.formData.culture)?.name[lang] || r.formData.culture,
+        [t('cultureLabel', lang)]: getCultureDisplayName(r.formData.culture, lang),
         [t('fieldAreaLabel', lang)]: parseFloat(r.formData.fieldArea || '1'),
         "pH": r.formData.ph,
         "N": r.formData.nitrogenAnalysis,
@@ -169,7 +172,14 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
             }
         });
 
-        const cKey = Object.keys(FERTIGATION_CULTURES).find(k => FERTIGATION_CULTURES[k].startsWith(results.culture));
+        const isNonIrrigated = isNonIrrigatedTopdressingCrop(results.culture);
+        if (isNonIrrigated && report.calculationType !== 'basic') {
+            const nPlan = calculateNonIrrigatedNitrogenPlan(nitrogenFertilizer);
+            const nFertName = nPlan.fertilizerId === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang);
+            addValueToProcurement(preSeasonTotals, nFertName, nPlan.physicalRateKgPerHa * area);
+        }
+
+        const cKey = isNonIrrigated ? undefined : findScheduleKeyForCulture(results.culture);
         if (cKey && report.calculationType !== 'basic') {
             const effectiveFertigationNeeds = report.calculationType === 'full'
                 ? subtractBasicSuppliedFromFertigationNeeds(
@@ -262,7 +272,7 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
     reports.forEach((report, idx) => {
         const { formData, results, cultureParams, springFertilizer, nitrogenFertilizer, potassiumFertilizer, complexFertilizer, basicFertilizers, selectedAmendment, springFertilizerRate } = report;
         const area = parseFloat(formData.fieldArea) || 1;
-        const cultureName = CULTURES.find(c => c.key === formData.culture)?.name[lang] || formData.culture;
+        const cultureName = getCultureDisplayName(formData.culture, lang);
 
         if (idx > 0) { 
             aoa.push([]);
@@ -333,7 +343,19 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
                 aoa.push([t('springFertilizer', lang), n, springFertilizerRate, springFertilizerRate * area]);
                 aoa.push([]);
             }
-            const cK = Object.keys(FERTIGATION_CULTURES).find(k => FERTIGATION_CULTURES[k].startsWith(results.culture));
+            const isNonIrrigated = isNonIrrigatedTopdressingCrop(results.culture);
+            if (isNonIrrigated) {
+                const nPlan = calculateNonIrrigatedNitrogenPlan(nitrogenFertilizer);
+                const nFertName = nPlan.fertilizerId === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang);
+                aoa.push([
+                    t('nonIrrigatedTopdressingHeader', lang),
+                    `${nFertName} (50 kg/ha N)`,
+                    nPlan.physicalRateKgPerHa,
+                    parseFloat((nPlan.physicalRateKgPerHa * area).toFixed(1)),
+                ]);
+                aoa.push([]);
+            }
+            const cK = isNonIrrigated ? undefined : findScheduleKeyForCulture(results.culture);
             if (cK) {
                 const effectiveFertigationNeeds = report.calculationType === 'full'
                     ? subtractBasicSuppliedFromFertigationNeeds(

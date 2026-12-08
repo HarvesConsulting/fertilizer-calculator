@@ -1,10 +1,14 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
-import { FERTIGATION_SCHEDULES } from './FertigationSchedules';
-import { FERTIGATION_CULTURES } from '../constants';
+import { findScheduleKeyForCulture, getEffectiveSchedule } from '../utils/cropReferenceStorage';
 import type { NutrientNeeds, CultureParams, SpringFertilizer, FormData, FertilizerCatalogItem } from '../types';
 import { loadCatalogFromStorage } from '../data/fertilizerDatabases';
-import { calculateFertigationPlan, type SuppliedNutrients } from '../utils/fertigationCalculator';
+import {
+    calculateFertigationPlan,
+    calculateNonIrrigatedNitrogenPlan,
+    isNonIrrigatedTopdressingCrop,
+    type SuppliedNutrients,
+} from '../utils/fertigationCalculator';
 import { FertigationChart } from './FertigationChart';
 import { Tooltip } from './Tooltip';
 import { InfoIcon } from './InfoIcon';
@@ -106,25 +110,24 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         return parts.length > 0 ? `${item.name} (${parts.join(' · ')})` : item.name;
     };
 
-    const findCultureKey = (cultureName: string) => {
-        return Object.keys(FERTIGATION_CULTURES).find(key => 
-            FERTIGATION_CULTURES[key as keyof typeof FERTIGATION_CULTURES].startsWith(cultureName)
-        );
-    };
-
-    const cultureKey = findCultureKey(culture);
+    const isNonIrrigated = isNonIrrigatedTopdressingCrop(culture);
+    const cultureKey = isNonIrrigated ? undefined : findScheduleKeyForCulture(culture);
     const area = parseFloat(formData.fieldArea || '1') || 1;
     
     const calculatedRate = useMemo(() => {
         const kPercentage = parseFloat(springFertilizer.k);
-        const initialKNeed = initialNeeds.find(n => n.element === 'K2O')?.norm ?? 0;
+        const remainingKNeed = initialNeeds.find(n => n.element === 'K2O')?.norm ?? 0;
+        const fallbackBaseK = isNonIrrigated
+            ? (baseFertigationNeeds?.find(n => n.element === 'K2O')?.norm ?? 0)
+            : 0;
+        const initialKNeed = remainingKNeed > 0 ? remainingKNeed : fallbackBaseK;
         const compensation = springFertilizer.kCompensation ?? 50;
         if (springFertilizer.enabled && kPercentage && kPercentage > 0 && initialKNeed > 0) {
             const rate = (initialKNeed * (compensation / 100) / kPercentage) * 100;
             return Math.round(rate);
         }
         return null;
-    }, [springFertilizer.enabled, springFertilizer.k, initialNeeds, springFertilizer.kCompensation]);
+    }, [springFertilizer.enabled, springFertilizer.k, initialNeeds, baseFertigationNeeds, isNonIrrigated, springFertilizer.kCompensation]);
 
     const fieldIdentity = `${isGroupMode ? 'group' : 'single'}::${formData.fieldName || ''}::${culture}`;
     const prevFieldIdentityRef = React.useRef<string>(fieldIdentity);
@@ -305,62 +308,8 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         </div>
     ) : null;
 
-    if (!cultureKey || !FERTIGATION_SCHEDULES[cultureKey]) {
-        return (
-            <div>
-                <h3 className="text-lg font-bold mb-4 text-slate-900 border-b border-slate-200 pb-2">{t('fertigationProgramHeader', lang)}</h3>
-                <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-4" role="alert">
-                    <p className="font-bold text-sm">{t('noScheduleWarningTitle', lang)}</p>
-                    <p className="text-sm mt-0.5">{t('noScheduleWarningText', lang, { culture: culture })}</p>
-                </div>
-            </div>
-        );
-    }
-
-    if (initialNeeds.every(need => need.norm === 0)) {
-         return (
-            <div>
-                <h3 className="text-lg font-bold mb-4 text-slate-900 border-b border-slate-200 pb-2">{t('fertigationProgramHeader', lang)}</h3>
-                {basicDeductionBlock}
-                <p className="text-sm text-slate-600">{t('fertigationNotNeeded', lang)}</p>
-            </div>
-        );
-    }
-
-    const nitrogenFertilizerName = nitrogenFertilizer === 'ammonium-nitrate' ? t('ammoniumNitrate', lang) : t('urea', lang);
-    const potassiumFertilizerName = potassiumFertilizer === 'potassium-nitrate' ? t('potassiumNitrate', lang) : t('potassiumSulfate', lang);
-    const chartLabels = [nitrogenFertilizerName, 'Ортофосфорна к-та', potassiumFertilizerName, 'Нітрат кальцію', 'Сульфат магнію'];
-    if (lang === 'en') {
-        chartLabels[1] = 'Orthophosphoric acid';
-        chartLabels[2] = potassiumFertilizerName;
-        chartLabels[3] = 'Calcium nitrate';
-        chartLabels[4] = 'Magnesium sulfate';
-    }
-
-    const rateTooltipText = t('springFertilizerRateTooltip', lang, { percent: springFertilizer.kCompensation || 50 });
-
-    return (
-        <div>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 border-b border-slate-200 pb-2">
-                <h3 className="text-lg font-bold text-slate-900">{t('fertigationProgramHeader', lang)}</h3>
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="text-slate-600 tabular-nums">
-                        {t('settingsActiveRatioLabel', lang)}: <strong className="text-slate-900">1 : {cultureParams.calciumFactor} : {cultureParams.magnesiumFactor}</strong>
-                    </span>
-                    {!readOnly && onOpenSettings && (
-                        <button
-                            type="button"
-                            onClick={onOpenSettings}
-                            className="text-emerald-700 hover:text-emerald-800 font-semibold underline underline-offset-2"
-                        >
-                            {t('settingsConfigureLink', lang)}
-                        </button>
-                    )}
-                </div>
-            </div>
-            
-            {basicDeductionBlock}
-
+    const starterToggleAndEditorBlock = (
+        <>
              <div className="mb-5 p-4 border border-emerald-200 rounded-xl bg-emerald-50/50">
                 <div className="relative flex items-start">
                     <div className="flex h-6 items-center">
@@ -452,7 +401,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2">
                                  <label htmlFor="manual-rate" className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
                                      {t('applicationRate', lang)}
-                                     <Tooltip text={rateTooltipText}><InfoIcon className="h-4 w-4" /></Tooltip>
+                                     <Tooltip text={t('springFertilizerRateTooltip', lang, { percent: springFertilizer.kCompensation || 50 })}><InfoIcon className="h-4 w-4" /></Tooltip>
                                  </label>
                                  <div className="flex items-center gap-2">
                                      {!readOnly && (
@@ -489,6 +438,145 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                      </div>
                 </div>
             )}
+        </>
+    );
+
+    if (isNonIrrigated) {
+        const nPlan = calculateNonIrrigatedNitrogenPlan(nitrogenFertilizer);
+        const nFertLabel = nitrogenFertilizer === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang);
+        const activeStarterRate = springFertilizer.enabled ? (springFertilizerRate ?? calculatedRate ?? 0) : 0;
+        const starterNSupplied = activeStarterRate > 0
+            ? Number(((activeStarterRate * (parseFloat(springFertilizer.n || '0') || 0)) / 100).toFixed(1))
+            : 0;
+
+        return (
+            <div className="space-y-6">
+                <div className="border-b border-slate-200 pb-2">
+                    <h3 className="text-lg font-bold text-slate-900">{t('nonIrrigatedHeader', lang)}</h3>
+                </div>
+
+                {starterToggleAndEditorBlock}
+
+                <div className="p-4 md:p-5 border border-slate-200 rounded-xl bg-slate-50/70 space-y-4">
+                    <div>
+                        <h4 className="text-sm font-bold text-slate-900">{t('nonIrrigatedTopdressingHeader', lang)}</h4>
+                        <p className="text-xs text-slate-600 mt-0.5">{t('nonIrrigatedTopdressingDesc', lang)}</p>
+                    </div>
+
+                    <div className="max-w-md">
+                        <label htmlFor="nitrogen-fertilizer-rainfed" className="block text-xs font-medium text-slate-600">
+                            {t('nitrogenFertilizerLabel', lang)}
+                        </label>
+                        <select
+                            id="nitrogen-fertilizer-rainfed"
+                            value={nitrogenFertilizer}
+                            onChange={(e) => setNitrogenFertilizer(e.target.value)}
+                            className="mt-1.5 block w-full px-3 py-2 bg-white text-sm font-medium border border-slate-300 focus:outline-none focus:border-emerald-600 rounded-lg disabled:bg-slate-100"
+                            disabled={readOnly}
+                        >
+                            <option value="ammonium-nitrate">{t('ammoniumNitrate', lang)} (34% N)</option>
+                            <option value="urea">{t('urea', lang)} (46% N)</option>
+                        </select>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 tabular-nums">
+                        <div className="bg-white p-4 rounded-xl border border-slate-200">
+                            <p className="text-xs text-slate-500">{t('nonIrrigatedActiveNormLabel', lang)}</p>
+                            <p className="text-xl font-bold text-slate-900 mt-1">
+                                {nPlan.activeNitrogenKgPerHa} <span className="text-xs font-medium text-slate-500">kg/ha</span>
+                            </p>
+                            <p className="text-xs font-semibold text-emerald-700 mt-0.5">
+                                {t('totalLabel', lang)} {(nPlan.activeNitrogenKgPerHa * area).toFixed(1)} kg
+                            </p>
+                        </div>
+
+                        <div className="bg-white p-4 rounded-xl border border-emerald-200">
+                            <p className="text-xs text-slate-500">
+                                {t('nonIrrigatedPhysicalRateLabel', lang)} · {nFertLabel} ({nPlan.contentPct}%)
+                            </p>
+                            <p className="text-xl font-bold text-emerald-800 mt-1">
+                                {nPlan.physicalRateKgPerHa.toFixed(1)} <span className="text-xs font-medium text-slate-500">kg/ha</span>
+                            </p>
+                            <p className="text-xs font-semibold text-emerald-700 mt-0.5">
+                                {t('totalLabel', lang)} {(nPlan.physicalRateKgPerHa * area).toFixed(1)} kg
+                            </p>
+                        </div>
+
+                        {starterNSupplied > 0 && (
+                            <div className="bg-white p-4 rounded-xl border border-slate-200">
+                                <p className="text-xs text-slate-500">{t('nonIrrigatedStarterPlusNTotal', lang)}</p>
+                                <p className="text-xl font-bold text-slate-900 mt-1">
+                                    {(starterNSupplied + nPlan.activeNitrogenKgPerHa).toFixed(1)}{' '}
+                                    <span className="text-xs font-medium text-slate-500">kg/ha</span>
+                                </p>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    {starterNSupplied} + {nPlan.activeNitrogenKgPerHa} kg/ha N
+                                </p>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    if (!cultureKey || !getEffectiveSchedule(cultureKey)) {
+        return (
+            <div>
+                <h3 className="text-lg font-bold mb-4 text-slate-900 border-b border-slate-200 pb-2">{t('fertigationProgramHeader', lang)}</h3>
+                <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-4" role="alert">
+                    <p className="font-bold text-sm">{t('noScheduleWarningTitle', lang)}</p>
+                    <p className="text-sm mt-0.5">{t('noScheduleWarningText', lang, { culture: culture })}</p>
+                </div>
+            </div>
+        );
+    }
+
+    if (initialNeeds.every(need => need.norm === 0)) {
+         return (
+            <div>
+                <h3 className="text-lg font-bold mb-4 text-slate-900 border-b border-slate-200 pb-2">{t('fertigationProgramHeader', lang)}</h3>
+                {basicDeductionBlock}
+                <p className="text-sm text-slate-600">{t('fertigationNotNeeded', lang)}</p>
+            </div>
+        );
+    }
+
+    const nitrogenFertilizerName = nitrogenFertilizer === 'ammonium-nitrate' ? t('ammoniumNitrate', lang) : t('urea', lang);
+    const potassiumFertilizerName = potassiumFertilizer === 'potassium-nitrate' ? t('potassiumNitrate', lang) : t('potassiumSulfate', lang);
+    const chartLabels = [nitrogenFertilizerName, 'Ортофосфорна к-та', potassiumFertilizerName, 'Нітрат кальцію', 'Сульфат магнію'];
+    if (lang === 'en') {
+        chartLabels[1] = 'Orthophosphoric acid';
+        chartLabels[2] = potassiumFertilizerName;
+        chartLabels[3] = 'Calcium nitrate';
+        chartLabels[4] = 'Magnesium sulfate';
+    }
+
+    const rateTooltipText = t('springFertilizerRateTooltip', lang, { percent: springFertilizer.kCompensation || 50 });
+
+    return (
+        <div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 border-b border-slate-200 pb-2">
+                <h3 className="text-lg font-bold text-slate-900">{t('fertigationProgramHeader', lang)}</h3>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="text-slate-600 tabular-nums">
+                        {t('settingsActiveRatioLabel', lang)}: <strong className="text-slate-900">1 : {cultureParams.calciumFactor} : {cultureParams.magnesiumFactor}</strong>
+                    </span>
+                    {!readOnly && onOpenSettings && (
+                        <button
+                            type="button"
+                            onClick={onOpenSettings}
+                            className="text-emerald-700 hover:text-emerald-800 font-semibold underline underline-offset-2"
+                        >
+                            {t('settingsConfigureLink', lang)}
+                        </button>
+                    )}
+                </div>
+            </div>
+            
+            {basicDeductionBlock}
+
+            {starterToggleAndEditorBlock}
 
             <div className="mb-6 p-4 border border-slate-200 rounded-xl bg-slate-50/70 space-y-3">
                 <h4 className="text-sm font-bold text-slate-900">{t('fertigationFertilizersChoiceHeader', lang)}</h4>

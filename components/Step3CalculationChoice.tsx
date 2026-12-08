@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Language, t } from '../i18n';
+import { isNonIrrigatedTopdressingCrop } from '../utils/fertigationCalculator';
 
 interface Step3Props {
     onBack: () => void;
     onSelect: (type: 'basic' | 'fertigation' | 'full') => void;
+    culture?: string;
     lang: Language;
 }
 
@@ -22,8 +24,9 @@ const ChoiceButton: React.FC<{ onClick: () => void; title: string; description: 
 );
 
 
-export const Step3CalculationChoice: React.FC<Step3Props> = ({ onBack, onSelect, lang }) => {
+export const Step3CalculationChoice: React.FC<Step3Props> = ({ onBack, onSelect, culture = '', lang }) => {
     const [selected, setSelected] = useState<'basic' | 'fertigation' | 'full' | null>(null);
+    const isNonIrrigated = isNonIrrigatedTopdressingCrop(culture);
 
     const handleSelect = (type: 'basic' | 'fertigation' | 'full') => {
         setSelected(type);
@@ -44,14 +47,14 @@ export const Step3CalculationChoice: React.FC<Step3Props> = ({ onBack, onSelect,
                 />
                 <ChoiceButton 
                     onClick={() => handleSelect('fertigation')} 
-                    title={t('fertigationProgramTitle', lang)}
-                    description={t('fertigationProgramDesc', lang)}
+                    title={isNonIrrigated ? t('nonIrrigatedProgramTitle', lang) : t('fertigationProgramTitle', lang)}
+                    description={isNonIrrigated ? t('nonIrrigatedProgramDesc', lang) : t('fertigationProgramDesc', lang)}
                     isSelected={selected === 'fertigation'}
                 />
                  <ChoiceButton 
                     onClick={() => handleSelect('full')} 
                     title={t('fullProgramTitle', lang)}
-                    description={t('fullProgramDesc', lang)}
+                    description={isNonIrrigated ? t('nonIrrigatedFullDesc', lang) : t('fullProgramDesc', lang)}
                     isSelected={selected === 'full'}
                 />
             </div>

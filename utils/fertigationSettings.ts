@@ -1,4 +1,4 @@
-import { CULTURE_PARAMS } from '../constants';
+import { getEffectiveBaseCultureParams } from './cropReferenceStorage';
 import type { CultureParams } from '../types';
 
 export interface CropRatioOverride {
@@ -46,7 +46,7 @@ export function loadFertigationRatioSettings(): FertigationRatioSettings {
     if (parsed.perCrop && typeof parsed.perCrop === 'object') {
       Object.entries(parsed.perCrop).forEach(([cropKey, val]) => {
         if (!val || typeof val !== 'object') return;
-        const base = CULTURE_PARAMS[cropKey];
+        const base = getEffectiveBaseCultureParams(cropKey);
         const v = val as Partial<CropRatioOverride>;
         perCrop[cropKey] = {
           calciumFactor: sanitizeFactor(v.calciumFactor, base?.calciumFactor ?? DEFAULT_CALCIUM_FACTOR),
@@ -74,11 +74,26 @@ export function saveFertigationRatioSettings(settings: FertigationRatioSettings)
   }
 }
 
+export function clearCropRatioOverride(
+  settings: FertigationRatioSettings,
+  cropKey: string
+): FertigationRatioSettings {
+  if (!settings.perCrop[cropKey]) return settings;
+  const nextPerCrop = { ...settings.perCrop };
+  delete nextPerCrop[cropKey];
+  const next: FertigationRatioSettings = {
+    ...settings,
+    perCrop: nextPerCrop,
+  };
+  saveFertigationRatioSettings(next);
+  return next;
+}
+
 export function getEffectiveCultureParams(
   cultureKey: string,
   settings?: FertigationRatioSettings
 ): CultureParams | undefined {
-  const base = CULTURE_PARAMS[cultureKey];
+  const base = getEffectiveBaseCultureParams(cultureKey);
   if (!base) return undefined;
 
   const activeSettings = settings ?? loadFertigationRatioSettings();

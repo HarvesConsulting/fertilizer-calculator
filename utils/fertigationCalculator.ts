@@ -1,5 +1,5 @@
 
-import { FERTIGATION_SCHEDULES } from '../components/FertigationSchedules';
+import { getEffectiveSchedule } from './cropReferenceStorage';
 import { AMENDMENT_EFFECTS } from '../constants';
 import { loadCatalogFromStorage } from '../data/fertilizerDatabases';
 import type {
@@ -189,6 +189,29 @@ const FERTILIZER_CONTENTS = {
     NITROGEN_IN_CALCIUM_NITRATE_PERCENT: 0.15 // 15.5% N typically, using 0.15 for calculation ratio relative to CaO weight if needed, but here logic is different
 };
 
+export const NON_IRRIGATED_CARROT_KEY = 'Морква (без поливу)';
+export const NON_IRRIGATED_NITROGEN_ACTIVE_RATE = 50;
+
+export function isNonIrrigatedTopdressingCrop(cultureKey: string): boolean {
+    return cultureKey === NON_IRRIGATED_CARROT_KEY;
+}
+
+export function calculateNonIrrigatedNitrogenPlan(nitrogenFertilizer: string) {
+    const isUrea = nitrogenFertilizer === 'urea';
+    const contentPct = isUrea
+        ? FERTILIZER_CONTENTS.NITROGEN_IN_UREA
+        : FERTILIZER_CONTENTS.NITROGEN_IN_AMMONIUM_NITRATE;
+    const physicalRateKgPerHa = Number(
+        ((NON_IRRIGATED_NITROGEN_ACTIVE_RATE / contentPct) * 100).toFixed(1)
+    );
+    return {
+        activeNitrogenKgPerHa: NON_IRRIGATED_NITROGEN_ACTIVE_RATE,
+        contentPct,
+        physicalRateKgPerHa,
+        fertilizerId: isUrea ? 'urea' : 'ammonium-nitrate',
+    };
+}
+
 // Nitrogen content in Calcium Nitrate relative to total weight is approx 15.5%
 // But in our logic we calculate N supplied based on Calcium Nitrate amount determined by CaO need.
 // Calcium Nitrate (15.5-0-0 + 26.5 CaO).
@@ -246,7 +269,7 @@ export const calculateFertigationPlan = ({
         });
     }
 
-    const schedule = FERTIGATION_SCHEDULES[cultureKey];
+    const schedule = getEffectiveSchedule(cultureKey);
     if (!schedule) {
          return { weeklyPlan: [], totals: { nitrogen: 0, phosphorus: 0, potassium: 0, calcium: 0, magnesium: 0 }, adjustedNeeds };
     }

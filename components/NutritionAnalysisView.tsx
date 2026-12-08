@@ -17,10 +17,12 @@ import type {
 import {
   AMENDMENTS,
   AMENDMENT_EFFECTS,
-  CULTURES,
-  FERTIGATION_CULTURES,
   SIMPLE_FERTILIZERS,
 } from '../constants';
+import {
+  findScheduleKeyForCulture,
+  getCultureDisplayName,
+} from '../utils/cropReferenceStorage';
 import { getEffectiveCultureParams } from '../utils/fertigationSettings';
 import {
   DB_STORAGE_KEYS,
@@ -34,6 +36,8 @@ import {
 import { calculateNutrientNeeds } from '../utils/nutrientCalculations';
 import {
   calculateFertigationPlan,
+  calculateNonIrrigatedNitrogenPlan,
+  isNonIrrigatedTopdressingCrop,
   subtractBasicSuppliedFromFertigationNeeds,
   type SuppliedNutrients,
 } from '../utils/fertigationCalculator';
@@ -502,16 +506,19 @@ export function extractSystemBreakdown(
     ? subtractBasicSuppliedFromFertigationNeeds(results.fertigation, basicSuppliedActive)
     : results.fertigation;
 
-  // 2. Starter & Fertigation
+  // 2. Starter & Fertigation (or Nitrogen Topdressing for rainfed carrot)
   if (showFertigation) {
-    const cultureKey = Object.keys(FERTIGATION_CULTURES).find((key) =>
-      FERTIGATION_CULTURES[key as keyof typeof FERTIGATION_CULTURES].startsWith(formData.culture)
-    );
+    const isNonIrrigated = isNonIrrigatedTopdressingCrop(formData.culture);
+    const cultureKey = isNonIrrigated ? undefined : findScheduleKeyForCulture(formData.culture);
 
     let effectiveStarterRate = sys.springFertilizerRate;
     if (sys.springFertilizer?.enabled && !effectiveStarterRate) {
       const kPct = parseFloat(sys.springFertilizer.k || '0');
-      const initK = effectiveFertigationNeeds.find((n) => n.element === 'K2O')?.norm ?? 0;
+      const remK = effectiveFertigationNeeds.find((n) => n.element === 'K2O')?.norm ?? 0;
+      const fallbackK = isNonIrrigated
+        ? (results.fertigation.find((n) => n.element === 'K2O')?.norm ?? 0)
+        : 0;
+      const initK = remK > 0 ? remK : fallbackK;
       const comp = sys.springFertilizer.kCompensation ?? 50;
       if (kPct > 0 && initK > 0) {
         effectiveStarterRate = Math.round(((initK * (comp / 100)) / kPct) * 100);
@@ -544,7 +551,24 @@ export function extractSystemBreakdown(
       suppliedActive.MgO += effectiveStarterRate * (parseFloat(mg || '0') / 100);
     }
 
-    if (cultureParams && cultureKey) {
+    if (isNonIrrigated) {
+      const nPlan = calculateNonIrrigatedNitrogenPlan(sys.nitrogenFertilizer);
+      entries.push({
+        key: 'topdress-n',
+        fertilizerId: nPlan.fertilizerId,
+        fallbackName: nPlan.fertilizerId === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang),
+        stage: 'fertigation',
+        stageLabel:
+          loc === 'uk'
+            ? 'Азотне підживлення'
+            : loc === 'es'
+              ? 'Cobertera de nitrógeno'
+              : 'Nitrogen Topdressing',
+        rateKgPerHa: nPlan.physicalRateKgPerHa,
+        note: `50 кг/га д.р. N (${nPlan.contentPct}%)`,
+      });
+      suppliedActive.N += nPlan.activeNitrogenKgPerHa;
+    } else if (cultureParams && cultureKey) {
       const kId = sys.potassiumFertilizer === 'potassium-nitrate' ? 'potassium-nitrate' : 'potassium-sulfate';
       const kFallback = kId === 'potassium-nitrate' ? t('potassiumNitrate', lang) : t('potassiumSulfate', lang);
       const kPctInfo = kId === 'potassium-nitrate' ? 'K₂O 46% · N 13.5%' : 'K₂O 52%';
@@ -710,8 +734,7 @@ export function savedReportToAnalysisSystem(
   rep: SavedReport,
   lang: Language
 ): ActiveAnalysisSystem {
-  const cropName =
-    CULTURES.find((c) => c.key === rep.formData.culture)?.name[lang] || rep.formData.culture;
+  const cropName = getCultureDisplayName(rep.formData.culture, lang);
   const title = rep.formData.fieldName
     ? `${rep.formData.fieldName} (${cropName})`
     : cropName;
@@ -1100,7 +1123,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
 
   const displayedLines = viewMode === 'stages' ? analysisData.lines : analysisData.consolidatedLines;
   const { formData } = analysisData.system;
-  const cultureLabel = CULTURES.find((c) => c.key === formData.culture)?.name[lang] || formData.culture || '—';
+  const cultureLabel = getCultureDisplayName(formData.culture, lang) || '—';
 
   const soilCards = [
     { label: 'N (нітратний)', val: `${formData.nitrogenAnalysis} мг/кг`, assess: assessSoilParam('n', formData.nitrogenAnalysis, loc) },

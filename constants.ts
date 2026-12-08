@@ -37,6 +37,7 @@ export const CULTURES: Culture[] = [
     { key: "Кукурудза солодка", name: { uk: "Кукурудза солодка", en: "Sweet Corn", es: "Maíz Dulce", pt: "Milho Doce", fr: "Maïs Doux", kk: "Тәтті жүгері", sw: "Mahindi Matamu" } },
     { key: "Часник", name: { uk: "Часник", en: "Garlic", es: "Ajo", pt: "Alho", fr: "Ail", kk: "Ail", sw: "Kitunguu saumu" } },
     { key: "Морква", name: { uk: "Морква", en: "Carrot", es: "Zanahoria", pt: "Cenoura", fr: "Carotte", kk: "Сәбіз", sw: "Karoti" } },
+    { key: "Морква (без поливу)", name: { uk: "Морква (без поливу)", en: "Carrot (no irrigation)", es: "Zanahoria (sin riego)", pt: "Cenoura (sem irrigação)", fr: "Carotte (sans irrigation)", kk: "Сәбіз (суарусыз)", sw: "Karoti (bila umwagiliaji)" } },
     { key: "Буряк столовий", name: { uk: "Буряк столовий", en: "Beetroot", es: "Remolacha", pt: "Beterraba", fr: "Betterave", kk: "Қызылша", sw: "Beetroot" } },
     { key: "Картопля", name: { uk: "Картопля", en: "Potato", es: "Patata", pt: "Batata", fr: "Pomme de terre", kk: "Картоп", sw: "Kiazi" } },
     { key: "Салат Айсберг", name: { uk: "Салат Айсберг", en: "Iceberg Lettuce", es: "Lechuga Iceberg", pt: "Alface Iceberg", fr: "Laitue Iceberg", kk: "Айсберг салаты", sw: "Saladi ya Iceberg" } },
@@ -251,6 +252,18 @@ export const CULTURE_PARAMS: Record<string, CultureParams> = {
         magnesiumFactor: 0.2,
     },
     "Морква": {
+        nitrogenFactor: 2.2,
+        potassiumRanges: [
+            { min: 251, max: Infinity, value: 0 },
+            { min: 201, max: 250, value: 50 },
+            { min: 121, max: 200, value: 100 },
+            { min: 60, max: 120, value: 125 },
+            { min: 0, max: 59, value: 150 },
+        ],
+        calciumFactor: 0.5,
+        magnesiumFactor: 0.2,
+    },
+    "Морква (без поливу)": {
         nitrogenFactor: 2.2,
         potassiumRanges: [
             { min: 251, max: Infinity, value: 0 },

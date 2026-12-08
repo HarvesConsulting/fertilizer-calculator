@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { FertilizerCatalogItem, SavedReport } from '../types';
-import { CULTURES } from '../constants';
+import { getCultureDisplayName } from '../utils/cropReferenceStorage';
 import { loadCatalogFromStorage } from '../data/fertilizerDatabases';
 import {
   extractSystemBreakdown,
@@ -282,9 +282,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
       const breakdown = extractSystemBreakdown(sys, catalogMaps.nameById, lang, loc);
       const areaHa = Math.max(0.01, parseFloat(rep.formData.fieldArea || '1') || 1);
       const cultureLabel =
-        CULTURES.find((c) => c.key === rep.formData.culture)?.name[lang] ||
-        rep.formData.culture ||
-        '—';
+        getCultureDisplayName(rep.formData.culture, lang) || '—';
       const fieldTitle =
         rep.formData.fieldName?.trim() ||
         (loc === 'uk' ? `${cultureLabel} (поле)` : `${cultureLabel}`);
@@ -389,31 +387,48 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
         );
       }
 
-      // Stage 4: Weekly Fertigation applications
-      breakdown.weeklyFertigation.forEach((wf) => {
-        const fertRows: ScheduledFertilizerRow[] = wf.fertilizers.map((f) => {
-          const cat = catalogMaps.byId.get(f.fertilizerId);
-          return {
-            key: f.key,
-            fertilizerId: f.fertilizerId,
-            name: cat?.name || f.fallbackName,
-            activeInfo: formatCatalogComposition(cat) || f.activeInfo,
-            rateKgPerHa: f.rateKgPerHa,
-            totalKg: f.rateKgPerHa * areaHa,
-          };
+      // Stage 4: Weekly Fertigation applications OR Non-irrigated Nitrogen Topdressing
+      if (breakdown.weeklyFertigation.length > 0) {
+        breakdown.weeklyFertigation.forEach((wf) => {
+          const fertRows: ScheduledFertilizerRow[] = wf.fertilizers.map((f) => {
+            const cat = catalogMaps.byId.get(f.fertilizerId);
+            return {
+              key: f.key,
+              fertilizerId: f.fertilizerId,
+              name: cat?.name || f.fallbackName,
+              activeInfo: formatCatalogComposition(cat) || f.activeInfo,
+              rateKgPerHa: f.rateKgPerHa,
+              totalKg: f.rateKgPerHa * areaHa,
+            };
+          });
+          applyOverride(
+            `${rep.id}::fert-w${wf.week}`,
+            addDays(anchorDate, (wf.week - 1) * 7),
+            'fertigation',
+            loc === 'uk'
+              ? `Фертигація · Тиждень ${wf.week}`
+              : loc === 'es'
+                ? `Fertirrigación · Semana ${wf.week}`
+                : `Fertigation · Week ${wf.week}`,
+            fertRows
+          );
         });
-        applyOverride(
-          `${rep.id}::fert-w${wf.week}`,
-          addDays(anchorDate, (wf.week - 1) * 7),
-          'fertigation',
-          loc === 'uk'
-            ? `Фертигація · Тиждень ${wf.week}`
-            : loc === 'es'
-              ? `Fertirrigación · Semana ${wf.week}`
-              : `Fertigation · Week ${wf.week}`,
-          fertRows
-        );
-      });
+      } else {
+        const topdressEntries = breakdown.entries.filter((e) => e.stage === 'fertigation');
+        if (topdressEntries.length > 0) {
+          applyOverride(
+            `${rep.id}::topdress`,
+            addDays(anchorDate, 21),
+            'fertigation',
+            loc === 'uk'
+              ? 'Азотне підживлення (50 кг/га д.р.)'
+              : loc === 'es'
+                ? 'Cobertera de nitrógeno (50 kg/ha N)'
+                : 'Nitrogen Topdressing (50 kg/ha N)',
+            buildRowsFromEntries(topdressEntries)
+          );
+        }
+      }
     });
 
     return ops.sort((a, b) => {

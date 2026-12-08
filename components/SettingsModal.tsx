@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { CULTURES, CULTURE_PARAMS } from '../constants';
+import React, { useEffect, useMemo, useState } from 'react';
+import { getEffectiveBaseCultureParams, getEffectiveCultures } from '../utils/cropReferenceStorage';
 import { Language, t } from '../i18n';
 import {
   DEFAULT_CALCIUM_FACTOR,
@@ -44,10 +44,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [batchCa, setBatchCa] = useState<string>(String(settings.globalCalciumFactor));
   const [batchMg, setBatchMg] = useState<string>(String(settings.globalMagnesiumFactor));
 
+  const effectiveCultures = useMemo(() => (isOpen ? getEffectiveCultures() : []), [isOpen]);
+
   const buildPerCropInputs = (src: FertigationRatioSettings) => {
     const map: Record<string, { ca: string; mg: string }> = {};
-    CULTURES.forEach(crop => {
-      const base = CULTURE_PARAMS[crop.key];
+    getEffectiveCultures().forEach(crop => {
+      const base = getEffectiveBaseCultureParams(crop.key);
       const ov = src.perCrop[crop.key];
       map[crop.key] = {
         ca: String(ov?.calciumFactor ?? base?.calciumFactor ?? DEFAULT_CALCIUM_FACTOR),
@@ -84,9 +86,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handlePerCropInputChange = (cropKey: string, field: 'ca' | 'mg', value: string) => {
     setPerCropInputs(prev => {
+      const base = getEffectiveBaseCultureParams(cropKey);
       const current = prev[cropKey] || {
-        ca: String(CULTURE_PARAMS[cropKey]?.calciumFactor ?? DEFAULT_CALCIUM_FACTOR),
-        mg: String(CULTURE_PARAMS[cropKey]?.magnesiumFactor ?? DEFAULT_MAGNESIUM_FACTOR),
+        ca: String(base?.calciumFactor ?? DEFAULT_CALCIUM_FACTOR),
+        mg: String(base?.magnesiumFactor ?? DEFAULT_MAGNESIUM_FACTOR),
       };
       return {
         ...prev,
@@ -102,7 +105,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const caVal = parseFactor(batchCa, DEFAULT_CALCIUM_FACTOR);
     const mgVal = parseFactor(batchMg, DEFAULT_MAGNESIUM_FACTOR);
     const nextMap: Record<string, { ca: string; mg: string }> = {};
-    CULTURES.forEach(c => {
+    effectiveCultures.forEach(c => {
       nextMap[c.key] = { ca: String(caVal), mg: String(mgVal) };
     });
     setPerCropInputs(nextMap);
@@ -122,8 +125,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const nextPerCrop: Record<string, CropRatioOverride> = {};
-    CULTURES.forEach(crop => {
-      const base = CULTURE_PARAMS[crop.key];
+    effectiveCultures.forEach(crop => {
+      const base = getEffectiveBaseCultureParams(crop.key);
       const raw = perCropInputs[crop.key];
       const ca = parseFactor(raw?.ca ?? '', base?.calciumFactor ?? DEFAULT_CALCIUM_FACTOR);
       const mg = parseFactor(raw?.mg ?? '', base?.magnesiumFactor ?? DEFAULT_MAGNESIUM_FACTOR);
@@ -314,8 +317,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 tabular-nums">
-                      {CULTURES.map(crop => {
-                        const base = CULTURE_PARAMS[crop.key];
+                      {effectiveCultures.map(crop => {
+                        const base = getEffectiveBaseCultureParams(crop.key);
                         const raw = perCropInputs[crop.key] || {
                           ca: String(base?.calciumFactor ?? DEFAULT_CALCIUM_FACTOR),
                           mg: String(base?.magnesiumFactor ?? DEFAULT_MAGNESIUM_FACTOR),

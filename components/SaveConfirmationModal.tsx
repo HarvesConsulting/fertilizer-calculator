@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import type { FormData } from '../types';
 import { Language, t } from '../i18n';
-import { CULTURES } from '../constants';
+import { getCultureDisplayName } from '../utils/cropReferenceStorage';
 
 interface SaveConfirmationModalProps {
     isOpen: boolean;
@@ -104,7 +104,7 @@ export const SaveConfirmationModal: React.FC<SaveConfirmationModalProps> = ({
                             />
                             <div className="ml-4 flex-grow">
                                 <p className="font-semibold text-slate-900">{data.fieldName || t('analysisTab', lang, { index: index + 1 })}</p>
-                                <p className="text-sm text-slate-600">{CULTURES.find(c => c.key === data.culture)?.name[lang] || data.culture}</p>
+                                <p className="text-sm text-slate-600">{getCultureDisplayName(data.culture, lang)}</p>
                             </div>
                         </label>
                     ))}

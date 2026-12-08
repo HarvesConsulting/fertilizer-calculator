@@ -1,6 +1,6 @@
 import React from 'react';
 import type { FormData } from '../types';
-import { CULTURES } from '../constants';
+import { getEffectiveCultures } from '../utils/cropReferenceStorage';
 import { StyledFormField } from './StyledFormField';
 import { StyledSelectField } from './StyledSelectField';
 import { Language, t } from '../i18n';
@@ -27,7 +27,7 @@ export const Step2CropYield: React.FC<Step2Props> = ({ onBack, onCalculate, data
         onCalculate();
     };
     
-    const cultureOptions = CULTURES.map(c => ({ value: c.key, label: c.name[lang] }));
+    const cultureOptions = getEffectiveCultures().map(c => ({ value: c.key, label: c.name[lang] }));
 
     return (
         <form onSubmit={handleSubmit} className="space-y-8">

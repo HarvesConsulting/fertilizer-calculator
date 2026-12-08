@@ -4,7 +4,7 @@ import type { CalculationResults, FormData, CultureParams, BasicFertilizerSelect
 import { BasicApplicationCalculator } from './BasicApplicationCalculator';
 import { FertigationProgram } from './FertigationProgram';
 import { Language, t } from '../i18n';
-import { CULTURES } from '../constants';
+import { getCultureDisplayName } from '../utils/cropReferenceStorage';
 import {
     calculateBasicSuppliedNutrients,
     subtractBasicSuppliedFromFertigationNeeds,
@@ -119,7 +119,7 @@ export const Step4Results: React.FC<Step4Props> = ({
         return subtractBasicSuppliedFromFertigationNeeds(results.fertigation, basicSupplied);
     }, [results.fertigation, basicSupplied]);
 
-    const cultureName = CULTURES.find(c => c.key === results.culture)?.name[lang] || results.culture;
+    const cultureName = getCultureDisplayName(results.culture, lang);
     const hasRecordings = isGroupMode && recordedIndices && recordedIndices.size > 0;
     // Added isRecorded logic to show current record status in group mode
     const isRecorded = isGroupMode && recordedIndices && activeAnalysisIndex !== undefined && recordedIndices.has(activeAnalysisIndex);

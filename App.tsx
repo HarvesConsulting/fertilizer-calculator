@@ -14,7 +14,7 @@ import { Step1SoilAnalysis } from './components/Step1SoilAnalysis';
 import { Step2CropYield } from './components/Step2CropYield';
 import { Step3CalculationChoice } from './components/Step3CalculationChoice';
 import { Step4Results } from './components/Step4Results';
-import { CULTURES, CULTURE_PARAMS } from './constants';
+import { getEffectiveBaseCultureParams, getEffectiveCultures } from './utils/cropReferenceStorage';
 import { ReportsList } from './components/ReportsList';
 import { ReportDetail } from './components/ReportDetail';
 import { generateXlsxReport } from './utils/reportGenerator';
@@ -22,6 +22,7 @@ import { t, Language } from './i18n';
 import { SaveConfirmationModal } from './components/SaveConfirmationModal';
 import { calculateNutrientNeeds } from './utils/nutrientCalculations';
 import {
+    clearCropRatioOverride,
     getEffectiveCultureParams,
     loadFertigationRatioSettings,
     saveFertigationRatioSettings,
@@ -189,6 +190,7 @@ function App() {
     const [ratioSettings, setRatioSettings] = useState<FertigationRatioSettings>(() =>
         loadFertigationRatioSettings()
     );
+    const [cropRefVersion, setCropRefVersion] = useState(0);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
     const currentFormData = analyses[activeAnalysisIndex] || { ...INITIAL_FORM_DATA };
@@ -435,9 +437,11 @@ function App() {
         });
     };
 
+    const effectiveCulturesCount = useMemo(() => getEffectiveCultures().length, [cropRefVersion]);
+
     const currentCultureParams = useMemo(() => {
-        return getEffectiveCultureParams(currentFormData.culture, ratioSettings) || CULTURE_PARAMS[currentFormData.culture];
-    }, [currentFormData.culture, ratioSettings]);
+        return getEffectiveCultureParams(currentFormData.culture, ratioSettings) || getEffectiveBaseCultureParams(currentFormData.culture);
+    }, [currentFormData.culture, ratioSettings, cropRefVersion]);
 
     const currentFertigationRatios = useMemo(() => {
         if (!currentCultureParams) return undefined;
@@ -457,6 +461,29 @@ function App() {
             setGroupResults(analyses.map(a => calculateNutrientNeeds(a, next)));
         }
         showToast(t('settingsSavedToast', language), 'success');
+    };
+
+    const handleCropReferencesChange = (editedCropKey?: string, ratiosUpdated?: boolean) => {
+        setCropRefVersion(v => v + 1);
+        let nextRatioSettings = ratioSettings;
+        if (ratiosUpdated) {
+            if (editedCropKey) {
+                nextRatioSettings = clearCropRatioOverride(ratioSettings, editedCropKey);
+            } else {
+                nextRatioSettings = {
+                    ...ratioSettings,
+                    perCrop: {},
+                };
+                saveFertigationRatioSettings(nextRatioSettings);
+            }
+            setRatioSettings(nextRatioSettings);
+        }
+        if (results && analyses[activeAnalysisIndex]?.culture && analyses[activeAnalysisIndex]?.plannedYield) {
+            setResults(calculateNutrientNeeds(analyses[activeAnalysisIndex], nextRatioSettings));
+        }
+        if (groupResults.length > 0) {
+            setGroupResults(analyses.map(a => calculateNutrientNeeds(a, nextRatioSettings)));
+        }
     };
 
     const currentReportSignature = useMemo(() => {
@@ -613,7 +640,7 @@ function App() {
                 formData,
                 results: result,
                 calculationType,
-                cultureParams: getEffectiveCultureParams(formData.culture, ratioSettings) || CULTURE_PARAMS[formData.culture],
+                cultureParams: getEffectiveCultureParams(formData.culture, ratioSettings) || getEffectiveBaseCultureParams(formData.culture),
                 springFertilizer: selections.springFertilizer,
                 nitrogenFertilizer: selections.nitrogenFertilizer,
                 potassiumFertilizer: selections.potassiumFertilizer || 'potassium-sulfate',
@@ -729,7 +756,7 @@ function App() {
             />
 
             {/* Top Navigation Header */}
-            <header className="bg-white border-b border-slate-200 sticky top-0 z-40">
+            <header className="bg-white border-b border-slate-200 sticky top-0 z-40 print:hidden">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
                     {/* Left Back/Forward + Brand Zone */}
                     <div className="flex items-center gap-3 min-w-0">
@@ -934,7 +961,7 @@ function App() {
             </header>
 
             {/* Sub-header Top Fertilizers Ticker Strip */}
-            <div className="bg-white border-b border-slate-200">
+            <div className="bg-white border-b border-slate-200 print:hidden">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 h-10 flex items-center gap-4 overflow-hidden">
                     <div className="text-xs font-semibold text-slate-500 border-r border-slate-200 pr-4 whitespace-nowrap shrink-0">
                         {loc === 'uk' ? 'ТОП добрива' : loc === 'es' ? 'TOP fertilizantes' : 'TOP Fertilizers'}
@@ -970,7 +997,7 @@ function App() {
 
             {/* Inline Status Notification Banner */}
             {toastMessage && (
-                <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-4">
+                <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-4 print:hidden">
                     <div
                         role="status"
                         className={`px-4 py-3 rounded-xl border text-sm font-medium flex items-center justify-between gap-3 ${
@@ -1142,7 +1169,7 @@ function App() {
                                         </svg>
                                     </div>
                                     <span className="text-xs font-medium text-slate-500 tabular-nums">
-                                        {loc === 'uk' ? `Культур: ${CULTURES.length}` : `Crops: ${CULTURES.length}`}
+                                        {loc === 'uk' ? `Культур: ${effectiveCulturesCount}` : `Crops: ${effectiveCulturesCount}`}
                                     </span>
                                 </div>
                                 <div className="space-y-2 mt-6 w-full">
@@ -1275,6 +1302,7 @@ function App() {
                                 <Step3CalculationChoice
                                     onBack={handleBack}
                                     onSelect={handleSelectCalculation}
+                                    culture={currentFormData.culture}
                                     lang={language}
                                 />
                             )}
@@ -1457,6 +1485,7 @@ function App() {
                     <ReferenceGuide
                         lang={language}
                         ratioSettings={ratioSettings}
+                        onCropReferencesChange={handleCropReferencesChange}
                         onSelectCulture={cultureKey => {
                             const nextMode = analysisMode || 'single';
                             if (!analysisMode) setAnalysisMode('single');
@@ -1483,7 +1512,7 @@ function App() {
                 )}
             </div>
 
-            <footer className="border-t border-slate-200 bg-white py-5 text-center text-slate-500 text-xs">
+            <footer className="border-t border-slate-200 bg-white py-5 text-center text-slate-500 text-xs print:hidden">
                 <p>{t('footerText', language, { year: new Date().getFullYear() })}</p>
             </footer>
         </div>
