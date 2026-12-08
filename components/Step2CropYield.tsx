@@ -53,14 +53,25 @@ export const Step2CropYield: React.FC<Step2Props> = ({ onBack, onCalculate, data
                         required={false}
                     />
                 </div>
-                <StyledSelectField
-                    label={t('cultureLabel', lang)}
-                    name="culture"
-                    value={data.culture}
-                    onChange={handleChange}
-                    options={cultureOptions}
-                    placeholder={t('culturePlaceholder', lang)}
-                />
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <StyledSelectField
+                        label={t('cultureLabel', lang)}
+                        name="culture"
+                        value={data.culture}
+                        onChange={handleChange}
+                        options={cultureOptions}
+                        placeholder={t('culturePlaceholder', lang)}
+                    />
+                    <StyledFormField
+                        label={t('hybridNameLabel', lang)}
+                        name="hybridName"
+                        value={data.hybridName || ''}
+                        onChange={handleChange}
+                        unit=""
+                        type="text"
+                        required={false}
+                    />
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <StyledFormField
                         label={t('plannedYieldLabel', lang)}

@@ -214,6 +214,14 @@ export const ReportsList: React.FC<ReportsListProps> = ({
                                         {title}
                                     </h3>
                                     <p className="text-sm text-slate-600 tabular-nums mt-0.5">
+                                        {report.formData.hybridName && (
+                                            <>
+                                                <span className="font-medium text-slate-800">
+                                                    {t('hybridNameLabel', lang)}: {report.formData.hybridName}
+                                                </span>{' '}
+                                                ·{' '}
+                                            </>
+                                        )}
                                         {t('yieldLabel', lang)}: {report.formData.plannedYield} t/ha ·{' '}
                                         {t('areaLabel', lang)}: {report.formData.fieldArea || 1} ha
                                     </p>

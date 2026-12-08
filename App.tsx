@@ -59,7 +59,12 @@ import {
     savedReportToAnalysisSystem,
 } from './components/NutritionAnalysisView';
 import { WeeklySchedulesView } from './components/WeeklySchedulesView';
-import { loadCatalogFromStorage } from './data/fertilizerDatabases';
+import {
+    DB_STORAGE_KEYS,
+    INITIAL_PRICE_ITEMS,
+    loadCatalogFromStorage,
+    loadFromDbStorage,
+} from './data/fertilizerDatabases';
 import {
     deleteFarmStorage,
     initializeEmptyFarmStorage,
@@ -101,6 +106,7 @@ const createInitialSelections = (): FertilizerSelections => ({
 
 const INITIAL_FORM_DATA: FormData = {
     culture: '',
+    hybridName: '',
     plannedYield: '',
     sowingDate: '',
     fieldArea: '1',
@@ -285,6 +291,17 @@ function App() {
             items: loadFarmReports(nextActiveId),
         });
         setCropRefVersion(v => v + 1);
+        const totalReportsCount = nextProfiles.reduce((acc, f) => acc + loadFarmReports(f.id).length, 0);
+        const currentPricesCount = loadFromDbStorage(DB_STORAGE_KEYS.PRICES, INITIAL_PRICE_ITEMS).length;
+        setCloudSyncSummary(prev =>
+            prev
+                ? {
+                      farmsCount: nextProfiles.length,
+                      reportsCount: totalReportsCount,
+                      pricesCount: currentPricesCount,
+                  }
+                : prev
+        );
     };
 
     const runCloudSync = async (uid: string, showFeedbackToast = false) => {

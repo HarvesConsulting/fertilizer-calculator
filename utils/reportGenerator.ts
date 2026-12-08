@@ -106,6 +106,7 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
         "№": i + 1,
         [t('fieldNameLabel', lang)]: r.formData.fieldName || `Поле ${i + 1}`,
         [t('cultureLabel', lang)]: getCultureDisplayName(r.formData.culture, lang),
+        [t('hybridNameLabel', lang)]: r.formData.hybridName || '',
         [t('fieldAreaLabel', lang)]: parseFloat(r.formData.fieldArea || '1'),
         "pH": r.formData.ph,
         "N": r.formData.nitrogenAnalysis,

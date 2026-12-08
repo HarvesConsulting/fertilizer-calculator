@@ -19,6 +19,7 @@ export interface CultureParams {
 
 export interface FormData {
     culture: string;
+    hybridName?: string;
     plannedYield: string;
     sowingDate: string;
     fieldArea: string;

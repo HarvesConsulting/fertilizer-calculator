@@ -102,6 +102,7 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
                 <InfoBlock title={t('inputData', lang)}>
                     {formData.fieldName && (<p><strong>{t('fieldNameLabel', lang)}:</strong> {formData.fieldName}</p>)}
                     <p><strong>{t('cultureLabel', lang)}:</strong> {cultureName}</p>
+                    {formData.hybridName && (<p><strong>{t('hybridNameLabel', lang)}:</strong> {formData.hybridName}</p>)}
                     {formData.sowingDate && (<p><strong>{t('sowingDateLabel', lang)}:</strong> {new Date(formData.sowingDate).toLocaleDateString(lang === 'uk' ? 'uk-UA' : 'en-US')}</p>)}
                     <p><strong>{t('plannedYieldLabel', lang)}:</strong> {formData.plannedYield} t/ha</p>
                     <p><strong>{t('fieldAreaLabel', lang)}:</strong> {formData.fieldArea || 1} ha</p>
