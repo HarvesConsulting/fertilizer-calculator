@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { initializeApp, type FirebaseApp } from 'firebase/app';
+import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
+import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/firestore';
 
 interface FirebaseAppletConfig {
   apiKey: string;
@@ -57,13 +57,34 @@ const firebaseConfig: FirebaseAppletConfig = {
 
 export const IS_FIREBASE_CONFIGURED = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
 
-const app = initializeApp(firebaseConfig);
+let appInstance: FirebaseApp | null = null;
+let dbInstance: Firestore | null = null;
+let authInstance: Auth | null = null;
+let initError: string | null = null;
 
-export const db =
-  firebaseConfig.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId !== '(default)'
-    ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
-    : getFirestore(app);
-export const auth = getAuth(app);
+if (IS_FIREBASE_CONFIGURED) {
+  try {
+    appInstance = initializeApp(firebaseConfig);
+    dbInstance =
+      firebaseConfig.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId !== '(default)'
+        ? getFirestore(appInstance, firebaseConfig.firestoreDatabaseId)
+        : getFirestore(appInstance);
+    authInstance = getAuth(appInstance);
+  } catch (err) {
+    initError = err instanceof Error ? err.message : String(err);
+    console.error('Firebase initialization failed (app will continue in local mode):', initError);
+    appInstance = null;
+    dbInstance = null;
+    authInstance = null;
+  }
+} else {
+  initError = 'missing-firebase-config';
+}
+
+export const db: Firestore | null = dbInstance;
+export const auth: Auth | null = authInstance;
+export const IS_FIREBASE_READY = Boolean(dbInstance && authInstance);
+export const FIREBASE_INIT_ERROR: string | null = initError;
 export const googleProvider = new GoogleAuthProvider();
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 export const FIRESTORE_DATABASE_ID = firebaseConfig.firestoreDatabaseId || '(default)';
@@ -102,13 +123,13 @@ export function handleFirestoreError(
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: auth?.currentUser?.uid,
+      email: auth?.currentUser?.email,
+      emailVerified: auth?.currentUser?.emailVerified,
+      isAnonymous: auth?.currentUser?.isAnonymous,
+      tenantId: auth?.currentUser?.tenantId,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        auth?.currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
           email: provider.email,
         })) || [],
@@ -121,7 +142,7 @@ export function handleFirestoreError(
 }
 
 async function testConnection(): Promise<void> {
-  if (!IS_FIREBASE_CONFIGURED) return;
+  if (!db) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {

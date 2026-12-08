@@ -46,6 +46,7 @@ export const CloudSyncButton: React.FC<CloudSyncButtonProps> = ({
   }
 
   const isUnauthorizedDomain = Boolean(syncError && syncError.includes('unauthorized-domain'));
+  const isNotConfigured = syncError === 'firebase/not-configured';
   const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
 
   return (
@@ -204,7 +205,20 @@ export const CloudSyncButton: React.FC<CloudSyncButtonProps> = ({
                   ✕
                 </button>
               </div>
-              {isUnauthorizedDomain ? (
+              {isNotConfigured ? (
+                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1.5">
+                  <p className="font-semibold">
+                    {loc === 'uk'
+                      ? 'Хмарну синхронізацію ще не налаштовано для цього деплою.'
+                      : 'Cloud sync is not configured for this deployment yet.'}
+                  </p>
+                  <p>
+                    {loc === 'uk'
+                      ? 'Додайте змінні VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_PROJECT_ID, VITE_FIREBASE_STORAGE_BUCKET, VITE_FIREBASE_MESSAGING_SENDER_ID, VITE_FIREBASE_APP_ID та VITE_FIREBASE_DATABASE_ID у налаштуваннях Vercel і виконайте Redeploy.'
+                      : 'Add the VITE_FIREBASE_* variables in Vercel Environment Variables and trigger a Redeploy.'}
+                  </p>
+                </div>
+              ) : isUnauthorizedDomain ? (
                 <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1.5">
                   <p className="font-semibold">
                     {loc === 'uk'
@@ -230,14 +244,16 @@ export const CloudSyncButton: React.FC<CloudSyncButtonProps> = ({
                   {syncError}
                 </div>
               ) : null}
-              <button
-                type="button"
-                disabled={isSyncing}
-                onClick={() => void onSignIn()}
-                className="w-full px-3 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-lg transition-colors"
-              >
-                {loc === 'uk' ? 'Увійти через Google' : 'Sign in with Google'}
-              </button>
+              {!isNotConfigured && (
+                <button
+                  type="button"
+                  disabled={isSyncing}
+                  onClick={() => void onSignIn()}
+                  className="w-full px-3 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-lg transition-colors"
+                >
+                  {loc === 'uk' ? 'Увійти через Google' : 'Sign in with Google'}
+                </button>
+              )}
             </div>
           )}
         </div>

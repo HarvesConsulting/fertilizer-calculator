@@ -150,6 +150,7 @@ async function upsertDoc(
   createFields: Record<string, unknown>,
   updateFields: Record<string, unknown>
 ): Promise<void> {
+  if (!db) return;
   const fullPath = pathSegments.join('/');
   const ref = doc(db, fullPath);
   const existsLocally = knownDocPaths.has(fullPath);
@@ -541,6 +542,7 @@ export async function pushFarmToCloud(uid: string, farm: FarmProfile): Promise<v
 }
 
 export async function deleteFarmFromCloud(uid: string, farmIdRaw: string): Promise<void> {
+  if (!db) return;
   const farmId = sanitizeDocId(farmIdRaw, 'farm');
   // Delete subcollection docs first before deleting parent farm
   for (const sub of ['reports', 'stock', 'movements'] as const) {
@@ -586,6 +588,7 @@ export async function deleteReportFromCloud(
   farmIdRaw: string,
   reportIdRaw: string
 ): Promise<void> {
+  if (!db) return;
   const farmId = sanitizeDocId(farmIdRaw, 'farm');
   const reportId = sanitizeDocId(reportIdRaw, 'rep');
   const fullPath = `users/${uid}/farms/${farmId}/reports/${reportId}`;
@@ -612,6 +615,7 @@ export async function deleteStockItemFromCloud(
   farmIdRaw: string,
   stockIdRaw: string
 ): Promise<void> {
+  if (!db) return;
   const farmId = sanitizeDocId(farmIdRaw, 'farm');
   const stockId = sanitizeDocId(stockIdRaw, 'stock');
   const fullPath = `users/${uid}/farms/${farmId}/stock/${stockId}`;
@@ -628,6 +632,7 @@ export async function pushStockMovementToCloud(
   farm: FarmProfile,
   movement: StockMovement
 ): Promise<void> {
+  if (!db) return;
   const farmId = await ensureFarmExistsInCloud(uid, farm);
   const { movementId, createFields } = buildMovementPayload(uid, farmId, movement);
   const fullPath = `users/${uid}/farms/${farmId}/movements/${movementId}`;
@@ -653,6 +658,7 @@ export async function pushPriceItemToCloud(uid: string, item: FertilizerPriceIte
 }
 
 export async function deletePriceItemFromCloud(uid: string, priceIdRaw: string): Promise<void> {
+  if (!db) return;
   const priceId = sanitizeDocId(priceIdRaw, 'price');
   const fullPath = `users/${uid}/prices/${priceId}`;
   try {
@@ -669,6 +675,7 @@ export async function pushCatalogItemToCloud(uid: string, item: FertilizerCatalo
 }
 
 export async function deleteCatalogItemFromCloud(uid: string, fertIdRaw: string): Promise<void> {
+  if (!db) return;
   const fertId = sanitizeDocId(fertIdRaw, 'fert');
   const fullPath = `users/${uid}/catalog/${fertId}`;
   try {
@@ -691,6 +698,7 @@ export async function deleteCompatibilityRuleFromCloud(
   uid: string,
   ruleIdRaw: string
 ): Promise<void> {
+  if (!db) return;
   const ruleId = sanitizeDocId(ruleIdRaw, 'rule');
   const fullPath = `users/${uid}/compatibility/${ruleId}`;
   try {
@@ -778,6 +786,9 @@ export interface SyncSummary {
 }
 
 export async function syncAllUserDataOnSignIn(uid: string): Promise<SyncSummary> {
+  if (!db) {
+    return { farmsCount: 0, reportsCount: 0, pricesCount: 0 };
+  }
   // 1. Sync Farm Profiles first (required for Master Gate on subcollections)
   const farmsPath = `users/${uid}/farms`;
   let cloudFarms: FarmProfile[] = [];
@@ -1111,6 +1122,7 @@ export function subscribeToCloudSync(
   activeFarmIdRaw: string,
   onSyncUpdate: () => void
 ): Unsubscribe {
+  if (!db) return () => {};
   const activeFarmId = sanitizeDocId(activeFarmIdRaw, 'default');
   const unsubscribers: Unsubscribe[] = [];
 

@@ -954,7 +954,7 @@ export function savePriceOverridesToDatabase(
 
   if (updatedCount > 0) {
     saveToDbStorage(DB_STORAGE_KEYS.PRICES, next);
-    const uid = auth.currentUser?.uid;
+    const uid = auth?.currentUser?.uid;
     if (uid) {
       changedRecords.forEach((rec) => {
         void pushPriceItemToCloud(uid, rec).catch((err) =>

@@ -26,7 +26,7 @@ export function addFertilizerToCatalog(
   const next = [newItem, ...current];
   saveToDbStorage(DB_STORAGE_KEYS.CATALOG, next);
 
-  const uid = auth.currentUser?.uid;
+  const uid = auth?.currentUser?.uid;
   if (uid) {
     void pushCatalogItemToCloud(uid, newItem).catch((err) => {
       console.error('Failed to sync newly added catalog fertilizer to cloud:', err);

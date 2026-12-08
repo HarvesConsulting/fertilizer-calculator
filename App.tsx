@@ -339,6 +339,10 @@ function App() {
     };
 
     useEffect(() => {
+        if (!auth) {
+            setAuthReady(true);
+            return;
+        }
         const unsub = onAuthStateChanged(auth, (user) => {
             setCloudUser(user);
             setAuthReady(true);
@@ -369,6 +373,10 @@ function App() {
     }, [authReady, cloudUser?.uid, activeFarmId, cloudInitialSyncDone]);
 
     const handleCloudSignIn = async () => {
+        if (!auth) {
+            setCloudSyncError('firebase/not-configured');
+            return;
+        }
         setCloudSyncError(null);
         setIsCloudSyncing(true);
         try {
@@ -393,6 +401,7 @@ function App() {
     };
 
     const handleCloudSignOut = async () => {
+        if (!auth) return;
         try {
             await signOut(auth);
             setCloudSyncError(null);

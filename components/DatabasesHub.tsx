@@ -130,7 +130,7 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
   };
 
   const syncIfSignedIn = (fn: (uid: string) => Promise<unknown>) => {
-    const uid = auth.currentUser?.uid;
+    const uid = auth?.currentUser?.uid;
     if (!uid) return;
     void fn(uid).catch((err) => console.error('Cloud DB sync write failed:', err));
   };
