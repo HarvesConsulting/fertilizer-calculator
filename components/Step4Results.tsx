@@ -1,8 +1,9 @@
 
-import React, { useMemo } from 'react';
-import type { CalculationResults, FormData, CultureParams, BasicFertilizerSelections, ComplexFertilizer, SpringFertilizer } from '../types';
+import React, { useEffect, useMemo, useState } from 'react';
+import type { CalculationResults, FormData, CultureParams, BasicFertilizerSelections, ComplexFertilizer, SpringFertilizer, FertilizerCatalogItem } from '../types';
 import { BasicApplicationCalculator } from './BasicApplicationCalculator';
 import { FertigationProgram } from './FertigationProgram';
+import { AddCatalogFertilizerModal } from './AddCatalogFertilizerModal';
 import { Language, t } from '../i18n';
 import { getCultureDisplayName } from '../utils/cropReferenceStorage';
 import {
@@ -124,6 +125,94 @@ export const Step4Results: React.FC<Step4Props> = ({
     // Added isRecorded logic to show current record status in group mode
     const isRecorded = isGroupMode && recordedIndices && activeAnalysisIndex !== undefined && recordedIndices.has(activeAnalysisIndex);
 
+    const loc = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
+    const [pendingAction, setPendingAction] = useState<'save' | 'record' | 'export' | null>(null);
+    const [forcedModalRole, setForcedModalRole] = useState<'basic' | 'starter' | null>(null);
+
+    const needsBasicCatalogEntry = Boolean(
+        showBasic &&
+            complexFertilizer.enabled &&
+            !complexFertilizer.catalogId &&
+            (parseFloat(complexFertilizer.n || '0') > 0 ||
+                parseFloat(complexFertilizer.p2o5 || '0') > 0 ||
+                parseFloat(complexFertilizer.k2o || '0') > 0 ||
+                parseFloat(complexFertilizer.cao || '0') > 0 ||
+                parseFloat(complexFertilizer.mg || '0') > 0)
+    );
+
+    const needsStarterCatalogEntry = Boolean(
+        showFertigation &&
+            springFertilizer.enabled &&
+            !springFertilizer.catalogId &&
+            (parseFloat(springFertilizer.n || '0') > 0 ||
+                parseFloat(springFertilizer.p || '0') > 0 ||
+                parseFloat(springFertilizer.k || '0') > 0 ||
+                parseFloat(springFertilizer.ca || '0') > 0 ||
+                parseFloat(springFertilizer.mg || '0') > 0)
+    );
+
+    const runWithCatalogCheck = (action: 'save' | 'record' | 'export') => {
+        if (needsBasicCatalogEntry) {
+            setPendingAction(action);
+            setForcedModalRole('basic');
+            return;
+        }
+        if (needsStarterCatalogEntry) {
+            setPendingAction(action);
+            setForcedModalRole('starter');
+            return;
+        }
+        if (action === 'save') onSaveToHistory();
+        else if (action === 'record') onRecord?.();
+        else if (action === 'export') onOpenSaveModal?.();
+    };
+
+    useEffect(() => {
+        if (!pendingAction || forcedModalRole) return;
+        if (needsBasicCatalogEntry) {
+            setForcedModalRole('basic');
+            return;
+        }
+        if (needsStarterCatalogEntry) {
+            setForcedModalRole('starter');
+            return;
+        }
+        const actionToRun = pendingAction;
+        setPendingAction(null);
+        if (actionToRun === 'save') onSaveToHistory();
+        else if (actionToRun === 'record') onRecord?.();
+        else if (actionToRun === 'export') onOpenSaveModal?.();
+    }, [pendingAction, forcedModalRole, needsBasicCatalogEntry, needsStarterCatalogEntry, onSaveToHistory, onRecord, onOpenSaveModal]);
+
+    const handleForcedFertilizerSaved = (item: FertilizerCatalogItem) => {
+        if (forcedModalRole === 'basic') {
+            setComplexFertilizer({
+                ...complexFertilizer,
+                n: item.composition.n ? String(item.composition.n) : '',
+                p2o5: item.composition.p2o5 ? String(item.composition.p2o5) : '',
+                k2o: item.composition.k2o ? String(item.composition.k2o) : '',
+                cao: item.composition.cao ? String(item.composition.cao) : '',
+                mg: item.composition.mgo ? String(item.composition.mgo) : '',
+                enabled: true,
+                catalogId: item.id,
+                name: item.name,
+            });
+        } else if (forcedModalRole === 'starter') {
+            setSpringFertilizer(prev => ({
+                ...prev,
+                enabled: true,
+                n: item.composition.n ? String(item.composition.n) : '0',
+                p: item.composition.p2o5 ? String(item.composition.p2o5) : '0',
+                k: item.composition.k2o ? String(item.composition.k2o) : '0',
+                ca: item.composition.cao ? String(item.composition.cao) : '0',
+                mg: item.composition.mgo ? String(item.composition.mgo) : '0',
+                catalogId: item.id,
+                name: item.name,
+            }));
+        }
+        setForcedModalRole(null);
+    };
+
     return (
         <div className="space-y-8">
             <h2 className="text-2xl font-bold text-slate-900 border-b border-slate-200 pb-4">
@@ -222,7 +311,7 @@ export const Step4Results: React.FC<Step4Props> = ({
                             {onRecord && (
                                 <button
                                     type="button"
-                                    onClick={onRecord}
+                                    onClick={() => runWithCatalogCheck('record')}
                                     className={`w-full sm:w-auto flex items-center justify-center gap-1.5 font-semibold py-2.5 px-4 rounded-lg border transition-colors whitespace-nowrap ${
                                         isRecorded 
                                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' 
@@ -254,7 +343,7 @@ export const Step4Results: React.FC<Step4Props> = ({
                             {onOpenSaveModal && (
                                 <button
                                     type="button"
-                                    onClick={onOpenSaveModal}
+                                    onClick={() => runWithCatalogCheck('export')}
                                     className={`w-full sm:w-auto flex items-center justify-center gap-2 font-semibold py-2.5 px-5 rounded-lg transition-colors whitespace-nowrap ${
                                       hasRecordings 
                                       ? 'bg-emerald-600 text-white hover:bg-emerald-700' 
@@ -280,7 +369,7 @@ export const Step4Results: React.FC<Step4Props> = ({
                             )}
                             <button
                                 type="button"
-                                onClick={onSaveToHistory}
+                                onClick={() => runWithCatalogCheck('save')}
                                 className={`flex items-center justify-center gap-2 font-semibold py-2.5 px-5 rounded-lg transition-colors whitespace-nowrap ${
                                     isSavedToHistory
                                         ? 'bg-emerald-600 text-white hover:bg-emerald-700 ring-2 ring-emerald-200'
@@ -294,6 +383,48 @@ export const Step4Results: React.FC<Step4Props> = ({
                     )}
                 </div>
             </div>
+
+            <AddCatalogFertilizerModal
+                isOpen={forcedModalRole !== null}
+                onClose={() => {
+                    setForcedModalRole(null);
+                    setPendingAction(null);
+                }}
+                onSaved={handleForcedFertilizerSaved}
+                role={forcedModalRole || 'basic'}
+                initialName={
+                    forcedModalRole === 'starter'
+                        ? springFertilizer.name || ''
+                        : complexFertilizer.name || ''
+                }
+                initialComposition={
+                    forcedModalRole === 'starter'
+                        ? {
+                              n: parseFloat(springFertilizer.n || '0') || 0,
+                              p2o5: parseFloat(springFertilizer.p || '0') || 0,
+                              k2o: parseFloat(springFertilizer.k || '0') || 0,
+                              cao: parseFloat(springFertilizer.ca || '0') || 0,
+                              mgo: parseFloat(springFertilizer.mg || '0') || 0,
+                              s: 0,
+                          }
+                        : {
+                              n: parseFloat(complexFertilizer.n || '0') || 0,
+                              p2o5: parseFloat(complexFertilizer.p2o5 || '0') || 0,
+                              k2o: parseFloat(complexFertilizer.k2o || '0') || 0,
+                              cao: parseFloat(complexFertilizer.cao || '0') || 0,
+                              mgo: parseFloat(complexFertilizer.mg || '0') || 0,
+                              s: 0,
+                          }
+                }
+                mandatoryReason={
+                    loc === 'uk'
+                        ? 'Перед збереженням розрахунку обовʼязково вкажіть усі характеристики нового добрива (назву, фірму-виробника, форму, склад) для внесення до бази.'
+                        : loc === 'es'
+                          ? 'Antes de guardar el cálculo, ingrese todos los datos del nuevo fertilizante (nombre, fabricante, forma y composición) para añadirlo al catálogo.'
+                          : 'Before saving the calculation, please enter all details of the new fertilizer (name, manufacturer, form, composition) to add it to the database.'
+                }
+                lang={lang}
+            />
         </div>
     );
 };

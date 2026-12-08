@@ -3,6 +3,9 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { findScheduleKeyForCulture, getEffectiveSchedule } from '../utils/cropReferenceStorage';
 import type { NutrientNeeds, CultureParams, SpringFertilizer, FormData, FertilizerCatalogItem } from '../types';
 import { loadCatalogFromStorage } from '../data/fertilizerDatabases';
+import { CATALOG_UPDATED_EVENT } from '../utils/catalogStorage';
+import { CLOUD_SYNC_EVENT } from '../utils/cloudSync';
+import { AddCatalogFertilizerModal } from './AddCatalogFertilizerModal';
 import {
     calculateFertigationPlan,
     calculateNonIrrigatedNitrogenPlan,
@@ -80,9 +83,21 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
     isGroupMode = false,
     onOpenSettings,
 }) => {
+    const loc = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
     const [isCompatibilityModalOpen, setIsCompatibilityModalOpen] = useState(false);
+    const [isAddStarterModalOpen, setIsAddStarterModalOpen] = useState(false);
 
-    const catalog = useMemo<FertilizerCatalogItem[]>(() => loadCatalogFromStorage(), []);
+    const [catalog, setCatalog] = useState<FertilizerCatalogItem[]>(() => loadCatalogFromStorage());
+
+    useEffect(() => {
+        const reloadCatalog = () => setCatalog(loadCatalogFromStorage());
+        window.addEventListener(CATALOG_UPDATED_EVENT, reloadCatalog);
+        window.addEventListener(CLOUD_SYNC_EVENT, reloadCatalog);
+        return () => {
+            window.removeEventListener(CATALOG_UPDATED_EVENT, reloadCatalog);
+            window.removeEventListener(CLOUD_SYNC_EVENT, reloadCatalog);
+        };
+    }, []);
 
     const starterDbOptions = useMemo(() => {
         return catalog
@@ -223,6 +238,31 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         setIsRateManuallySet(false);
     };
 
+    const handleNewStarterSavedToCatalog = (item: FertilizerCatalogItem) => {
+        setCatalog(loadCatalogFromStorage());
+        setIsAddStarterModalOpen(false);
+        setSpringFertilizer(prev => ({
+            ...prev,
+            enabled: true,
+            n: item.composition.n ? String(item.composition.n) : '0',
+            p: item.composition.p2o5 ? String(item.composition.p2o5) : '0',
+            k: item.composition.k2o ? String(item.composition.k2o) : '0',
+            ca: item.composition.cao ? String(item.composition.cao) : '0',
+            mg: item.composition.mgo ? String(item.composition.mgo) : '0',
+            catalogId: item.id,
+            name: item.name,
+        }));
+    };
+
+    const hasCustomStarterComposition =
+        springFertilizer.enabled &&
+        !springFertilizer.catalogId &&
+        (parseFloat(springFertilizer.n || '0') > 0 ||
+            parseFloat(springFertilizer.p || '0') > 0 ||
+            parseFloat(springFertilizer.k || '0') > 0 ||
+            parseFloat(springFertilizer.ca || '0') > 0 ||
+            parseFloat(springFertilizer.mg || '0') > 0);
+
     const handleYaraMilaClick = () => {
         const cat = catalog.find(c => c.id === 'yaramila-cropcare');
         setSpringFertilizer(prev => ({
@@ -349,19 +389,32 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                              <label htmlFor="starter-db-select" className="block text-xs font-medium text-slate-600 mb-1">
                                  {t('selectFromDb', lang)}
                              </label>
-                             <select
-                                 id="starter-db-select"
-                                 value={springFertilizer.catalogId || ''}
-                                 onChange={handleSelectStarterFromDb}
-                                 className="w-full sm:max-w-lg px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
-                             >
-                                 <option value="">{t('selectFromDbPlaceholder', lang)}</option>
-                                 {starterDbOptions.map(item => (
-                                     <option key={item.id} value={item.id}>
-                                         {formatCatalogShort(item)}
-                                     </option>
-                                 ))}
-                             </select>
+                             <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                                 <select
+                                     id="starter-db-select"
+                                     value={springFertilizer.catalogId || ''}
+                                     onChange={handleSelectStarterFromDb}
+                                     className="w-full sm:max-w-lg px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
+                                 >
+                                     <option value="">{t('selectFromDbPlaceholder', lang)}</option>
+                                     {starterDbOptions.map(item => (
+                                         <option key={item.id} value={item.id}>
+                                             {formatCatalogShort(item)}
+                                         </option>
+                                     ))}
+                                 </select>
+                                 <button
+                                     type="button"
+                                     onClick={() => setIsAddStarterModalOpen(true)}
+                                     className="px-3.5 py-2 text-xs font-semibold text-emerald-700 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                 >
+                                     {loc === 'uk'
+                                         ? '+ Додати нове добриво в базу'
+                                         : loc === 'es'
+                                           ? '+ Nuevo fertilizante al catálogo'
+                                           : '+ Add New Fertilizer to DB'}
+                                 </button>
+                             </div>
                          </div>
                      )}
 
@@ -396,6 +449,53 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                             </div>
                         </div>
                      </div>
+                     {!readOnly && hasCustomStarterComposition && (
+                         <div className="p-3.5 rounded-xl border border-amber-300 bg-amber-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                             <div className="text-xs text-amber-950 space-y-0.5">
+                                 <div className="font-bold">
+                                     {loc === 'uk'
+                                         ? 'Нове стартове добриво ще не внесено в базу'
+                                         : loc === 'es'
+                                           ? 'El nuevo fertilizante arrancador aún no está en el catálogo'
+                                           : 'New starter fertilizer is not saved in the database yet'}
+                                 </div>
+                                 <div className="text-amber-800">
+                                     {loc === 'uk'
+                                         ? 'Обовʼязково вкажіть назву, фірму-виробника та інші характеристики для внесення в базу добрив.'
+                                         : loc === 'es'
+                                           ? 'Debe ingresar nombre, fabricante y características para guardarlo en el catálogo.'
+                                           : 'Please enter name, manufacturer, and full characteristics to save it to the database.'}
+                                 </div>
+                             </div>
+                             <button
+                                 type="button"
+                                 onClick={() => setIsAddStarterModalOpen(true)}
+                                 className="px-4 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                             >
+                                 {loc === 'uk'
+                                     ? 'Внести характеристики в базу'
+                                     : loc === 'es'
+                                       ? 'Completar datos'
+                                       : 'Enter Characteristics'}
+                             </button>
+                         </div>
+                     )}
+                     <AddCatalogFertilizerModal
+                         isOpen={isAddStarterModalOpen}
+                         onClose={() => setIsAddStarterModalOpen(false)}
+                         onSaved={handleNewStarterSavedToCatalog}
+                         role="starter"
+                         initialName={springFertilizer.name || ''}
+                         initialComposition={{
+                             n: parseFloat(springFertilizer.n || '0') || 0,
+                             p2o5: parseFloat(springFertilizer.p || '0') || 0,
+                             k2o: parseFloat(springFertilizer.k || '0') || 0,
+                             cao: parseFloat(springFertilizer.ca || '0') || 0,
+                             mgo: parseFloat(springFertilizer.mg || '0') || 0,
+                             s: 0,
+                         }}
+                         lang={lang}
+                     />
                      <div className="pt-1">
                          <div className="bg-emerald-50/70 border border-emerald-200 p-3 rounded-xl">
                             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2">

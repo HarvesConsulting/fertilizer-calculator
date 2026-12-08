@@ -1088,9 +1088,10 @@ function App() {
 
             {/* Top Navigation Header */}
             <header className="bg-white border-b border-slate-200 sticky top-0 z-40 print:hidden">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+                {/* Row 1: Brand Title + Utility Actions */}
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 min-h-[3.5rem] py-2 flex items-center justify-between gap-3">
                     {/* Left Back/Forward + Brand Zone */}
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                         <div
                             className="flex items-center gap-1 shrink-0"
                             role="group"
@@ -1125,84 +1126,25 @@ function App() {
                         <button
                             type="button"
                             onClick={() => navigateTo('landing')}
-                            className="flex items-center gap-3 text-left min-w-0 group"
+                            className="flex items-center gap-2.5 sm:gap-3 text-left min-w-0 group"
                         >
                             {customLogoUrl ? (
                                 <img src={customLogoUrl} alt="" className="h-9 w-9 rounded-xl object-cover border border-slate-200 shrink-0" />
                             ) : (
-                                <span className="h-9 w-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                                <span className="h-9 w-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
                                     <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
                                         <path d="M12 2L4 5.5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5.5L12 2zm3.2 7.2c-.3 2.5-1.7 4.4-4.2 5-.4.1-.8-.3-.7-.7.6-2.5 2.5-3.9 4.9-4.3z" />
                                     </svg>
                                 </span>
                             )}
-                            <span className="text-base sm:text-lg font-bold text-slate-900 truncate group-hover:text-emerald-700 transition-colors">
+                            <span className="text-sm sm:text-base lg:text-lg font-bold text-slate-900 leading-tight tracking-tight lg:whitespace-nowrap group-hover:text-emerald-700 transition-colors">
                                 {brandTitle}
                             </span>
                         </button>
                     </div>
 
-                    {/* Center Navigation Links */}
-                    <nav className="hidden lg:flex items-center gap-6 h-full">
-                        {navLinks.map(link => {
-                            const isActive = mainView === link.id;
-                            return (
-                                <button
-                                    key={link.id}
-                                    type="button"
-                                    onClick={() => navigateTo(link.id)}
-                                    className={`h-full inline-flex items-center text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                                        isActive
-                                            ? 'border-emerald-600 text-slate-900'
-                                            : 'border-transparent text-slate-600 hover:text-slate-900'
-                                    }`}
-                                >
-                                    {link.label}
-                                </button>
-                            );
-                        })}
-
-                        {/* Databases Dropdown */}
-                        <div ref={dbMenuRef} className="relative h-full flex items-center">
-                            <button
-                                type="button"
-                                onClick={() => setIsDbMenuOpen(prev => !prev)}
-                                aria-expanded={isDbMenuOpen}
-                                className={`h-full inline-flex items-center gap-1.5 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                                    mainView === 'databases'
-                                        ? 'border-emerald-600 text-slate-900'
-                                        : 'border-transparent text-slate-600 hover:text-slate-900'
-                                }`}
-                            >
-                                <span>{t('databases', language)}</span>
-                                <svg xmlns="http://www.w3.org/2000/svg" className={`h-4 w-4 transition-transform ${isDbMenuOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                                </svg>
-                            </button>
-
-                            {isDbMenuOpen && (
-                                <div className="absolute left-0 top-full mt-1 w-64 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-50">
-                                    {dbMenuItems.map(item => (
-                                        <button
-                                            key={item.id}
-                                            type="button"
-                                            onClick={() => openDatabaseTab(item.id)}
-                                            className={`w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center justify-between ${
-                                                mainView === 'databases' && dbInitialTab === item.id
-                                                    ? 'bg-emerald-50 text-emerald-700 font-semibold'
-                                                    : 'text-slate-700 hover:bg-slate-50 font-medium'
-                                            }`}
-                                        >
-                                            <span>{item.label}</span>
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    </nav>
-
                     {/* Right Utility Zone */}
-                    <div className="flex items-center gap-2.5 shrink-0">
+                    <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
                         <button
                             type="button"
                             onClick={() => {
@@ -1210,14 +1152,17 @@ function App() {
                                 navigateTo('reports');
                             }}
                             aria-label={t('viewReportsAria', language)}
-                            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                            className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
                                 mainView === 'reports'
                                     ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
                                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                             }`}
                         >
-                            <span>{t('savedPillLabel', language)}</span>
-                            <span className="text-slate-400">·</span>
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 sm:hidden text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+                            </svg>
+                            <span className="hidden sm:inline">{t('savedPillLabel', language)}</span>
+                            <span className="hidden sm:inline text-slate-400">·</span>
                             <span className="text-emerald-700 font-bold tabular-nums">{reports.length}</span>
                         </button>
 
@@ -1246,14 +1191,14 @@ function App() {
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                             </svg>
-                            <span className="hidden sm:inline">{t('settingsButton', language)}</span>
+                            <span className="hidden md:inline">{t('settingsButton', language)}</span>
                         </button>
 
                         <select
                             aria-label="Language"
                             value={language}
                             onChange={e => setLanguage(e.target.value as Language)}
-                            className="px-2.5 py-1.5 text-xs font-bold uppercase bg-white border border-slate-200 rounded-lg text-slate-700 hover:border-slate-300 focus:outline-none cursor-pointer"
+                            className="px-2 sm:px-2.5 py-1.5 text-xs font-bold uppercase bg-white border border-slate-200 rounded-lg text-slate-700 hover:border-slate-300 focus:outline-none cursor-pointer"
                         >
                             <option value="uk">UA</option>
                             <option value="en">EN</option>
@@ -1270,6 +1215,69 @@ function App() {
                                 <path strokeLinecap="round" strokeLinejoin="round" d={isMobileMenuOpen ? 'M6 18L18 6M6 6l12 12' : 'M4 6h16M4 12h16M4 18h16'} />
                             </svg>
                         </button>
+                    </div>
+                </div>
+
+                {/* Row 2: Desktop Primary Navigation Bar */}
+                <div className="hidden lg:block border-t border-slate-100 bg-slate-50/50">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 h-10 flex items-center">
+                        <nav className="flex items-center gap-7 h-full">
+                            {navLinks.map(link => {
+                                const isActive = mainView === link.id;
+                                return (
+                                    <button
+                                        key={link.id}
+                                        type="button"
+                                        onClick={() => navigateTo(link.id)}
+                                        className={`h-full inline-flex items-center text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                                            isActive
+                                                ? 'border-emerald-600 text-emerald-800'
+                                                : 'border-transparent text-slate-600 hover:text-slate-900'
+                                        }`}
+                                    >
+                                        {link.label}
+                                    </button>
+                                );
+                            })}
+
+                            {/* Databases Dropdown */}
+                            <div ref={dbMenuRef} className="relative h-full flex items-center">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsDbMenuOpen(prev => !prev)}
+                                    aria-expanded={isDbMenuOpen}
+                                    className={`h-full inline-flex items-center gap-1.5 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                                        mainView === 'databases'
+                                            ? 'border-emerald-600 text-emerald-800'
+                                            : 'border-transparent text-slate-600 hover:text-slate-900'
+                                    }`}
+                                >
+                                    <span>{t('databases', language)}</span>
+                                    <svg xmlns="http://www.w3.org/2000/svg" className={`h-4 w-4 transition-transform ${isDbMenuOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                                    </svg>
+                                </button>
+
+                                {isDbMenuOpen && (
+                                    <div className="absolute left-0 top-full mt-1 w-64 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-50">
+                                        {dbMenuItems.map(item => (
+                                            <button
+                                                key={item.id}
+                                                type="button"
+                                                onClick={() => openDatabaseTab(item.id)}
+                                                className={`w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center justify-between ${
+                                                    mainView === 'databases' && dbInitialTab === item.id
+                                                        ? 'bg-emerald-50 text-emerald-700 font-semibold'
+                                                        : 'text-slate-700 hover:bg-slate-50 font-medium'
+                                                }`}
+                                            >
+                                                <span>{item.label}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        </nav>
                     </div>
                 </div>
 

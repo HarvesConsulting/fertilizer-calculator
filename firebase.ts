@@ -1,15 +1,52 @@
+/// <reference types="vite/client" />
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import firebaseConfig from './firebase-applet-config.json';
+
+interface FirebaseAppletConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  storageBucket: string;
+  messagingSenderId: string;
+  appId: string;
+  firestoreDatabaseId?: string;
+}
+
+// Optional local fallback (present in AI Studio, gitignored on GitHub/Vercel)
+const localConfigModules = import.meta.glob('./firebase-applet-config.json', { eager: true });
+const localConfig = (
+  localConfigModules['./firebase-applet-config.json'] as
+    | { default?: Partial<FirebaseAppletConfig> }
+    | undefined
+)?.default;
+
+const firebaseConfig: FirebaseAppletConfig = {
+  apiKey: (import.meta.env.VITE_FIREBASE_API_KEY || localConfig?.apiKey || '').trim(),
+  authDomain: (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || localConfig?.authDomain || '').trim(),
+  projectId: (import.meta.env.VITE_FIREBASE_PROJECT_ID || localConfig?.projectId || '').trim(),
+  storageBucket: (import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || localConfig?.storageBucket || '').trim(),
+  messagingSenderId: (import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || localConfig?.messagingSenderId || '').trim(),
+  appId: (import.meta.env.VITE_FIREBASE_APP_ID || localConfig?.appId || '').trim(),
+  firestoreDatabaseId: (
+    import.meta.env.VITE_FIREBASE_DATABASE_ID ||
+    localConfig?.firestoreDatabaseId ||
+    '(default)'
+  ).trim(),
+};
+
+export const IS_FIREBASE_CONFIGURED = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
 
 const app = initializeApp(firebaseConfig);
 
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db =
+  firebaseConfig.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId !== '(default)'
+    ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
+    : getFirestore(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
-export const FIRESTORE_DATABASE_ID = firebaseConfig.firestoreDatabaseId;
+export const FIRESTORE_DATABASE_ID = firebaseConfig.firestoreDatabaseId || '(default)';
 
 export enum OperationType {
   CREATE = 'create',
@@ -64,6 +101,7 @@ export function handleFirestoreError(
 }
 
 async function testConnection(): Promise<void> {
+  if (!IS_FIREBASE_CONFIGURED) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {

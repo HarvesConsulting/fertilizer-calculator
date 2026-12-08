@@ -12,6 +12,12 @@ dist
 dist-ssr
 *.local
 
+# Environment & Firebase config (keep secrets/keys out of GitHub)
+.env
+.env.*
+!.env.example
+firebase-applet-config.json
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

@@ -1,8 +1,11 @@
 
-import React, { useMemo, useEffect } from 'react';
+import React, { useMemo, useEffect, useState } from 'react';
 import type { FormData, NutrientNeeds, BasicFertilizerSelections, ComplexFertilizer, FertilizerCatalogItem } from '../types';
 import { SIMPLE_FERTILIZERS, AMENDMENTS, AMENDMENT_EFFECTS } from '../constants';
 import { loadCatalogFromStorage } from '../data/fertilizerDatabases';
+import { CATALOG_UPDATED_EVENT } from '../utils/catalogStorage';
+import { CLOUD_SYNC_EVENT } from '../utils/cloudSync';
+import { AddCatalogFertilizerModal } from './AddCatalogFertilizerModal';
 import { Tooltip } from './Tooltip';
 import { InfoIcon } from './InfoIcon';
 import { Language, t } from '../i18n';
@@ -65,7 +68,19 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
     readOnly = false,
     lang
 }) => {
-    const catalog = useMemo<FertilizerCatalogItem[]>(() => loadCatalogFromStorage(), []);
+    const loc = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
+    const [catalog, setCatalog] = useState<FertilizerCatalogItem[]>(() => loadCatalogFromStorage());
+    const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+
+    useEffect(() => {
+        const reloadCatalog = () => setCatalog(loadCatalogFromStorage());
+        window.addEventListener(CATALOG_UPDATED_EVENT, reloadCatalog);
+        window.addEventListener(CLOUD_SYNC_EVENT, reloadCatalog);
+        return () => {
+            window.removeEventListener(CATALOG_UPDATED_EVENT, reloadCatalog);
+            window.removeEventListener(CLOUD_SYNC_EVENT, reloadCatalog);
+        };
+    }, []);
 
     const basicDbOptions = useMemo(() => {
         return catalog
@@ -229,6 +244,32 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
         });
     };
 
+    const handleNewBasicSavedToCatalog = (item: FertilizerCatalogItem) => {
+        setCatalog(loadCatalogFromStorage());
+        setIsAddModalOpen(false);
+        onComplexFertilizerChange({
+            ...complexFertilizer,
+            n: item.composition.n ? String(item.composition.n) : '',
+            p2o5: item.composition.p2o5 ? String(item.composition.p2o5) : '',
+            k2o: item.composition.k2o ? String(item.composition.k2o) : '',
+            cao: item.composition.cao ? String(item.composition.cao) : '',
+            mg: item.composition.mgo ? String(item.composition.mgo) : '',
+            enabled: true,
+            catalogId: item.id,
+            name: item.name,
+            isManualRate: complexFertilizer.isManualRate,
+        });
+    };
+
+    const hasCustomBasicComposition =
+        complexFertilizer.enabled &&
+        !complexFertilizer.catalogId &&
+        (parseFloat(complexFertilizer.n || '0') > 0 ||
+            parseFloat(complexFertilizer.p2o5 || '0') > 0 ||
+            parseFloat(complexFertilizer.k2o || '0') > 0 ||
+            parseFloat(complexFertilizer.cao || '0') > 0 ||
+            parseFloat(complexFertilizer.mg || '0') > 0);
+
     const handleNitroammophoskaClick = () => {
         const cat = catalog.find(c => c.id === 'nitroammophoska-16');
         onComplexFertilizerChange({
@@ -373,19 +414,32 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                             <label htmlFor="complex-db-select" className="block text-xs font-medium text-slate-600 mb-1">
                                 {t('selectFromDb', lang)}
                             </label>
-                            <select
-                                id="complex-db-select"
-                                value={complexFertilizer.catalogId || ''}
-                                onChange={handleSelectComplexFromDb}
-                                className="w-full sm:max-w-lg px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
-                            >
-                                <option value="">{t('selectFromDbPlaceholder', lang)}</option>
-                                {basicDbOptions.map(item => (
-                                    <option key={item.id} value={item.id}>
-                                        {formatCatalogShort(item)}
-                                    </option>
-                                ))}
-                            </select>
+                            <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                                <select
+                                    id="complex-db-select"
+                                    value={complexFertilizer.catalogId || ''}
+                                    onChange={handleSelectComplexFromDb}
+                                    className="w-full sm:max-w-lg px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
+                                >
+                                    <option value="">{t('selectFromDbPlaceholder', lang)}</option>
+                                    {basicDbOptions.map(item => (
+                                        <option key={item.id} value={item.id}>
+                                            {formatCatalogShort(item)}
+                                        </option>
+                                    ))}
+                                </select>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsAddModalOpen(true)}
+                                    className="px-3.5 py-2 text-xs font-semibold text-emerald-700 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                >
+                                    {loc === 'uk'
+                                        ? '+ Додати нове добриво в базу'
+                                        : loc === 'es'
+                                          ? '+ Nuevo fertilizante al catálogo'
+                                          : '+ Add New Fertilizer to DB'}
+                                </button>
+                            </div>
                         </div>
                     )}
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
@@ -395,6 +449,53 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                        <ComplexFertilizerInput label="CaO" name="cao" value={complexFertilizer.cao} onChange={handleComplexFertilizerInputChange} disabled={readOnly} />
                        <ComplexFertilizerInput label="MgO" name="mg" value={complexFertilizer.mg} onChange={handleComplexFertilizerInputChange} disabled={readOnly} />
                     </div>
+                    {!readOnly && hasCustomBasicComposition && (
+                        <div className="p-3.5 rounded-xl border border-amber-300 bg-amber-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="text-xs text-amber-950 space-y-0.5">
+                                <div className="font-bold">
+                                    {loc === 'uk'
+                                        ? 'Нове основне добриво ще не внесено в базу'
+                                        : loc === 'es'
+                                          ? 'El nuevo fertilizante aún no está en el catálogo'
+                                          : 'New basic fertilizer is not saved in the database yet'}
+                                </div>
+                                <div className="text-amber-800">
+                                    {loc === 'uk'
+                                        ? 'Обовʼязково вкажіть назву, фірму-виробника та інші характеристики для внесення в базу добрив.'
+                                        : loc === 'es'
+                                          ? 'Debe ingresar nombre, fabricante y características para guardarlo en el catálogo.'
+                                          : 'Please enter name, manufacturer, and full characteristics to save it to the database.'}
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setIsAddModalOpen(true)}
+                                className="px-4 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                            >
+                                {loc === 'uk'
+                                    ? 'Внести характеристики в базу'
+                                    : loc === 'es'
+                                      ? 'Completar datos'
+                                      : 'Enter Characteristics'}
+                            </button>
+                        </div>
+                    )}
+                    <AddCatalogFertilizerModal
+                        isOpen={isAddModalOpen}
+                        onClose={() => setIsAddModalOpen(false)}
+                        onSaved={handleNewBasicSavedToCatalog}
+                        role="basic"
+                        initialName={complexFertilizer.name || ''}
+                        initialComposition={{
+                            n: parseFloat(complexFertilizer.n || '0') || 0,
+                            p2o5: parseFloat(complexFertilizer.p2o5 || '0') || 0,
+                            k2o: parseFloat(complexFertilizer.k2o || '0') || 0,
+                            cao: parseFloat(complexFertilizer.cao || '0') || 0,
+                            mgo: parseFloat(complexFertilizer.mg || '0') || 0,
+                            s: 0,
+                        }}
+                        lang={lang}
+                    />
                      <div className="pt-1">
                         <div className="bg-emerald-50/70 border border-emerald-200 p-3 rounded-xl">
                             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2">

@@ -23,6 +23,7 @@ import {
   pushStockItemToCloud,
   pushStockMovementToCloud,
 } from '../utils/cloudSync';
+import { CATALOG_UPDATED_EVENT } from '../utils/catalogStorage';
 import {
   DB_STORAGE_KEYS,
   INITIAL_COMPATIBILITY_RULES,
@@ -115,7 +116,11 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
       setPrices(nextPrices);
     };
     window.addEventListener(CLOUD_SYNC_EVENT, handleCloudSynced);
-    return () => window.removeEventListener(CLOUD_SYNC_EVENT, handleCloudSynced);
+    window.addEventListener(CATALOG_UPDATED_EVENT, handleCloudSynced);
+    return () => {
+      window.removeEventListener(CLOUD_SYNC_EVENT, handleCloudSynced);
+      window.removeEventListener(CATALOG_UPDATED_EVENT, handleCloudSynced);
+    };
   }, [farmId]);
 
   const resolvedFarmProfile: FarmProfile = farmProfile || {
