@@ -8,6 +8,7 @@ import type {
     SpringFertilizer,
     PriceParseRequest,
     PriceParseTarget,
+    FarmProfile,
 } from './types';
 import { Stepper } from './components/Stepper';
 import { Step1SoilAnalysis } from './components/Step1SoilAnalysis';
@@ -29,6 +30,7 @@ import {
     type FertigationRatioSettings,
 } from './utils/fertigationSettings';
 import { SettingsModal } from './components/SettingsModal';
+import { FarmProfilesModal } from './components/FarmProfilesModal';
 import { ReferenceGuide } from './components/ReferenceGuide';
 import { DatabasesHub, DatabaseTabId } from './components/DatabasesHub';
 import {
@@ -38,6 +40,16 @@ import {
 } from './components/NutritionAnalysisView';
 import { WeeklySchedulesView } from './components/WeeklySchedulesView';
 import { loadCatalogFromStorage } from './data/fertilizerDatabases';
+import {
+    deleteFarmStorage,
+    initializeEmptyFarmStorage,
+    loadActiveFarmId,
+    loadFarmProfiles,
+    loadFarmReports,
+    saveActiveFarmId,
+    saveFarmProfiles,
+    saveFarmReports,
+} from './utils/farmProfiles';
 
 const createInitialComplexFertilizer = (): ComplexFertilizer => ({
     n: '', p2o5: '', k2o: '', cao: '', mg: '', rate: '', enabled: false
@@ -163,11 +175,15 @@ function App() {
         index: 0,
     });
     const [isDbMenuOpen, setIsDbMenuOpen] = useState(false);
+    const [isFarmMenuOpen, setIsFarmMenuOpen] = useState(false);
+    const [isFarmModalOpen, setIsFarmModalOpen] = useState(false);
+    const [farmModalInitialMode, setFarmModalInitialMode] = useState<'list' | 'create'>('list');
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isTickerPaused, setIsTickerPaused] = useState(false);
     const [toastMessage, setToastMessage] = useState<{ text: string; tone: 'success' | 'error' } | null>(null);
 
     const dbMenuRef = useRef<HTMLDivElement>(null);
+    const farmMenuRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const reportInputRef = useRef<HTMLInputElement>(null);
 
@@ -176,15 +192,31 @@ function App() {
         return (savedLang as Language) || 'uk';
     });
 
-    const [reports, setReports] = useState<SavedReport[]>(() => {
-        try {
-            const saved = localStorage.getItem('agro-reports');
-            if (!saved) return [];
-            return JSON.parse(saved);
-        } catch {
-            return [];
-        }
+    const [farmProfiles, setFarmProfiles] = useState<FarmProfile[]>(() =>
+        loadFarmProfiles((localStorage.getItem('agro-calc-lang') as Language) || 'uk')
+    );
+    const [activeFarmId, setActiveFarmId] = useState<string>(() => {
+        const initialProfiles = loadFarmProfiles((localStorage.getItem('agro-calc-lang') as Language) || 'uk');
+        return loadActiveFarmId(initialProfiles);
     });
+
+    const activeFarm = useMemo(
+        () => farmProfiles.find(f => f.id === activeFarmId) || farmProfiles[0],
+        [farmProfiles, activeFarmId]
+    );
+
+    const [farmReportsState, setFarmReportsState] = useState<{ farmId: string; items: SavedReport[] }>(() => ({
+        farmId: activeFarmId,
+        items: loadFarmReports(activeFarmId),
+    }));
+    const reports = farmReportsState.items;
+    const setReports = (updater: SavedReport[] | ((prev: SavedReport[]) => SavedReport[])) => {
+        setFarmReportsState(prev => ({
+            farmId: prev.farmId,
+            items: typeof updater === 'function' ? updater(prev.items) : updater,
+        }));
+    };
+
     const [selectedReport, setSelectedReport] = useState<SavedReport | null>(null);
     const [customLogoUrl, setCustomLogoUrl] = useState<string | null>(localStorage.getItem('custom-logo'));
     const [ratioSettings, setRatioSettings] = useState<FertigationRatioSettings>(() =>
@@ -207,8 +239,8 @@ function App() {
     }, [toastMessage]);
 
     useEffect(() => {
-        localStorage.setItem('agro-reports', JSON.stringify(reports));
-    }, [reports]);
+        saveFarmReports(farmReportsState.farmId, farmReportsState.items);
+    }, [farmReportsState]);
 
     useEffect(() => {
         localStorage.setItem('agro-calc-lang', language);
@@ -218,6 +250,9 @@ function App() {
         const handleClickOutside = (e: MouseEvent) => {
             if (dbMenuRef.current && !dbMenuRef.current.contains(e.target as Node)) {
                 setIsDbMenuOpen(false);
+            }
+            if (farmMenuRef.current && !farmMenuRef.current.contains(e.target as Node)) {
+                setIsFarmMenuOpen(false);
             }
         };
         document.addEventListener('mousedown', handleClickOutside);
@@ -361,6 +396,90 @@ function App() {
         setSelectedReport(null);
         setIsMobileMenuOpen(false);
         setIsDbMenuOpen(false);
+        setIsFarmMenuOpen(false);
+    };
+
+    const handleSelectFarm = (nextFarmId: string) => {
+        setIsFarmMenuOpen(false);
+        setIsMobileMenuOpen(false);
+        if (nextFarmId === activeFarmId) return;
+        const target = farmProfiles.find(f => f.id === nextFarmId);
+        if (!target) return;
+
+        saveActiveFarmId(nextFarmId);
+        setActiveFarmId(nextFarmId);
+        setFarmReportsState({
+            farmId: nextFarmId,
+            items: loadFarmReports(nextFarmId),
+        });
+        resetConstructorState();
+        showToast(t('farmSwitchedToast', language, { name: target.name }), 'success');
+    };
+
+    const handleCreateFarm = (payload: { name: string; region?: string; notes?: string }) => {
+        const newFarm: FarmProfile = {
+            id: `farm-${Date.now()}`,
+            name: payload.name,
+            region: payload.region,
+            notes: payload.notes,
+            createdAt: new Date().toISOString(),
+        };
+        const nextProfiles = [...farmProfiles, newFarm];
+        setFarmProfiles(nextProfiles);
+        saveFarmProfiles(nextProfiles);
+        initializeEmptyFarmStorage(newFarm.id);
+        saveActiveFarmId(newFarm.id);
+        setActiveFarmId(newFarm.id);
+        setFarmReportsState({
+            farmId: newFarm.id,
+            items: [],
+        });
+        resetConstructorState();
+        showToast(t('farmCreatedToast', language, { name: newFarm.name }), 'success');
+    };
+
+    const handleUpdateFarm = (
+        farmId: string,
+        payload: { name: string; region?: string; notes?: string }
+    ) => {
+        const nextProfiles = farmProfiles.map(p =>
+            p.id === farmId
+                ? { ...p, name: payload.name, region: payload.region, notes: payload.notes }
+                : p
+        );
+        setFarmProfiles(nextProfiles);
+        saveFarmProfiles(nextProfiles);
+        showToast(t('farmUpdatedToast', language), 'success');
+    };
+
+    const handleDeleteFarm = (farmId: string) => {
+        if (farmProfiles.length <= 1) return;
+        const target = farmProfiles.find(p => p.id === farmId);
+        const remaining = farmProfiles.filter(p => p.id !== farmId);
+        setFarmProfiles(remaining);
+        saveFarmProfiles(remaining);
+        deleteFarmStorage(farmId);
+
+        if (activeFarmId === farmId && remaining[0]) {
+            const fallbackId = remaining[0].id;
+            saveActiveFarmId(fallbackId);
+            setActiveFarmId(fallbackId);
+            setFarmReportsState({
+                farmId: fallbackId,
+                items: loadFarmReports(fallbackId),
+            });
+            resetConstructorState();
+        }
+        if (target) {
+            showToast(t('farmDeletedToast', language, { name: target.name }), 'success');
+        }
+    };
+
+    const openFarmModal = (mode: 'list' | 'create' = 'list') => {
+        setIsFarmMenuOpen(false);
+        setIsMobileMenuOpen(false);
+        setFarmModalInitialMode(mode);
+        setIsFarmModalOpen(true);
     };
 
     const startNewConstructor = () => {
@@ -709,6 +828,19 @@ function App() {
                 lang={language}
             />
 
+            <FarmProfilesModal
+                isOpen={isFarmModalOpen}
+                initialMode={farmModalInitialMode}
+                profiles={farmProfiles}
+                activeFarmId={activeFarm.id}
+                onClose={() => setIsFarmModalOpen(false)}
+                onSelectFarm={handleSelectFarm}
+                onCreateFarm={handleCreateFarm}
+                onUpdateFarm={handleUpdateFarm}
+                onDeleteFarm={handleDeleteFarm}
+                lang={language}
+            />
+
             <input
                 type="file"
                 ref={fileInputRef}
@@ -960,10 +1092,129 @@ function App() {
                 )}
             </header>
 
-            {/* Sub-header Top Fertilizers Ticker Strip */}
+            {/* Sub-header Workspace Bar: Farm Profile Switcher + Top Fertilizers Ticker */}
             <div className="bg-white border-b border-slate-200 print:hidden">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 h-10 flex items-center gap-4 overflow-hidden">
-                    <div className="text-xs font-semibold text-slate-500 border-r border-slate-200 pr-4 whitespace-nowrap shrink-0">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 h-11 flex items-center gap-4">
+                    {/* Active Farm Switcher Dropdown */}
+                    <div ref={farmMenuRef} className="relative shrink-0 pr-4 border-r border-slate-200">
+                        <button
+                            type="button"
+                            onClick={() => setIsFarmMenuOpen(prev => !prev)}
+                            aria-expanded={isFarmMenuOpen}
+                            aria-haspopup="menu"
+                            className="inline-flex items-center gap-2 py-1 px-2 -ml-2 rounded-lg text-xs hover:bg-slate-50 transition-colors whitespace-nowrap"
+                        >
+                            <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                className="h-4 w-4 text-emerald-600 shrink-0"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                                strokeWidth={2}
+                            >
+                                <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"
+                                />
+                            </svg>
+                            <span className="text-slate-500 font-medium hidden sm:inline">
+                                {t('farmLabel', language)}:
+                            </span>
+                            <span className="font-bold text-slate-900 max-w-[150px] sm:max-w-[210px] truncate">
+                                {activeFarm?.name}
+                            </span>
+                            <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                className={`h-3.5 w-3.5 text-slate-400 transition-transform shrink-0 ${isFarmMenuOpen ? 'rotate-180' : ''}`}
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                                strokeWidth={2.2}
+                            >
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
+
+                        {isFarmMenuOpen && (
+                            <div
+                                role="menu"
+                                className="absolute left-0 top-full mt-1.5 w-72 max-w-[calc(100vw-2rem)] bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-50"
+                            >
+                                <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between">
+                                    <span className="text-xs font-bold text-slate-700">
+                                        {t('farmProfilesTitle', language)}
+                                    </span>
+                                    <span className="text-xs text-slate-400 tabular-nums">
+                                        {farmProfiles.length}
+                                    </span>
+                                </div>
+                                <div className="max-h-64 overflow-y-auto py-1">
+                                    {farmProfiles.map(profile => {
+                                        const isCurrent = profile.id === activeFarm?.id;
+                                        return (
+                                            <button
+                                                key={profile.id}
+                                                type="button"
+                                                role="menuitem"
+                                                onClick={() => handleSelectFarm(profile.id)}
+                                                className={`w-full text-left px-3.5 py-2 text-sm flex items-center justify-between gap-2 transition-colors ${
+                                                    isCurrent
+                                                        ? 'bg-emerald-50 text-emerald-800 font-semibold'
+                                                        : 'text-slate-700 hover:bg-slate-50 font-medium'
+                                                }`}
+                                            >
+                                                <div className="min-w-0">
+                                                    <div className="truncate">{profile.name}</div>
+                                                    {profile.region && (
+                                                        <div className="text-xs text-slate-500 font-normal truncate">
+                                                            {profile.region}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                                {isCurrent && (
+                                                    <svg
+                                                        xmlns="http://www.w3.org/2000/svg"
+                                                        className="h-4 w-4 text-emerald-600 shrink-0"
+                                                        fill="none"
+                                                        viewBox="0 0 24 24"
+                                                        stroke="currentColor"
+                                                        strokeWidth={2.4}
+                                                    >
+                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                                                    </svg>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                <div className="border-t border-slate-100 mt-1 pt-1 px-1.5 space-y-0.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => openFarmModal('create')}
+                                        className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors flex items-center gap-2"
+                                    >
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                                        </svg>
+                                        <span>{t('farmAddNewButton', language)}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => openFarmModal('list')}
+                                        className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors flex items-center gap-2"
+                                    >
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+                                        </svg>
+                                        <span>{t('farmManageButton', language)}</span>
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="hidden md:block text-xs font-semibold text-slate-500 border-r border-slate-200 pr-4 whitespace-nowrap shrink-0">
                         {loc === 'uk' ? 'ТОП добрива' : loc === 'es' ? 'TOP fertilizantes' : 'TOP Fertilizers'}
                     </div>
                     <div className="ticker-wrapper flex-1 overflow-hidden min-w-0">
@@ -1281,6 +1532,8 @@ function App() {
                         <div className="mt-6">
                             {currentStep === 1 && (
                                 <Step1SoilAnalysis
+                                    key={activeFarm.id}
+                                    farmId={activeFarm.id}
                                     onNext={handleNext}
                                     data={currentFormData}
                                     onDataChange={updateCurrentAnalysis}
@@ -1438,6 +1691,9 @@ function App() {
 
                 {mainView === 'schedules' && (
                     <WeeklySchedulesView
+                        key={activeFarm.id}
+                        farmId={activeFarm.id}
+                        farmName={activeFarm.name}
                         lang={language}
                         reports={reports}
                         onOpenConstructor={() => openCalculatorInMode(analysisMode || 'single')}
@@ -1447,6 +1703,9 @@ function App() {
 
                 {mainView === 'analysis' && (
                     <NutritionAnalysisView
+                        key={activeFarm.id}
+                        farmId={activeFarm.id}
+                        farmName={activeFarm.name}
                         lang={language}
                         reports={reports}
                         onOpenConstructor={() => openCalculatorInMode(analysisMode || 'single')}
@@ -1468,6 +1727,9 @@ function App() {
                         />
                     ) : (
                         <ReportsList
+                            key={activeFarm.id}
+                            farmId={activeFarm.id}
+                            farmName={activeFarm.name}
                             reports={reports}
                             onView={rep => {
                                 setSelectedReport(rep);
@@ -1499,6 +1761,9 @@ function App() {
 
                 {mainView === 'databases' && (
                     <DatabasesHub
+                        key={activeFarm.id}
+                        farmId={activeFarm.id}
+                        farmName={activeFarm.name}
                         lang={language}
                         initialTab={dbInitialTab}
                         onTabChange={tab => {

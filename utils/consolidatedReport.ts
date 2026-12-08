@@ -9,11 +9,11 @@ import type {
 import {
   DB_STORAGE_KEYS,
   INITIAL_PRICE_ITEMS,
-  INITIAL_STOCK_ITEMS,
   loadCatalogFromStorage,
   loadFromDbStorage,
   saveToDbStorage,
 } from '../data/fertilizerDatabases';
+import { DEFAULT_FARM_ID, loadFarmStock } from './farmProfiles';
 import {
   extractSystemBreakdown,
   savedReportToAnalysisSystem,
@@ -107,6 +107,7 @@ export interface DetailedFieldProgram {
 
 export interface ConsolidatedReportDocument {
   generatedAtLabel: string;
+  farmName?: string;
   objects: ConsolidatedObjectRow[];
   totalAreaHa: number;
   procurementGroups: ConsolidatedProcurementGroup[];
@@ -351,17 +352,17 @@ export function buildConsolidatedReport(
   options?: {
     deductStock?: boolean;
     priceOverrides?: Record<string, PriceOverrideEntry>;
+    farmId?: string;
+    farmName?: string;
   }
 ): ConsolidatedReportDocument {
   const loc: 'uk' | 'en' | 'es' = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
   const deductStock = options?.deductStock ?? true;
   const priceOverrides = options?.priceOverrides || {};
+  const farmId = options?.farmId || DEFAULT_FARM_ID;
 
   const catalog = loadCatalogFromStorage();
-  const stockItems = loadFromDbStorage<FertilizerStockItem[]>(
-    DB_STORAGE_KEYS.STOCK,
-    INITIAL_STOCK_ITEMS
-  );
+  const stockItems: FertilizerStockItem[] = loadFarmStock(farmId);
   const priceItems = loadFromDbStorage<FertilizerPriceItem[]>(
     DB_STORAGE_KEYS.PRICES,
     INITIAL_PRICE_ITEMS
@@ -852,6 +853,7 @@ export function buildConsolidatedReport(
 
   return {
     generatedAtLabel: formatDateDdMmYyyy(new Date()),
+    farmName: options?.farmName,
     objects,
     totalAreaHa,
     procurementGroups,

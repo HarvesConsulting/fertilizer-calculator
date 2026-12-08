@@ -14,12 +14,17 @@ import {
   INITIAL_COMPATIBILITY_RULES,
   INITIAL_FERTILIZER_CATALOG,
   INITIAL_PRICE_ITEMS,
-  INITIAL_STOCK_ITEMS,
-  INITIAL_STOCK_MOVEMENTS,
   loadCatalogFromStorage,
   loadFromDbStorage,
   saveToDbStorage,
 } from '../data/fertilizerDatabases';
+import {
+  DEFAULT_FARM_ID,
+  loadFarmMovements,
+  loadFarmStock,
+  saveFarmMovements,
+  saveFarmStock,
+} from '../utils/farmProfiles';
 import { Language, t } from '../i18n';
 import { StockDatabaseTab } from './databases/StockDatabaseTab';
 import { CompatibilityDatabaseTab } from './databases/CompatibilityDatabaseTab';
@@ -30,6 +35,8 @@ export type DatabaseTabId = 'stock' | 'compatibility' | 'prices' | 'catalog';
 
 interface DatabasesHubProps {
   lang: Language;
+  farmId?: string;
+  farmName?: string;
   initialTab?: DatabaseTabId;
   onTabChange?: (tab: DatabaseTabId) => void;
   priceParseRequest?: PriceParseRequest | null;
@@ -38,6 +45,8 @@ interface DatabasesHubProps {
 
 export const DatabasesHub: React.FC<DatabasesHubProps> = ({
   lang,
+  farmId = DEFAULT_FARM_ID,
+  farmName,
   initialTab = 'stock',
   onTabChange,
   priceParseRequest = null,
@@ -54,10 +63,10 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
     loadCatalogFromStorage()
   );
   const [stock, setStock] = useState<FertilizerStockItem[]>(() =>
-    loadFromDbStorage(DB_STORAGE_KEYS.STOCK, INITIAL_STOCK_ITEMS)
+    loadFarmStock(farmId)
   );
   const [movements, setMovements] = useState<StockMovement[]>(() =>
-    loadFromDbStorage(DB_STORAGE_KEYS.MOVEMENTS, INITIAL_STOCK_MOVEMENTS)
+    loadFarmMovements(farmId)
   );
   const [rules, setRules] = useState<CompatibilityRule[]>(() =>
     loadFromDbStorage(DB_STORAGE_KEYS.COMPATIBILITY, INITIAL_COMPATIBILITY_RULES)
@@ -67,8 +76,8 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
   );
 
   useEffect(() => saveToDbStorage(DB_STORAGE_KEYS.CATALOG, catalog), [catalog]);
-  useEffect(() => saveToDbStorage(DB_STORAGE_KEYS.STOCK, stock), [stock]);
-  useEffect(() => saveToDbStorage(DB_STORAGE_KEYS.MOVEMENTS, movements), [movements]);
+  useEffect(() => saveFarmStock(farmId, stock), [farmId, stock]);
+  useEffect(() => saveFarmMovements(farmId, movements), [farmId, movements]);
   useEffect(() => saveToDbStorage(DB_STORAGE_KEYS.COMPATIBILITY, rules), [rules]);
   useEffect(() => saveToDbStorage(DB_STORAGE_KEYS.PRICES, prices), [prices]);
 
@@ -380,31 +389,43 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
         </div>
       </div>
 
-      {/* 4 Databases Tab Switcher */}
-      <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-full lg:w-fit">
-        {tabs.map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                setActiveTab(tab.id);
-                onTabChange?.(tab.id);
-              }}
-              className={`px-3.5 py-2 text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 ${
-                isActive
-                  ? 'bg-white text-emerald-700 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <span>{tab.label}</span>
-              <span className={`text-xs tabular-nums ${isActive ? 'text-emerald-600' : 'text-slate-400'}`}>
-                ({tab.count})
-              </span>
-            </button>
-          );
-        })}
+      {/* 4 Databases Tab Switcher + Scope Indicator */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-full lg:w-fit">
+          {tabs.map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  onTabChange?.(tab.id);
+                }}
+                className={`px-3.5 py-2 text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 ${
+                  isActive
+                    ? 'bg-white text-emerald-700 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span className={`text-xs tabular-nums ${isActive ? 'text-emerald-600' : 'text-slate-400'}`}>
+                  ({tab.count})
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="text-xs font-medium text-slate-500 whitespace-nowrap">
+          {activeTab === 'stock' ? (
+            <span className="text-emerald-700 font-semibold">
+              {t('farmScopedDbNotice', lang, { name: farmName || '' })}
+            </span>
+          ) : (
+            <span>{t('farmSharedDbNotice', lang)}</span>
+          )}
+        </div>
       </div>
 
       {/* Active Database Panel */}

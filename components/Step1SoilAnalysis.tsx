@@ -5,12 +5,14 @@ import { StyledFormField } from './StyledFormField';
 import { DropdownButton, DropdownAction } from './SaveButtonDropdown';
 import { FormulaAdvisorSection } from './FormulaAdvisorSection';
 import { Language, t } from '../i18n';
+import { DEFAULT_FARM_ID, getFarmSoilDraftStorageKey } from '../utils/farmProfiles';
 
 interface Step1Props {
     onNext: () => void;
     onBack?: () => void;
     data: FormData;
     onDataChange: (newData: Partial<FormData>) => void;
+    farmId?: string;
     lang: Language;
 }
 
@@ -39,8 +41,6 @@ interface SavedSoilSnapshot extends SoilValues {
 }
 
 type FeedbackType = 'saved' | 'loaded' | 'copied' | 'reset' | 'cleared' | 'error';
-
-const LOCAL_STORAGE_KEY = 'savedSoilAnalysisData';
 
 const DEFAULT_SOIL_VALUES: SoilValues = {
     nitrogenAnalysis: '5',
@@ -108,9 +108,9 @@ function areSoilValuesEqual(a: SoilValues, b: SoilValues): boolean {
     return SOIL_KEYS.every((key) => String(a[key] ?? '').trim() === String(b[key] ?? '').trim());
 }
 
-function readSavedSnapshot(): SavedSoilSnapshot | null {
+function readSavedSnapshot(storageKey: string): SavedSoilSnapshot | null {
     try {
-        const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+        const raw = localStorage.getItem(storageKey);
         if (!raw) return null;
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -158,8 +158,9 @@ const SavedCheckIcon = () => (
     </svg>
 );
 
-export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, onDataChange, lang }) => {
-    const [savedSnapshot, setSavedSnapshot] = useState<SavedSoilSnapshot | null>(() => readSavedSnapshot());
+export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, onDataChange, farmId = DEFAULT_FARM_ID, lang }) => {
+    const storageKey = getFarmSoilDraftStorageKey(farmId);
+    const [savedSnapshot, setSavedSnapshot] = useState<SavedSoilSnapshot | null>(() => readSavedSnapshot(storageKey));
     const [justSaved, setJustSaved] = useState(false);
     const [feedback, setFeedback] = useState<{ type: FeedbackType; message: string } | null>(null);
 
@@ -311,7 +312,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, 
                 ...currentSoilValues,
                 savedAt: new Date().toISOString(),
             };
-            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(snapshot));
+            localStorage.setItem(storageKey, JSON.stringify(snapshot));
             setSavedSnapshot(snapshot);
             setJustSaved(true);
             if (justSavedTimerRef.current) window.clearTimeout(justSavedTimerRef.current);
@@ -327,15 +328,15 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, 
 
     const handleLoadData = () => {
         try {
-            const loaded = readSavedSnapshot();
+            const loaded = readSavedSnapshot(storageKey);
             if (loaded) {
                 onDataChange(extractSoilValues(loaded));
                 setSavedSnapshot(loaded);
                 showFeedback('loaded', t('dataLoadedSuccess', lang));
             } else {
-                const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+                const raw = localStorage.getItem(storageKey);
                 if (raw) {
-                    localStorage.removeItem(LOCAL_STORAGE_KEY);
+                    localStorage.removeItem(storageKey);
                     setSavedSnapshot(null);
                     showFeedback('error', t('dataLoadInvalid', lang));
                 } else {
@@ -344,7 +345,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, 
             }
         } catch (error) {
             console.error('Failed to load saved soil analysis data from localStorage', error);
-            localStorage.removeItem(LOCAL_STORAGE_KEY);
+            localStorage.removeItem(storageKey);
             setSavedSnapshot(null);
             showFeedback('error', t('dataLoadError', lang));
         }
@@ -402,7 +403,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, 
 
     const handleClearSaved = () => {
         try {
-            localStorage.removeItem(LOCAL_STORAGE_KEY);
+            localStorage.removeItem(storageKey);
             setSavedSnapshot(null);
             setJustSaved(false);
             showFeedback('cleared', t('dataClearedSuccess', lang));

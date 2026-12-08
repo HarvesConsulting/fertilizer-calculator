@@ -29,10 +29,10 @@ import {
   getCompatibilityStatus,
   INITIAL_COMPATIBILITY_RULES,
   INITIAL_PRICE_ITEMS,
-  INITIAL_STOCK_ITEMS,
   loadCatalogFromStorage,
   loadFromDbStorage,
 } from '../data/fertilizerDatabases';
+import { DEFAULT_FARM_ID, loadFarmStock } from '../utils/farmProfiles';
 import { calculateNutrientNeeds } from '../utils/nutrientCalculations';
 import {
   calculateFertigationPlan,
@@ -65,6 +65,8 @@ export interface ActiveAnalysisSystem {
 
 interface NutritionAnalysisViewProps {
   lang: Language;
+  farmId?: string;
+  farmName?: string;
   reports: SavedReport[];
   onOpenConstructor: () => void;
   onParsePrices: (targets: PriceParseTarget[], label?: string) => void;
@@ -772,6 +774,8 @@ export function savedReportToAnalysisSystem(
 
 export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
   lang,
+  farmId = DEFAULT_FARM_ID,
+  farmName,
   reports,
   onOpenConstructor,
   onParsePrices,
@@ -780,9 +784,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
   const loc = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
 
   const [catalog] = useState<FertilizerCatalogItem[]>(() => loadCatalogFromStorage());
-  const [stockItems] = useState<FertilizerStockItem[]>(() =>
-    loadFromDbStorage(DB_STORAGE_KEYS.STOCK, INITIAL_STOCK_ITEMS)
-  );
+  const [stockItems] = useState<FertilizerStockItem[]>(() => loadFarmStock(farmId));
   const [priceItems] = useState<FertilizerPriceItem[]>(() =>
     loadFromDbStorage(DB_STORAGE_KEYS.PRICES, INITIAL_PRICE_ITEMS)
   );
@@ -1144,7 +1146,14 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 pb-5">
         <div className="space-y-1 max-w-3xl">
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">{t('analysisTitle', lang)}</h2>
+          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+            {t('analysisTitle', lang)}
+            {farmName && (
+              <span className="text-base font-semibold text-emerald-700 ml-2">
+                · {farmName}
+              </span>
+            )}
+          </h2>
           <p className="text-sm text-slate-600">{t('analysisSubtitle', lang)}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">

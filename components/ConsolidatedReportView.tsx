@@ -15,6 +15,8 @@ import {
 interface ConsolidatedReportViewProps {
   reports: SavedReport[];
   initialSelectedIds: Set<string>;
+  farmId?: string;
+  farmName?: string;
   onBack: () => void;
   lang: Language;
 }
@@ -22,6 +24,8 @@ interface ConsolidatedReportViewProps {
 export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
   reports,
   initialSelectedIds,
+  farmId,
+  farmName,
   onBack,
   lang,
 }) => {
@@ -51,8 +55,10 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
     return buildConsolidatedReport(selectedReports, lang, {
       deductStock,
       priceOverrides,
+      farmId,
+      farmName,
     });
-  }, [selectedReports, lang, deductStock, priceOverrides, dbVersion]);
+  }, [selectedReports, lang, deductStock, priceOverrides, dbVersion, farmId, farmName]);
 
   const toggleReport = (id: string) => {
     setSelectedIds((prev) => {
@@ -559,8 +565,11 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
                 {t('consolidatedBannerSubtitle', lang)}
               </div>
             </div>
-            <div className="text-xs text-emerald-50 font-medium tabular-nums">
-              {t('consolidatedGeneratedOn', lang)}: {docData.generatedAtLabel}
+            <div className="text-xs text-emerald-50 font-medium tabular-nums text-left sm:text-right">
+              {farmName && <div className="font-bold text-white">{farmName}</div>}
+              <div>
+                {t('consolidatedGeneratedOn', lang)}: {docData.generatedAtLabel}
+              </div>
             </div>
           </div>
 

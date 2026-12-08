@@ -221,3 +221,12 @@ export interface PriceParseRequest {
   nonce: number;
 }
 
+export interface FarmProfile {
+  id: string;
+  name: string;
+  region?: string;
+  notes?: string;
+  createdAt: string;
+}
+
+

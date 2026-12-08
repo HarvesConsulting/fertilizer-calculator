@@ -6,6 +6,8 @@ import { ConsolidatedReportView } from './ConsolidatedReportView';
 
 interface ReportsListProps {
     reports: SavedReport[];
+    farmId?: string;
+    farmName?: string;
     onView: (report: SavedReport) => void;
     onDelete: (id: string) => void;
     onNewCalculation: () => void;
@@ -25,6 +27,8 @@ const formatDate = (dateString: string, lang: Language) => {
 
 export const ReportsList: React.FC<ReportsListProps> = ({
     reports,
+    farmId,
+    farmName,
     onView,
     onDelete,
     onNewCalculation,
@@ -82,6 +86,8 @@ export const ReportsList: React.FC<ReportsListProps> = ({
             <ConsolidatedReportView
                 reports={reports}
                 initialSelectedIds={selectedIds}
+                farmId={farmId}
+                farmName={farmName}
                 onBack={() => setShowConsolidated(false)}
                 lang={lang}
             />
@@ -105,6 +111,11 @@ export const ReportsList: React.FC<ReportsListProps> = ({
                 <div>
                     <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
                         {t('myReports', lang)}
+                        {farmName && (
+                            <span className="text-base font-semibold text-emerald-700 ml-2">
+                                · {farmName}
+                            </span>
+                        )}
                     </h2>
                     <p className="text-xs text-slate-500 mt-0.5">
                         {t('consolidatedDocButtonHint', lang)}

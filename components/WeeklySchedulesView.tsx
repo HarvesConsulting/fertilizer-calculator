@@ -7,9 +7,15 @@ import {
   savedReportToAnalysisSystem,
 } from './NutritionAnalysisView';
 import { Language } from '../i18n';
+import {
+  DEFAULT_FARM_ID,
+  getFarmScheduleOverridesStorageKey,
+} from '../utils/farmProfiles';
 
 interface WeeklySchedulesViewProps {
   lang: Language;
+  farmId?: string;
+  farmName?: string;
   reports: SavedReport[];
   onOpenConstructor: () => void;
   onOpenAnalysis: () => void;
@@ -64,8 +70,6 @@ interface IsoWeekBucket {
     totalKg: number;
   }[];
 }
-
-const OVERRIDES_STORAGE_KEY = 'agro-schedule-overrides-v1';
 
 const UK_WEEKDAYS = ['нд', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
 const EN_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -211,9 +215,9 @@ function formatCatalogComposition(item: FertilizerCatalogItem | undefined): stri
   return parts.join(' · ');
 }
 
-function loadOverrides(): Record<string, ScheduleOverride> {
+function loadOverrides(storageKey: string): Record<string, ScheduleOverride> {
   try {
-    const raw = localStorage.getItem(OVERRIDES_STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed : {};
@@ -224,24 +228,27 @@ function loadOverrides(): Record<string, ScheduleOverride> {
 
 export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
   lang,
+  farmId = DEFAULT_FARM_ID,
+  farmName,
   reports,
   onOpenConstructor,
   onOpenAnalysis,
 }) => {
   const loc: 'uk' | 'en' | 'es' = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
+  const overridesStorageKey = getFarmScheduleOverridesStorageKey(farmId);
 
   const [catalog] = useState<FertilizerCatalogItem[]>(() => loadCatalogFromStorage());
   const [overrides, setOverrides] = useState<Record<string, ScheduleOverride>>(() =>
-    loadOverrides()
+    loadOverrides(overridesStorageKey)
   );
 
   useEffect(() => {
     try {
-      localStorage.setItem(OVERRIDES_STORAGE_KEY, JSON.stringify(overrides));
+      localStorage.setItem(overridesStorageKey, JSON.stringify(overrides));
     } catch (err) {
       console.error('Failed to persist schedule overrides', err);
     }
-  }, [overrides]);
+  }, [overridesStorageKey, overrides]);
 
   // Filters & search
   const [fieldFilter, setFieldFilter] = useState<string>('all');
@@ -760,6 +767,11 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
           {loc === 'uk'
             ? 'Календарний графік внесення добрив'
             : 'Weekly Fertilizer Application Schedule'}
+          {farmName && (
+            <span className="text-base font-semibold text-emerald-700 ml-2">
+              · {farmName}
+            </span>
+          )}
         </h2>
         <p className="text-sm text-slate-600 max-w-xl mx-auto">
           {loc === 'uk'
