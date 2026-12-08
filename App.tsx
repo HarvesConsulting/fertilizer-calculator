@@ -32,6 +32,7 @@ import {
     type SyncSummary,
 } from './utils/cloudSync';
 import {
+    getCultureDisplayName,
     getEffectiveBaseCultureParams,
     getEffectiveCultures,
     loadCropReferenceStorage,
@@ -170,6 +171,7 @@ function App() {
     const [results, setResults] = useState<CalculationResults | null>(null);
     const [groupResults, setGroupResults] = useState<(CalculationResults | null)[]>([]);
     const [calculationType, setCalculationType] = useState<'basic' | 'fertigation' | 'full' | null>(null);
+    const [editingReportId, setEditingReportId] = useState<string | null>(null);
 
     // Single mode states
     const [springFertilizer, setSpringFertilizer] = useState<SpringFertilizer>(createInitialSpringFertilizer());
@@ -495,11 +497,15 @@ function App() {
     };
 
     const updateCurrentAnalysis = (data: Partial<FormData>) => {
+        const nextFormData = { ...currentFormData, ...data };
         setAnalyses(prev => {
             const newAnalyses = [...prev];
             newAnalyses[activeAnalysisIndex] = { ...newAnalyses[activeAnalysisIndex], ...data };
             return newAnalyses;
         });
+        if (analysisMode !== 'group' && results && nextFormData.culture && nextFormData.plannedYield) {
+            setResults(calculateNutrientNeeds(nextFormData, ratioSettings));
+        }
     };
 
     const handleNext = () => {
@@ -548,6 +554,7 @@ function App() {
         setResults(null);
         setGroupResults([]);
         setCalculationType(null);
+        setEditingReportId(null);
         setSpringFertilizer(createInitialSpringFertilizer());
         setNitrogenFertilizer('ammonium-nitrate');
         setPotassiumFertilizer('potassium-sulfate');
@@ -822,9 +829,17 @@ function App() {
         currentFertigationRatios,
     ]);
 
+    const editingReport = useMemo(
+        () =>
+            editingReportId && analysisMode !== 'group'
+                ? reports.find(r => r.id === editingReportId) || null
+                : null,
+        [editingReportId, analysisMode, reports]
+    );
+
     const isCurrentSavedToHistory = useMemo(() => {
         if (!currentReportSignature || analysisMode === 'group') return false;
-        return reports.some((r) =>
+        const getReportSignature = (r: SavedReport) =>
             JSON.stringify({
                 formData: r.formData,
                 results: r.results,
@@ -837,12 +852,49 @@ function App() {
                 complexFertilizer: r.complexFertilizer || createInitialComplexFertilizer(),
                 springFertilizerRate: r.springFertilizerRate ?? null,
                 fertigationRatios: r.fertigationRatios ?? null,
-            }) === currentReportSignature
-        );
-    }, [currentReportSignature, analysisMode, reports]);
+            });
+        if (editingReport) {
+            return getReportSignature(editingReport) === currentReportSignature;
+        }
+        return reports.some(r => getReportSignature(r) === currentReportSignature);
+    }, [currentReportSignature, analysisMode, reports, editingReport]);
 
     const handleSaveToHistory = () => {
         if (!results || !calculationType) return;
+        const freshResults =
+            currentFormData.culture && currentFormData.plannedYield
+                ? calculateNutrientNeeds(currentFormData, ratioSettings)
+                : results;
+        setResults(freshResults);
+
+        if (editingReport) {
+            if (isCurrentSavedToHistory) {
+                showToast(t('reportUpdatedSuccess', language), 'success');
+                return;
+            }
+            const updatedReport: SavedReport = {
+                id: editingReport.id,
+                timestamp: new Date().toISOString(),
+                formData: { ...currentFormData },
+                results: freshResults,
+                calculationType,
+                springFertilizer,
+                nitrogenFertilizer,
+                potassiumFertilizer,
+                basicFertilizers,
+                selectedAmendment,
+                complexFertilizer,
+                springFertilizerRate,
+                fertigationRatios: currentFertigationRatios,
+            };
+            setReports(prev => prev.map(r => (r.id === editingReport.id ? updatedReport : r)));
+            if (cloudUser?.uid && activeFarm) {
+                runCloudWrite(pushReportToCloud(cloudUser.uid, activeFarm, updatedReport));
+            }
+            showToast(t('reportUpdatedSuccess', language), 'success');
+            return;
+        }
+
         if (isCurrentSavedToHistory) {
             showToast(t('saveToHistorySuccess', language), 'success');
             return;
@@ -850,8 +902,8 @@ function App() {
         const newReport: SavedReport = {
             id: Date.now().toString(),
             timestamp: new Date().toISOString(),
-            formData: currentFormData,
-            results,
+            formData: { ...currentFormData },
+            results: freshResults,
             calculationType,
             springFertilizer,
             nitrogenFertilizer,
@@ -863,6 +915,7 @@ function App() {
             fertigationRatios: currentFertigationRatios,
         };
         setReports(prev => [newReport, ...prev]);
+        setEditingReportId(newReport.id);
         if (cloudUser?.uid && activeFarm) {
             runCloudWrite(pushReportToCloud(cloudUser.uid, activeFarm, newReport));
         }
@@ -870,9 +923,11 @@ function App() {
     };
 
     const handleEditReport = (report: SavedReport) => {
+        const existsInSaved = reports.some(r => r.id === report.id);
+        setEditingReportId(existsInSaved ? report.id : null);
         setMainView('calculator');
         setAnalysisMode('single');
-        setAnalyses([report.formData]);
+        setAnalyses([{ ...report.formData }]);
         setActiveAnalysisIndex(0);
         setResults(report.results);
         setCalculationType(report.calculationType);
@@ -886,6 +941,15 @@ function App() {
         setCurrentStep(4);
         setSelectedReport(null);
         pushHistory({ mainView: 'calculator', analysisMode: 'single', calculatorStep: 4, selectedReportId: null });
+    };
+
+    const handleStepperClick = (targetStep: number) => {
+        if (targetStep === currentStep) return;
+        if (targetStep >= 3 && analysisMode !== 'group' && currentFormData.culture && currentFormData.plannedYield) {
+            setResults(calculateNutrientNeeds(currentFormData, ratioSettings));
+        }
+        setCurrentStep(targetStep);
+        pushHistory({ mainView: 'calculator', analysisMode: analysisMode || 'single', calculatorStep: targetStep });
     };
 
     const handleLoadProject = (project: AgroProject) => {
@@ -1745,9 +1809,59 @@ function App() {
                             </div>
                         )}
 
+                        {editingReport && (
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-xl border border-emerald-200 bg-emerald-50/70">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                    <span className="h-8 w-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                                        </svg>
+                                    </span>
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-semibold text-emerald-700 uppercase tracking-wide">
+                                            {t('editingSavedReportBanner', language)}
+                                        </p>
+                                        <p className="text-sm font-bold text-slate-900 truncate">
+                                            {editingReport.formData.fieldName
+                                                ? `${editingReport.formData.fieldName} (${getCultureDisplayName(editingReport.formData.culture, language)})`
+                                                : getCultureDisplayName(editingReport.formData.culture, language)}
+                                            {editingReport.formData.hybridName ? ` · ${editingReport.formData.hybridName}` : ''}
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setSelectedReport(null);
+                                            navigateTo('reports');
+                                        }}
+                                        className="px-3 py-1.5 rounded-lg border border-emerald-200 bg-white text-emerald-800 hover:bg-emerald-50 text-xs font-semibold transition-colors whitespace-nowrap"
+                                    >
+                                        {t('backToSavedReports', language)}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={startNewConstructor}
+                                        className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold transition-colors whitespace-nowrap"
+                                    >
+                                        + {t('newCalculationButton', language)}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
                         <Stepper
                             currentStep={currentStep}
                             steps={[t('step1', language), t('step2', language), t('step3', language), t('step4', language)]}
+                            onStepClick={handleStepperClick}
+                            maxClickableStep={
+                                analysisMode !== 'group' && results && calculationType
+                                    ? 4
+                                    : analysisMode !== 'group' && results
+                                      ? 3
+                                      : currentStep
+                            }
                         />
 
                         <div className="mt-6">
@@ -1790,6 +1904,7 @@ function App() {
                                     cultureParams={currentCultureParams}
                                     onSaveToHistory={handleSaveToHistory}
                                     isSavedToHistory={isCurrentSavedToHistory}
+                                    isEditingSavedReport={Boolean(editingReport)}
                                     springFertilizer={
                                         analysisMode === 'group'
                                             ? (groupFertilizerSelections[activeAnalysisIndex]?.springFertilizer || createInitialSpringFertilizer())
@@ -1956,8 +2071,12 @@ function App() {
                                 setSelectedReport(rep);
                                 pushHistory({ mainView: 'reports', selectedReportId: rep.id });
                             }}
+                            onEdit={handleEditReport}
                             onDelete={id => {
                                 setReports(reports.filter(r => r.id !== id));
+                                if (editingReportId === id) {
+                                    setEditingReportId(null);
+                                }
                                 if (cloudUser?.uid) {
                                     runCloudWrite(deleteReportFromCloud(cloudUser.uid, activeFarm.id, id));
                                 }

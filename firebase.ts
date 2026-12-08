@@ -21,18 +21,38 @@ const localConfig = (
     | undefined
 )?.default;
 
+const projectId = (
+  localConfig?.projectId ||
+  import.meta.env.VITE_FIREBASE_PROJECT_ID ||
+  ''
+).trim();
+
+const envDatabaseId = (
+  import.meta.env.VITE_FIREBASE_DATABASE_ID ||
+  import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
+  ''
+).trim();
+
+const resolvedDatabaseId = (
+  localConfig?.firestoreDatabaseId ||
+  (envDatabaseId && envDatabaseId !== projectId ? envDatabaseId : '') ||
+  '(default)'
+).trim();
+
+if (!localConfig?.firestoreDatabaseId && envDatabaseId && envDatabaseId === projectId) {
+  console.warn(
+    'VITE_FIREBASE_DATABASE_ID matches projectId; please set it to your Firestore database ID (firestoreDatabaseId), not projectId.'
+  );
+}
+
 const firebaseConfig: FirebaseAppletConfig = {
-  apiKey: (import.meta.env.VITE_FIREBASE_API_KEY || localConfig?.apiKey || '').trim(),
-  authDomain: (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || localConfig?.authDomain || '').trim(),
-  projectId: (import.meta.env.VITE_FIREBASE_PROJECT_ID || localConfig?.projectId || '').trim(),
-  storageBucket: (import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || localConfig?.storageBucket || '').trim(),
-  messagingSenderId: (import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || localConfig?.messagingSenderId || '').trim(),
-  appId: (import.meta.env.VITE_FIREBASE_APP_ID || localConfig?.appId || '').trim(),
-  firestoreDatabaseId: (
-    import.meta.env.VITE_FIREBASE_DATABASE_ID ||
-    localConfig?.firestoreDatabaseId ||
-    '(default)'
-  ).trim(),
+  apiKey: (localConfig?.apiKey || import.meta.env.VITE_FIREBASE_API_KEY || '').trim(),
+  authDomain: (localConfig?.authDomain || import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '').trim(),
+  projectId,
+  storageBucket: (localConfig?.storageBucket || import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '').trim(),
+  messagingSenderId: (localConfig?.messagingSenderId || import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '').trim(),
+  appId: (localConfig?.appId || import.meta.env.VITE_FIREBASE_APP_ID || '').trim(),
+  firestoreDatabaseId: resolvedDatabaseId,
 };
 
 export const IS_FIREBASE_CONFIGURED = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);

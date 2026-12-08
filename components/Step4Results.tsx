@@ -22,6 +22,7 @@ interface Step4Props {
     cultureParams: CultureParams;
     onSaveToHistory: () => void;
     isSavedToHistory?: boolean;
+    isEditingSavedReport?: boolean;
     springFertilizer: SpringFertilizer;
     setSpringFertilizer: React.Dispatch<React.SetStateAction<SpringFertilizer>>;
     nitrogenFertilizer: string;
@@ -75,6 +76,7 @@ export const Step4Results: React.FC<Step4Props> = ({
     cultureParams,
     onSaveToHistory,
     isSavedToHistory = false,
+    isEditingSavedReport = false,
     springFertilizer,
     setSpringFertilizer,
     nitrogenFertilizer,
@@ -373,11 +375,21 @@ export const Step4Results: React.FC<Step4Props> = ({
                                 className={`flex items-center justify-center gap-2 font-semibold py-2.5 px-5 rounded-lg transition-colors whitespace-nowrap ${
                                     isSavedToHistory
                                         ? 'bg-emerald-600 text-white hover:bg-emerald-700 ring-2 ring-emerald-200'
-                                        : 'bg-slate-800 text-white hover:bg-slate-900'
+                                        : isEditingSavedReport
+                                          ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm'
+                                          : 'bg-slate-800 text-white hover:bg-slate-900'
                                 }`}
                             >
                                 {isSavedToHistory ? <CheckIcon /> : <HistoryIcon />}
-                                <span>{isSavedToHistory ? t('savedToHistory', lang) : t('saveToHistory', lang)}</span>
+                                <span>
+                                    {isEditingSavedReport
+                                        ? isSavedToHistory
+                                            ? t('changesSaved', lang)
+                                            : t('saveChanges', lang)
+                                        : isSavedToHistory
+                                          ? t('savedToHistory', lang)
+                                          : t('saveToHistory', lang)}
+                                </span>
                             </button>
                         </>
                     )}
