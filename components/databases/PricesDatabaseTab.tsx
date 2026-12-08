@@ -32,6 +32,7 @@ interface PricesDatabaseTabProps {
     }
   ) => void;
   onDeletePrice: (id: string) => void;
+  onImportPrices?: (items: FertilizerPriceItem[]) => void;
   lang: Language;
   parseRequest?: PriceParseRequest | null;
   analysisTargets?: PriceParseTarget[];
@@ -76,6 +77,98 @@ function getSafeExternalUrl(raw?: string): string | null {
   } catch {
     return null;
   }
+}
+
+async function readApiJson(resp: Response): Promise<{ data: any; isJson: boolean }> {
+  const rawText = await resp.text();
+  if (!rawText.trim()) {
+    return { data: null, isJson: false };
+  }
+  try {
+    return { data: JSON.parse(rawText), isJson: true };
+  } catch {
+    return { data: null, isJson: false };
+  }
+}
+
+function buildApiErrorMessage(resp: Response, data: any, isJson: boolean, loc: 'uk' | 'en' | 'es'): string {
+  if (isJson && typeof data?.error === 'string' && data.error.trim()) {
+    return data.error.trim();
+  }
+  if (resp.status === 404) {
+    return loc === 'uk'
+      ? 'Серверний API парсингу (/api/prices/*) недоступний на цьому деплої (404). Оновіть деплой з файлами api/ та vercel.json.'
+      : 'Price parsing API (/api/prices/*) is unavailable on this deployment (404).';
+  }
+  if (resp.status === 504 || resp.status === 408) {
+    return loc === 'uk'
+      ? 'Перевищено час очікування відповіді від сайтів постачальників (504). Спробуйте обрати менше позицій за один раз (3–5 добрив).'
+      : 'Request timed out (504). Try searching fewer fertilizers at once.';
+  }
+  return loc === 'uk'
+    ? `Сервер парсингу повернув помилку (${resp.status}). Спробуйте ще раз або введіть ціну вручну.`
+    : `Parser server returned an error (${resp.status}).`;
+}
+
+function sanitizeImportedPriceItems(rawList: unknown): FertilizerPriceItem[] {
+  if (!Array.isArray(rawList)) return [];
+  const validCurrencies = new Set<CurrencyCode>(['UAH', 'USD', 'EUR']);
+  const today = new Date().toISOString().slice(0, 10);
+  const result: FertilizerPriceItem[] = [];
+
+  for (let i = 0; i < rawList.length && result.length < 500; i += 1) {
+    const raw = rawList[i] as any;
+    if (!raw || typeof raw !== 'object') continue;
+    const fertilizerId = typeof raw.fertilizerId === 'string' ? raw.fertilizerId.trim().slice(0, 120) : '';
+    const supplier = typeof raw.supplier === 'string' ? raw.supplier.trim().slice(0, 140) : '';
+    const priceNum = Number(raw.currentPricePerTon);
+    if (!fertilizerId || !supplier || !Number.isFinite(priceNum) || priceNum <= 0) continue;
+
+    const currency: CurrencyCode = validCurrencies.has(raw.currency) ? raw.currency : 'UAH';
+    const updatedAt =
+      typeof raw.updatedAt === 'string' && /^\d{4}-\d{2}-\d{2}/.test(raw.updatedAt)
+        ? raw.updatedAt.slice(0, 10)
+        : today;
+    const sourceType: PriceSourceType = raw.sourceType === 'web_parsed' ? 'web_parsed' : 'manual';
+    const safeUrl = getSafeExternalUrl(typeof raw.sourceUrl === 'string' ? raw.sourceUrl : undefined) || undefined;
+
+    const rawHistory = Array.isArray(raw.history) ? raw.history : [];
+    const cleanHistory = rawHistory
+      .filter((h: any) => h && Number.isFinite(Number(h.price)) && Number(h.price) > 0)
+      .slice(-60)
+      .map((h: any) => ({
+        date:
+          typeof h.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(h.date)
+            ? h.date.slice(0, 10)
+            : updatedAt,
+        price: Math.round(Number(h.price)),
+        supplier: typeof h.supplier === 'string' && h.supplier.trim() ? h.supplier.trim().slice(0, 140) : supplier,
+        sourceType: (h.sourceType === 'web_parsed' ? 'web_parsed' : 'manual') as PriceSourceType,
+        sourceUrl: getSafeExternalUrl(typeof h.sourceUrl === 'string' ? h.sourceUrl : undefined) || undefined,
+        packagingInfo: typeof h.packagingInfo === 'string' ? h.packagingInfo.slice(0, 160) : undefined,
+      }));
+
+    result.push({
+      id: `price-imp-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+      fertilizerId,
+      supplier,
+      currency,
+      currentPricePerTon: Math.round(priceNum),
+      updatedAt,
+      sourceType,
+      sourceUrl: safeUrl,
+      sourceTitle: typeof raw.sourceTitle === 'string' ? raw.sourceTitle.slice(0, 200) : undefined,
+      packagingInfo: typeof raw.packagingInfo === 'string' ? raw.packagingInfo.slice(0, 160) : undefined,
+      lastParsedAt: typeof raw.lastParsedAt === 'string' ? raw.lastParsedAt.slice(0, 40) : undefined,
+      notes: typeof raw.notes === 'string' ? raw.notes.slice(0, 300) : undefined,
+      history:
+        cleanHistory.length > 0
+          ? cleanHistory
+          : [{ date: updatedAt, price: Math.round(priceNum), supplier, sourceType, sourceUrl: safeUrl }],
+    });
+  }
+
+  return result;
 }
 
 function getDomainLabel(raw?: string): string {
@@ -163,6 +256,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
   onUpsertPrice,
   onLogPriceUpdate,
   onDeletePrice,
+  onImportPrices,
   lang,
   parseRequest = null,
   analysisTargets = [],
@@ -223,6 +317,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
 
   const lastHandledNonceRef = useRef<number>(0);
   const searchSeqRef = useRef<number>(0);
+  const importFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const catalogMap = useMemo(() => {
     const map = new Map<string, FertilizerCatalogItem>();
@@ -415,9 +510,9 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
           catalog: catalog.map((c) => ({ id: c.id, name: c.name })),
         }),
       });
-      const data = await resp.json();
-      if (!resp.ok) {
-        setParseFeedback({ type: 'error', text: data?.error || 'Не вдалося розпарсити сторінку.' });
+      const { data, isJson } = await readApiJson(resp);
+      if (!resp.ok || !isJson) {
+        setParseFeedback({ type: 'error', text: buildApiErrorMessage(resp, data, isJson, loc) });
         return;
       }
 
@@ -492,11 +587,11 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
       });
       if (seq !== searchSeqRef.current) return;
 
-      const data = await resp.json();
+      const { data, isJson } = await readApiJson(resp);
       if (seq !== searchSeqRef.current) return;
 
-      if (!resp.ok) {
-        setParseFeedback({ type: 'error', text: data?.error || 'Не вдалося виконати веб-пошук цін.' });
+      if (!resp.ok || !isJson) {
+        setParseFeedback({ type: 'error', text: buildApiErrorMessage(resp, data, isJson, loc) });
         return;
       }
 
@@ -505,11 +600,15 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
       setWebSources(sources);
 
       if (offers.length === 0) {
+        const aiHintUk =
+          data?.aiFallbackEnabled === false
+            ? ' Якщо ви працюєте на Vercel, додайте змінну GEMINI_API_KEY у налаштуваннях проєкту Vercel (Environment Variables) для резервного AI-пошуку, або вставте пряме посилання на товар чи введіть ціну вручну.'
+            : ' Спробуйте вставити пряме посилання на інтернет-магазин або введіть ціну вручну.';
         setParseFeedback({
           type: 'info',
           text:
             loc === 'uk'
-              ? 'Веб-пошук не повернув конкретних прайсових цифр для обраних позицій. Спробуйте вставити пряме посилання на інтернет-магазин або введіть ціну вручну.'
+              ? `Веб-пошук не повернув конкретних прайсових цифр для обраних позицій.${aiHintUk}`
               : 'No concrete price quotes found via web search.',
         });
         return;
@@ -667,9 +766,9 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
           catalog: catalog.map((c) => ({ id: c.id, name: c.name })),
         }),
       });
-      const data = await resp.json();
-      if (!resp.ok) {
-        setParseFeedback({ type: 'error', text: data?.error || 'Не вдалося оновити ціну за URL.' });
+      const { data, isJson } = await readApiJson(resp);
+      if (!resp.ok || !isJson) {
+        setParseFeedback({ type: 'error', text: buildApiErrorMessage(resp, data, isJson, loc) });
         return;
       }
 
@@ -773,6 +872,61 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
     XLSX.writeFile(wb, 'baza_tsin_monitoryng.xlsx');
   };
 
+  const handleExportJson = () => {
+    const payload = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      prices,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `agro-prices-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportJsonFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !onImportPrices) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const rawArray = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.prices) ? parsed.prices : [];
+      const sanitized = sanitizeImportedPriceItems(rawArray);
+      if (sanitized.length === 0) {
+        setParseFeedback({
+          type: 'error',
+          text:
+            loc === 'uk'
+              ? 'У вибраному JSON-файлі не знайдено коректних записів цін.'
+              : 'No valid price records found in the selected JSON file.',
+        });
+        return;
+      }
+      onImportPrices(sanitized);
+      setParseFeedback({
+        type: 'success',
+        text:
+          loc === 'uk'
+            ? `Імпортовано записів цін: ${sanitized.length}.`
+            : `Imported ${sanitized.length} price record(s).`,
+      });
+    } catch {
+      setParseFeedback({
+        type: 'error',
+        text:
+          loc === 'uk'
+            ? 'Не вдалося прочитати JSON-файл. Перевірте формат файлу.'
+            : 'Failed to read JSON file.',
+      });
+    }
+  };
+
   const chartData = useMemo(() => {
     if (!selectedItem) return null;
     const sorted = [...selectedItem.history].sort((a, b) => a.date.localeCompare(b.date));
@@ -855,6 +1009,34 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
           >
             {loc === 'uk' ? 'Експорт XLSX' : 'Export XLSX'}
           </button>
+          <button
+            type="button"
+            onClick={handleExportJson}
+            disabled={prices.length === 0}
+            className="px-3 py-2 text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-300 rounded-lg transition-colors whitespace-nowrap"
+            title={loc === 'uk' ? 'Зберегти резервну копію бази цін у JSON' : 'Export prices backup as JSON'}
+          >
+            {loc === 'uk' ? 'Експорт JSON' : 'Export JSON'}
+          </button>
+          {onImportPrices && (
+            <>
+              <input
+                ref={importFileInputRef}
+                type="file"
+                accept="application/json,.json"
+                onChange={handleImportJsonFile}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => importFileInputRef.current?.click()}
+                className="px-3 py-2 text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg transition-colors whitespace-nowrap"
+                title={loc === 'uk' ? 'Завантажити базу цін із JSON-файлу' : 'Import prices from JSON backup'}
+              >
+                {loc === 'uk' ? 'Імпорт JSON' : 'Import JSON'}
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -1431,8 +1613,8 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
             </h4>
             <p className="text-sm text-slate-600">
               {loc === 'uk'
-                ? 'Щоб база містила лише достовірні актуальні дані, оберіть спосіб додавання: автоматичний парсинг із веб-ресурсів або ручне введення за прайсом постачальника.'
-                : 'Choose how to populate real prices: parse live web resources or enter supplier quotes manually.'}
+                ? 'База цін зберігається локально у браузері для поточного домену. Додайте актуальні ціни через веб-парсинг, вручну або імпортуйте раніше збережений JSON-файл.'
+                : 'Prices are stored locally per domain in this browser. Add live prices via web parsing, manual entry, or import a JSON backup.'}
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-3">
@@ -1450,6 +1632,15 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
             >
               {loc === 'uk' ? 'Ввести ціну вручну' : 'Enter Price Manually'}
             </button>
+            {onImportPrices && (
+              <button
+                type="button"
+                onClick={() => importFileInputRef.current?.click()}
+                className="px-4 py-2.5 text-sm font-semibold text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors"
+              >
+                {loc === 'uk' ? 'Імпортувати JSON' : 'Import JSON'}
+              </button>
+            )}
           </div>
         </div>
       ) : (

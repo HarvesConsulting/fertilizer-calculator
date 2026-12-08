@@ -356,6 +356,50 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
     setPrices((prev) => prev.filter((p) => p.id !== id));
   };
 
+  const handleImportPrices = (imported: FertilizerPriceItem[]) => {
+    if (!Array.isArray(imported) || imported.length === 0) return;
+    setPrices((prev) => {
+      const next = [...prev];
+      for (const incoming of imported) {
+        const keyFert = incoming.fertilizerId;
+        const keySupplier = incoming.supplier.trim().toLowerCase();
+        const keyCurrency = incoming.currency;
+        const idx = next.findIndex(
+          (p) =>
+            p.fertilizerId === keyFert &&
+            p.supplier.trim().toLowerCase() === keySupplier &&
+            p.currency === keyCurrency
+        );
+        if (idx === -1) {
+          next.unshift(incoming);
+        } else {
+          const existing = next[idx];
+          const mergedHistoryMap = new Map<string, FertilizerPriceItem['history'][number]>();
+          for (const pt of [...existing.history, ...incoming.history]) {
+            mergedHistoryMap.set(`${pt.date}::${pt.price}`, pt);
+          }
+          const mergedHistory = Array.from(mergedHistoryMap.values()).sort((a, b) =>
+            a.date.localeCompare(b.date)
+          );
+          const latest = mergedHistory[mergedHistory.length - 1];
+          next[idx] = {
+            ...existing,
+            currentPricePerTon: latest ? latest.price : incoming.currentPricePerTon,
+            updatedAt: latest ? latest.date : incoming.updatedAt,
+            sourceType: incoming.sourceType || existing.sourceType,
+            sourceUrl: incoming.sourceUrl ?? existing.sourceUrl,
+            sourceTitle: incoming.sourceTitle ?? existing.sourceTitle,
+            packagingInfo: incoming.packagingInfo ?? existing.packagingInfo,
+            lastParsedAt: incoming.lastParsedAt ?? existing.lastParsedAt,
+            notes: incoming.notes || existing.notes,
+            history: mergedHistory.length > 0 ? mergedHistory : existing.history,
+          };
+        }
+      }
+      return next;
+    });
+  };
+
   const tabs: { id: DatabaseTabId; label: string; count: number }[] = [
     {
       id: 'stock',
@@ -459,6 +503,7 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
             onUpsertPrice={handleUpsertPrice}
             onLogPriceUpdate={handleLogPriceUpdate}
             onDeletePrice={handleDeletePrice}
+            onImportPrices={handleImportPrices}
             lang={lang}
             parseRequest={priceParseRequest}
             analysisTargets={analysisFertilizerTargets}

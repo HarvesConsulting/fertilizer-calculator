@@ -24,6 +24,9 @@ export class PriceParserError extends Error {
   }
 }
 
+const PRIMARY_GEMINI_MODEL = 'gemini-4-hydrogen';
+const FALLBACK_GEMINI_MODEL = 'gemini-2.5-flash';
+
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey || apiKey === 'PLACEHOLDER_API_KEY') {
@@ -37,6 +40,44 @@ function getGeminiClient(): GoogleGenAI | null {
       },
     },
   });
+}
+
+export function isGeminiConfigured(): boolean {
+  return getGeminiClient() !== null;
+}
+
+function isModelNotFoundError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    msg.includes('404') ||
+    msg.includes('not_found') ||
+    msg.includes('not found') ||
+    msg.includes('is not supported')
+  );
+}
+
+async function generateGeminiContentWithFallback(
+  ai: GoogleGenAI,
+  contents: string,
+  config: Record<string, unknown>
+) {
+  const configuredModel = process.env.GEMINI_MODEL?.trim() || PRIMARY_GEMINI_MODEL;
+  try {
+    return await ai.models.generateContent({
+      model: configuredModel,
+      contents,
+      config,
+    });
+  } catch (err) {
+    if (configuredModel !== FALLBACK_GEMINI_MODEL && isModelNotFoundError(err)) {
+      return await ai.models.generateContent({
+        model: FALLBACK_GEMINI_MODEL,
+        contents,
+        config,
+      });
+    }
+    throw err;
+  }
 }
 
 function isBlockedIpv4(ip: string): boolean {
@@ -803,6 +844,15 @@ function sanitizeOffer(raw: any, fallbackUrl: string, fallbackTitle: string): Pa
     }
   }
 
+  let fallbackSupplier = 'Постачальник';
+  if (safeUrl) {
+    try {
+      fallbackSupplier = new URL(safeUrl).hostname.replace(/^www\./, '') || fallbackSupplier;
+    } catch {
+      // ignore invalid fallbackUrl
+    }
+  }
+
   return {
     productName: String(raw?.productName || 'Добриво').trim(),
     matchedFertilizerId:
@@ -814,7 +864,7 @@ function sanitizeOffer(raw: any, fallbackUrl: string, fallbackTitle: string): Pa
     unitLabel: String(raw?.unitLabel || (unitWeightKg === 1000 ? '1 т' : `${unitWeightKg} кг`)).trim(),
     unitWeightKg,
     currency: normalizeCurrency(raw?.currency),
-    supplier: String(raw?.supplier || new URL(safeUrl).hostname.replace(/^www\./, '')).trim(),
+    supplier: String(raw?.supplier || fallbackSupplier).trim(),
     sourceUrl: safeUrl,
     sourceTitle: String(raw?.sourceTitle || fallbackTitle).trim(),
     inStock: typeof raw?.inStock === 'boolean' ? raw.inStock : null,
@@ -826,7 +876,7 @@ function mapGeminiError(err: unknown): PriceParserError {
   const msg = err instanceof Error ? err.message : String(err);
   if (msg.includes('403') || msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID') || msg.includes('400')) {
     return new PriceParserError(
-      'Не вдалося авторизувати запит пошуку/парсингу. Перевірте налаштування ключа в Settings > Secrets.',
+      'Не вдалося авторизувати запит AI-парсингу. Перевірте налаштування змінної GEMINI_API_KEY на сервері.',
       502
     );
   }
@@ -836,7 +886,7 @@ function mapGeminiError(err: unknown): PriceParserError {
       429
     );
   }
-  return new PriceParserError(`Помилка веб-парсингу: ${msg}`, 502);
+  return new PriceParserError('Помилка під час AI-обробки сторінки. Спробуйте інше посилання або ручне введення.', 502);
 }
 
 const OFFER_ARRAY_SCHEMA = {
@@ -882,18 +932,18 @@ export async function parsePricesFromUrl(
   if ((fetched.status === 0 || fetched.status >= 400 || !fetched.html) && ai) {
     try {
       const catalogText = catalog.map((c) => `${c.id}: ${c.name}`).join('\n');
-      const res = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `Прочитай веб-сторінку ${safeUrl.toString()} і витягни ТІЛЬКИ реальні ціни на добрива, які реально вказані на цій сторінці.
+      const res = await generateGeminiContentWithFallback(
+        ai,
+        `Прочитай веб-сторінку ${safeUrl.toString()} і витягни ТІЛЬКИ реальні ціни на добрива, які реально вказані на цій сторінці.
 Не вигадуй цін! Якщо ціни немає або сторінка недоступна — поверни порожній масив.
 Каталог добрив для зіставлення ID:
 ${catalogText}`,
-        config: {
+        {
           tools: [{ urlContext: {} }],
           responseMimeType: 'application/json',
           responseSchema: OFFER_ARRAY_SCHEMA,
-        },
-      });
+        }
+      );
       const rawOffers = JSON.parse((res.text ?? '[]').trim());
       const offers = (Array.isArray(rawOffers) ? rawOffers : [])
         .map((o) => sanitizeOffer(o, safeUrl.toString(), safeUrl.hostname))
@@ -958,13 +1008,9 @@ JSON-LD: ${ctx.jsonLdSnippets.join('\n').slice(0, 4000)}
 Вміст сторінки:
 ${ctx.cleanText}`;
 
-      const res = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: OFFER_ARRAY_SCHEMA,
-        },
+      const res = await generateGeminiContentWithFallback(ai, prompt, {
+        responseMimeType: 'application/json',
+        responseSchema: OFFER_ARRAY_SCHEMA,
       });
 
       const parsedJson = JSON.parse((res.text ?? '[]').trim());
@@ -1285,12 +1331,132 @@ async function searchSingleQueryAcrossMarketplaces(
   return { offers: unique, sources };
 }
 
+function extractJsonArrayFromText(rawText: string): unknown[] {
+  const trimmed = rawText.trim();
+  if (!trimmed) return [];
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  try {
+    const parsed = JSON.parse(candidate);
+    if (Array.isArray(parsed)) return parsed;
+    if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { offers?: unknown[] }).offers)) {
+      return (parsed as { offers: unknown[] }).offers;
+    }
+  } catch {
+    const start = candidate.indexOf('[');
+    const end = candidate.lastIndexOf(']');
+    if (start !== -1 && end > start) {
+      try {
+        const sliced = JSON.parse(candidate.slice(start, end + 1));
+        if (Array.isArray(sliced)) return sliced;
+      } catch {
+        return [];
+      }
+    }
+  }
+  return [];
+}
+
+async function searchFertilizerPricesWithGemini(
+  queries: SearchPriceQuery[],
+  region: string,
+  catalogEntries: CatalogPromptEntry[]
+): Promise<{ offers: ParsedWebOffer[]; sources: { title: string; uri: string }[] }> {
+  const ai = getGeminiClient();
+  if (!ai || queries.length === 0) {
+    return { offers: [], sources: [] };
+  }
+
+  const offers: ParsedWebOffer[] = [];
+  const sources: { title: string; uri: string }[] = [];
+  const seenSourceUris = new Set<string>();
+
+  // Chunk into batches of 5 fertilizers per grounded search call for accuracy & speed
+  const chunkSize = 5;
+  for (let i = 0; i < queries.length; i += chunkSize) {
+    const chunk = queries.slice(i, i + chunkSize);
+    const itemsList = chunk.map((q) => `- id: "${q.fertilizerId}", назва: "${q.name}"`).join('\n');
+
+    const prompt = `Знайди через пошук Google актуальні реальні ціни в інтернет-магазинах та у дистриб'юторів (регіон: ${region}) на такі мінеральні добрива:
+${itemsList}
+
+КРИТИЧНІ ПРАВИЛА:
+1. Повертай ТІЛЬКИ реальні числові ціни, знайдені у результатах пошуку. Ніколи не вигадуй ціни!
+2. Якщо для якогось добрива не знайдено конкретної числової ціни — просто пропусти його.
+3. Перевагу надавай агро-фасуванню (біг-бег 1000 кг, 1 тонна, мішок 50 кг або 25 кг).
+4. Для кожної пропозиції розрахуй pricePerTon = Math.round((rawPrice / unitWeightKg) * 1000).
+5. Поверни ЛИШЕ чистий JSON-масив об'єктів (без зайвого тексту) такого формату:
+[
+  {
+    "matchedFertilizerId": "id зі списку вище",
+    "productName": "Назва товару з сайту",
+    "rawPrice": 21500,
+    "unitWeightKg": 1000,
+    "unitLabel": "1 т",
+    "pricePerTon": 21500,
+    "currency": "UAH",
+    "supplier": "Назва постачальника або сайту",
+    "sourceUrl": "https://...",
+    "notes": "коротко про фасування або умови"
+  }
+]`;
+
+    try {
+      const res = await generateGeminiContentWithFallback(ai, prompt, {
+        tools: [{ googleSearch: {} }],
+      });
+
+      const groundingChunks =
+        (res as any)?.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
+      const chunkSources: { title: string; uri: string }[] = [];
+      for (const ch of groundingChunks) {
+        const uri = ch?.web?.uri;
+        if (typeof uri === 'string' && /^https?:\/\//i.test(uri)) {
+          const title = String(ch?.web?.title || '').trim() || new URL(uri).hostname.replace(/^www\./, '');
+          chunkSources.push({ title, uri });
+          if (!seenSourceUris.has(uri)) {
+            seenSourceUris.add(uri);
+            sources.push({ title, uri });
+          }
+        }
+      }
+
+      const fallbackSourceUrl = chunkSources[0]?.uri || '';
+      const fallbackSourceTitle = chunkSources[0]?.title || 'Google Search';
+      const parsedItems = extractJsonArrayFromText(res.text ?? '');
+
+      for (const raw of parsedItems) {
+        const sanitized = sanitizeOffer(raw, fallbackSourceUrl, fallbackSourceTitle);
+        if (!sanitized) continue;
+        if (sanitized.currency === 'UAH' && (sanitized.pricePerTon < 1500 || sanitized.pricePerTon > 600000)) {
+          continue;
+        }
+        const matchedQuery =
+          chunk.find((q) => q.fertilizerId === sanitized.matchedFertilizerId) ||
+          chunk.find((q) => {
+            const guessed = guessCatalogId(sanitized.productName, catalogEntries);
+            return guessed === q.fertilizerId;
+          });
+        if (matchedQuery) {
+          sanitized.matchedFertilizerId = matchedQuery.fertilizerId;
+        }
+        offers.push(sanitized);
+      }
+    } catch {
+      // Keep any offers collected from other chunks or direct scraping
+    }
+  }
+
+  return { offers, sources };
+}
+
 export async function searchFertilizerPricesOnWeb(
   queries: SearchPriceQuery[],
-  _region = 'Україна'
+  region = 'Україна'
 ): Promise<{
   offers: ParsedWebOffer[];
   sources: { title: string; uri: string }[];
+  aiFallbackEnabled: boolean;
 }> {
   const catalogEntries: CatalogPromptEntry[] = queries.map((q) => ({
     id: q.fertilizerId,
@@ -1300,8 +1466,9 @@ export async function searchFertilizerPricesOnWeb(
   const allOffers: ParsedWebOffer[] = [];
   const allSources: { title: string; uri: string }[] = [];
   const seenSourceUris = new Set<string>();
+  const matchedQueryIds = new Set<string>();
 
-  // Run in batches of 3 queries concurrently for speed without overloading sockets
+  // 1. Direct marketplace scraping in batches of 3 queries concurrently
   const batchSize = 3;
   for (let i = 0; i < queries.length; i += batchSize) {
     const batch = queries.slice(i, i + batchSize);
@@ -1309,7 +1476,12 @@ export async function searchFertilizerPricesOnWeb(
       batch.map((q) => searchSingleQueryAcrossMarketplaces(q, catalogEntries))
     );
     for (const res of results) {
-      allOffers.push(...res.offers);
+      for (const offer of res.offers) {
+        allOffers.push(offer);
+        if (offer.matchedFertilizerId) {
+          matchedQueryIds.add(offer.matchedFertilizerId);
+        }
+      }
       for (const src of res.sources) {
         if (!seenSourceUris.has(src.uri)) {
           seenSourceUris.add(src.uri);
@@ -1319,5 +1491,25 @@ export async function searchFertilizerPricesOnWeb(
     }
   }
 
-  return { offers: allOffers, sources: allSources };
+  // 2. Gemini Google Search grounding fallback for any queries blocked/unmatched on datacenter IPs (e.g. Vercel)
+  const aiConfigured = isGeminiConfigured();
+  const missingQueries = queries.filter((q) => !matchedQueryIds.has(q.fertilizerId));
+  if (aiConfigured && missingQueries.length > 0) {
+    const aiResult = await searchFertilizerPricesWithGemini(missingQueries, region, catalogEntries);
+    for (const offer of aiResult.offers) {
+      allOffers.push(offer);
+    }
+    for (const src of aiResult.sources) {
+      if (!seenSourceUris.has(src.uri)) {
+        seenSourceUris.add(src.uri);
+        allSources.push(src);
+      }
+    }
+  }
+
+  return {
+    offers: allOffers,
+    sources: allSources,
+    aiFallbackEnabled: aiConfigured,
+  };
 }
