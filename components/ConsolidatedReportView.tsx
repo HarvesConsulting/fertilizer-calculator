@@ -1,4 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CLOUD_SYNC_EVENT } from '../utils/cloudSync';
 import type { CurrencyCode, SavedReport } from '../types';
 import { Language, t } from '../i18n';
 import { getCultureDisplayName } from '../utils/cropReferenceStorage';
@@ -44,6 +45,12 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
   const [pricesSavedNotice, setPricesSavedNotice] = useState<boolean>(false);
   const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
   const [dbVersion, setDbVersion] = useState<number>(0);
+
+  useEffect(() => {
+    const handleCloudSync = () => setDbVersion((v) => v + 1);
+    window.addEventListener(CLOUD_SYNC_EVENT, handleCloudSync);
+    return () => window.removeEventListener(CLOUD_SYNC_EVENT, handleCloudSync);
+  }, []);
 
   const selectedReports = useMemo(
     () => reports.filter((r) => selectedIds.has(r.id)),

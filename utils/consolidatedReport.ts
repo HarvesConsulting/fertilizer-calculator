@@ -20,6 +20,8 @@ import {
 } from '../components/NutritionAnalysisView';
 import { getCultureDisplayName } from './cropReferenceStorage';
 import { Language, t } from '../i18n';
+import { auth } from '../firebase';
+import { pushPriceItemToCloud } from './cloudSync';
 
 declare const XLSX: any;
 
@@ -887,6 +889,8 @@ export function savePriceOverridesToDatabase(
   const nowIso = new Date().toISOString();
   let updatedCount = 0;
 
+  const changedRecords: FertilizerPriceItem[] = [];
+
   items.forEach((item) => {
     const ov = overrides[item.groupKey];
     if (!ov || ov.pricePerTon === null || ov.pricePerTon <= 0) return;
@@ -899,7 +903,7 @@ export function savePriceOverridesToDatabase(
     if (matchIdx >= 0) {
       const current = next[matchIdx];
       if (current.currentPricePerTon !== ov.pricePerTon) {
-        next[matchIdx] = {
+        const updatedRecord: FertilizerPriceItem = {
           ...current,
           currentPricePerTon: ov.pricePerTon,
           updatedAt: nowIso,
@@ -914,6 +918,8 @@ export function savePriceOverridesToDatabase(
             },
           ],
         };
+        next[matchIdx] = updatedRecord;
+        changedRecords.push(updatedRecord);
         updatedCount += 1;
       }
     } else {
@@ -923,7 +929,7 @@ export function savePriceOverridesToDatabase(
           : loc === 'es'
             ? 'Informe consolidado'
             : 'Consolidated report';
-      next.push({
+      const newRecord: FertilizerPriceItem = {
         id: `price-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         fertilizerId: fertId,
         supplier: supplierLabel,
@@ -939,13 +945,23 @@ export function savePriceOverridesToDatabase(
             sourceType: 'manual',
           },
         ],
-      });
+      };
+      next.push(newRecord);
+      changedRecords.push(newRecord);
       updatedCount += 1;
     }
   });
 
   if (updatedCount > 0) {
     saveToDbStorage(DB_STORAGE_KEYS.PRICES, next);
+    const uid = auth.currentUser?.uid;
+    if (uid) {
+      changedRecords.forEach((rec) => {
+        void pushPriceItemToCloud(uid, rec).catch((err) =>
+          console.error('Cloud price override sync failed:', err)
+        );
+      });
+    }
   }
   return updatedCount;
 }

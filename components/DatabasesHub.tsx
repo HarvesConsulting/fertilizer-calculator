@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type {
   CompatibilityRule,
   CompatibilityStatus,
+  FarmProfile,
   FertilizerCatalogItem,
   FertilizerPriceItem,
   FertilizerStockItem,
@@ -9,6 +10,19 @@ import type {
   PriceParseTarget,
   StockMovement,
 } from '../types';
+import { auth } from '../firebase';
+import {
+  CLOUD_SYNC_EVENT,
+  deleteCatalogItemFromCloud,
+  deleteCompatibilityRuleFromCloud,
+  deletePriceItemFromCloud,
+  deleteStockItemFromCloud,
+  pushCatalogItemToCloud,
+  pushCompatibilityRuleToCloud,
+  pushPriceItemToCloud,
+  pushStockItemToCloud,
+  pushStockMovementToCloud,
+} from '../utils/cloudSync';
 import {
   DB_STORAGE_KEYS,
   INITIAL_COMPATIBILITY_RULES,
@@ -37,6 +51,7 @@ interface DatabasesHubProps {
   lang: Language;
   farmId?: string;
   farmName?: string;
+  farmProfile?: FarmProfile;
   initialTab?: DatabaseTabId;
   onTabChange?: (tab: DatabaseTabId) => void;
   priceParseRequest?: PriceParseRequest | null;
@@ -47,6 +62,7 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
   lang,
   farmId = DEFAULT_FARM_ID,
   farmName,
+  farmProfile,
   initialTab = 'stock',
   onTabChange,
   priceParseRequest = null,
@@ -81,6 +97,31 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
   useEffect(() => saveToDbStorage(DB_STORAGE_KEYS.COMPATIBILITY, rules), [rules]);
   useEffect(() => saveToDbStorage(DB_STORAGE_KEYS.PRICES, prices), [prices]);
 
+  // Reload databases immediately whenever cloud sync updates localStorage
+  useEffect(() => {
+    const handleCloudSynced = () => {
+      setCatalog(loadCatalogFromStorage());
+      setStock(loadFarmStock(farmId));
+      setMovements(loadFarmMovements(farmId));
+      setRules(loadFromDbStorage(DB_STORAGE_KEYS.COMPATIBILITY, INITIAL_COMPATIBILITY_RULES));
+      setPrices(loadFromDbStorage(DB_STORAGE_KEYS.PRICES, INITIAL_PRICE_ITEMS));
+    };
+    window.addEventListener(CLOUD_SYNC_EVENT, handleCloudSynced);
+    return () => window.removeEventListener(CLOUD_SYNC_EVENT, handleCloudSynced);
+  }, [farmId]);
+
+  const resolvedFarmProfile: FarmProfile = farmProfile || {
+    id: farmId,
+    name: farmName || 'Основне господарство',
+    createdAt: new Date().toISOString(),
+  };
+
+  const syncIfSignedIn = (fn: (uid: string) => Promise<unknown>) => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    void fn(uid).catch((err) => console.error('Cloud DB sync write failed:', err));
+  };
+
   // Catalog handlers
   const handleAddCatalogItem = (item: Omit<FertilizerCatalogItem, 'id'>) => {
     const newItem: FertilizerCatalogItem = {
@@ -88,14 +129,17 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
       id: `fert-${Date.now()}`,
     };
     setCatalog((prev) => [newItem, ...prev]);
+    syncIfSignedIn((uid) => pushCatalogItemToCloud(uid, newItem));
   };
 
   const handleUpdateCatalogItem = (updated: FertilizerCatalogItem) => {
     setCatalog((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    syncIfSignedIn((uid) => pushCatalogItemToCloud(uid, updated));
   };
 
   const handleDeleteCatalogItem = (id: string) => {
     setCatalog((prev) => prev.filter((c) => c.id !== id));
+    syncIfSignedIn((uid) => deleteCatalogItemFromCloud(uid, id));
   };
 
   const handleResetCatalog = () => {
@@ -112,21 +156,21 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
       updatedAt: now,
     };
     setStock((prev) => [newItem, ...prev]);
+    syncIfSignedIn((uid) => pushStockItemToCloud(uid, resolvedFarmProfile, newItem));
     if (item.quantityKg > 0) {
       const fertName = catalog.find((c) => c.id === item.fertilizerId)?.name || item.fertilizerId;
-      setMovements((prev) => [
-        {
-          id: `mov-${Date.now()}`,
-          stockId: newId,
-          fertilizerName: fertName,
-          warehouse: item.warehouse,
-          type: 'in',
-          amountKg: item.quantityKg,
-          date: now,
-          comment: item.notes || (loc === 'uk' ? 'Початковий запис на склад' : 'Initial stock entry'),
-        },
-        ...prev,
-      ]);
+      const newMov: StockMovement = {
+        id: `mov-${Date.now()}`,
+        stockId: newId,
+        fertilizerName: fertName,
+        warehouse: item.warehouse,
+        type: 'in',
+        amountKg: item.quantityKg,
+        date: now,
+        comment: item.notes || (loc === 'uk' ? 'Початковий запис на склад' : 'Initial stock entry'),
+      };
+      setMovements((prev) => [newMov, ...prev]);
+      syncIfSignedIn((uid) => pushStockMovementToCloud(uid, resolvedFarmProfile, newMov));
     }
   };
 
@@ -135,32 +179,30 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
     const target = stock.find((s) => s.id === stockId);
     if (!target) return;
 
-    setStock((prev) =>
-      prev.map((s) => {
-        if (s.id !== stockId) return s;
-        const nextQty = type === 'in' ? s.quantityKg + amountKg : Math.max(0, s.quantityKg - amountKg);
-        return { ...s, quantityKg: nextQty, updatedAt: now };
-      })
-    );
+    const nextQty = type === 'in' ? target.quantityKg + amountKg : Math.max(0, target.quantityKg - amountKg);
+    const updatedTarget: FertilizerStockItem = { ...target, quantityKg: nextQty, updatedAt: now };
+
+    setStock((prev) => prev.map((s) => (s.id === stockId ? updatedTarget : s)));
+    syncIfSignedIn((uid) => pushStockItemToCloud(uid, resolvedFarmProfile, updatedTarget));
 
     const fertName = catalog.find((c) => c.id === target.fertilizerId)?.name || target.fertilizerId;
-    setMovements((prev) => [
-      {
-        id: `mov-${Date.now()}`,
-        stockId,
-        fertilizerName: fertName,
-        warehouse: target.warehouse,
-        type,
-        amountKg,
-        date: now,
-        comment: comment || undefined,
-      },
-      ...prev,
-    ]);
+    const newMov: StockMovement = {
+      id: `mov-${Date.now()}`,
+      stockId,
+      fertilizerName: fertName,
+      warehouse: target.warehouse,
+      type,
+      amountKg,
+      date: now,
+      comment: comment || undefined,
+    };
+    setMovements((prev) => [newMov, ...prev]);
+    syncIfSignedIn((uid) => pushStockMovementToCloud(uid, resolvedFarmProfile, newMov));
   };
 
   const handleDeleteStock = (id: string) => {
     setStock((prev) => prev.filter((s) => s.id !== id));
+    syncIfSignedIn((uid) => deleteStockItemFromCloud(uid, farmId, id));
   };
 
   // Compatibility handlers
@@ -170,6 +212,8 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
     status: CompatibilityStatus,
     reason: string
   ) => {
+    let changedRule: CompatibilityRule | null = null;
+    let deletedRuleId: string | null = null;
     setRules((prev) => {
       const existingIdx = prev.findIndex(
         (r) =>
@@ -178,30 +222,38 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
       );
       if (status === 'compatible' && !reason) {
         if (existingIdx !== -1) {
+          deletedRuleId = prev[existingIdx].id;
           return prev.filter((_, idx) => idx !== existingIdx);
         }
         return prev;
       }
       if (existingIdx !== -1) {
         const next = [...prev];
-        next[existingIdx] = { ...next[existingIdx], status, reason };
+        changedRule = { ...next[existingIdx], status, reason };
+        next[existingIdx] = changedRule;
         return next;
       }
-      return [
-        ...prev,
-        {
-          id: `rule-${Date.now()}`,
-          fertAId,
-          fertBId,
-          status,
-          reason,
-        },
-      ];
+      changedRule = {
+        id: `rule-${Date.now()}`,
+        fertAId,
+        fertBId,
+        status,
+        reason,
+      };
+      return [...prev, changedRule];
     });
+    if (deletedRuleId) {
+      const idToDelete = deletedRuleId;
+      syncIfSignedIn((uid) => deleteCompatibilityRuleFromCloud(uid, idToDelete));
+    } else if (changedRule) {
+      const ruleToPush = changedRule;
+      syncIfSignedIn((uid) => pushCompatibilityRuleToCloud(uid, ruleToPush));
+    }
   };
 
   const handleDeleteRule = (id: string) => {
     setRules((prev) => prev.filter((r) => r.id !== id));
+    syncIfSignedIn((uid) => deleteCompatibilityRuleFromCloud(uid, id));
   };
 
   const handleResetRules = () => {
@@ -237,11 +289,13 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
       notes: item.notes,
     };
     setPrices((prev) => [newItem, ...prev]);
+    syncIfSignedIn((uid) => pushPriceItemToCloud(uid, newItem));
   };
 
   const handleUpsertPrice = (
     item: Omit<FertilizerPriceItem, 'id' | 'history' | 'updatedAt'> & { date: string }
   ) => {
+    let savedRecord: FertilizerPriceItem | null = null;
     setPrices((prev) => {
       const idx = prev.findIndex(
         (p) =>
@@ -274,6 +328,7 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
           ],
           notes: item.notes,
         };
+        savedRecord = newItem;
         return [newItem, ...prev];
       }
 
@@ -291,7 +346,7 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
       ].sort((a, b) => a.date.localeCompare(b.date));
       const latest = nextHistory[nextHistory.length - 1];
       const next = [...prev];
-      next[idx] = {
+      const updatedItem: FertilizerPriceItem = {
         ...existing,
         currentPricePerTon: latest.price,
         updatedAt: latest.date,
@@ -303,8 +358,14 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
         notes: item.notes || existing.notes,
         history: nextHistory,
       };
+      savedRecord = updatedItem;
+      next[idx] = updatedItem;
       return next;
     });
+    if (savedRecord) {
+      const recordToPush = savedRecord;
+      syncIfSignedIn((uid) => pushPriceItemToCloud(uid, recordToPush));
+    }
   };
 
   const handleLogPriceUpdate = (
@@ -319,6 +380,7 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
       lastParsedAt?: string;
     }
   ) => {
+    let updatedRecord: FertilizerPriceItem | null = null;
     setPrices((prev) =>
       prev.map((item) => {
         if (item.id !== priceId) return item;
@@ -337,7 +399,7 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
           },
         ].sort((a, b) => a.date.localeCompare(b.date));
         const latest = nextHistory[nextHistory.length - 1];
-        return {
+        updatedRecord = {
           ...item,
           supplier: supplier || item.supplier,
           currentPricePerTon: latest.price,
@@ -348,16 +410,23 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
           lastParsedAt: meta?.lastParsedAt ?? item.lastParsedAt,
           history: nextHistory,
         };
+        return updatedRecord;
       })
     );
+    if (updatedRecord) {
+      const recordToPush = updatedRecord;
+      syncIfSignedIn((uid) => pushPriceItemToCloud(uid, recordToPush));
+    }
   };
 
   const handleDeletePrice = (id: string) => {
     setPrices((prev) => prev.filter((p) => p.id !== id));
+    syncIfSignedIn((uid) => deletePriceItemFromCloud(uid, id));
   };
 
   const handleImportPrices = (imported: FertilizerPriceItem[]) => {
     if (!Array.isArray(imported) || imported.length === 0) return;
+    const recordsToSync: FertilizerPriceItem[] = [];
     setPrices((prev) => {
       const next = [...prev];
       for (const incoming of imported) {
@@ -372,6 +441,7 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
         );
         if (idx === -1) {
           next.unshift(incoming);
+          recordsToSync.push(incoming);
         } else {
           const existing = next[idx];
           const mergedHistoryMap = new Map<string, FertilizerPriceItem['history'][number]>();
@@ -382,7 +452,7 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
             a.date.localeCompare(b.date)
           );
           const latest = mergedHistory[mergedHistory.length - 1];
-          next[idx] = {
+          const mergedItem: FertilizerPriceItem = {
             ...existing,
             currentPricePerTon: latest ? latest.price : incoming.currentPricePerTon,
             updatedAt: latest ? latest.date : incoming.updatedAt,
@@ -394,10 +464,19 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
             notes: incoming.notes || existing.notes,
             history: mergedHistory.length > 0 ? mergedHistory : existing.history,
           };
+          next[idx] = mergedItem;
+          recordsToSync.push(mergedItem);
         }
       }
       return next;
     });
+    if (recordsToSync.length > 0) {
+      syncIfSignedIn(async (uid) => {
+        for (const rec of recordsToSync) {
+          await pushPriceItemToCloud(uid, rec);
+        }
+      });
+    }
   };
 
   const tabs: { id: DatabaseTabId; label: string; count: number }[] = [

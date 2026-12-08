@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { CLOUD_SYNC_EVENT } from '../utils/cloudSync';
 import type {
   BasicFertilizerSelections,
   CalculationResults,
@@ -783,14 +784,26 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
 }) => {
   const loc = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
 
-  const [catalog] = useState<FertilizerCatalogItem[]>(() => loadCatalogFromStorage());
-  const [stockItems] = useState<FertilizerStockItem[]>(() => loadFarmStock(farmId));
-  const [priceItems] = useState<FertilizerPriceItem[]>(() =>
+  const [catalog, setCatalog] = useState<FertilizerCatalogItem[]>(() => loadCatalogFromStorage());
+  const [stockItems, setStockItems] = useState<FertilizerStockItem[]>(() => loadFarmStock(farmId));
+  const [priceItems, setPriceItems] = useState<FertilizerPriceItem[]>(() =>
     loadFromDbStorage(DB_STORAGE_KEYS.PRICES, INITIAL_PRICE_ITEMS)
   );
-  const [compatRules] = useState<CompatibilityRule[]>(() =>
+  const [compatRules, setCompatRules] = useState<CompatibilityRule[]>(() =>
     loadFromDbStorage(DB_STORAGE_KEYS.COMPATIBILITY, INITIAL_COMPATIBILITY_RULES)
   );
+
+  useEffect(() => {
+    const reload = () => {
+      setCatalog(loadCatalogFromStorage());
+      setStockItems(loadFarmStock(farmId));
+      setPriceItems(loadFromDbStorage(DB_STORAGE_KEYS.PRICES, INITIAL_PRICE_ITEMS));
+      setCompatRules(loadFromDbStorage(DB_STORAGE_KEYS.COMPATIBILITY, INITIAL_COMPATIBILITY_RULES));
+    };
+    reload();
+    window.addEventListener(CLOUD_SYNC_EVENT, reload);
+    return () => window.removeEventListener(CLOUD_SYNC_EVENT, reload);
+  }, [farmId]);
 
   const sourceOptions = useMemo(() => {
     return reports.map((rep) => {

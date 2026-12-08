@@ -1,0 +1,526 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    function parentFarmOwned(userId, farmId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/farms/$(farmId))
+        && get(/databases/$(database)/documents/users/$(userId)/farms/$(farmId)).data.ownerId == request.auth.uid;
+    }
+
+    // --- Entity Validation Blueprints (Anti-Update-Gap) ---
+    function isValidWorkspaceMeta(data, userId) {
+      return data.keys().hasAll(['ownerId', 'activeFarmId', 'language', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'activeFarmId', 'language', 'createdAt', 'updatedAt'])
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.activeFarmId)
+        && data.language in ['en', 'uk', 'es', 'pt', 'fr', 'kk', 'sw']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFarmProfile(data, userId, farmId) {
+      return data.keys().hasAll(['ownerId', 'id', 'name', 'createdIso', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'id', 'name', 'region', 'notes', 'createdIso', 'createdAt', 'updatedAt'])
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.id == farmId
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isOptionalString(data, 'region', 120)
+        && isOptionalString(data, 'notes', 500)
+        && data.createdIso is string && data.createdIso.size() >= 1 && data.createdIso.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedReport(data, userId, farmId, reportId) {
+      return data.keys().hasAll([
+          'ownerId', 'farmId', 'id', 'savedAt', 'title', 'calculationType',
+          'formData', 'results', 'fertilizerSelections', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'farmId', 'id', 'savedAt', 'title', 'calculationType',
+          'formData', 'results', 'fertilizerSelections', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.farmId == farmId
+        && data.id == reportId
+        && isValidId(data.farmId)
+        && isValidId(data.id)
+        && data.savedAt is string && data.savedAt.size() >= 1 && data.savedAt.size() <= 60
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.calculationType in ['basic', 'fertigation', 'full']
+        && data.formData is map
+        && data.results is map
+        && data.fertilizerSelections is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStockItem(data, userId, farmId, stockId) {
+      return data.keys().hasAll([
+          'ownerId', 'farmId', 'id', 'fertilizerId', 'warehouse',
+          'quantityKg', 'minThresholdKg', 'updatedIso', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'farmId', 'id', 'fertilizerId', 'warehouse',
+          'quantityKg', 'minThresholdKg', 'batchNumber', 'expiryDate',
+          'notes', 'updatedIso', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.farmId == farmId
+        && data.id == stockId
+        && isValidId(data.farmId)
+        && isValidId(data.id)
+        && data.fertilizerId is string && data.fertilizerId.size() >= 1 && data.fertilizerId.size() <= 120
+        && data.warehouse is string && data.warehouse.size() >= 1 && data.warehouse.size() <= 120
+        && data.quantityKg is number && data.quantityKg >= 0 && data.quantityKg <= 100000000
+        && data.minThresholdKg is number && data.minThresholdKg >= 0 && data.minThresholdKg <= 100000000
+        && isOptionalString(data, 'batchNumber', 80)
+        && isOptionalString(data, 'expiryDate', 40)
+        && isOptionalString(data, 'notes', 400)
+        && data.updatedIso is string && data.updatedIso.size() >= 1 && data.updatedIso.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStockMovement(data, userId, farmId, movementId) {
+      return data.keys().hasAll([
+          'ownerId', 'farmId', 'id', 'stockId', 'fertilizerName',
+          'warehouse', 'type', 'amountKg', 'date', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'farmId', 'id', 'stockId', 'fertilizerName',
+          'warehouse', 'type', 'amountKg', 'date', 'comment', 'createdAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.farmId == farmId
+        && data.id == movementId
+        && isValidId(data.farmId)
+        && isValidId(data.id)
+        && data.stockId is string && data.stockId.size() >= 1 && data.stockId.size() <= 128
+        && data.fertilizerName is string && data.fertilizerName.size() >= 1 && data.fertilizerName.size() <= 160
+        && data.warehouse is string && data.warehouse.size() >= 1 && data.warehouse.size() <= 120
+        && data.type in ['in', 'out', 'adjustment']
+        && data.amountKg is number && data.amountKg > 0 && data.amountKg <= 100000000
+        && data.date is string && data.date.size() >= 1 && data.date.size() <= 40
+        && isOptionalString(data, 'comment', 400)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPriceHistoryList(history) {
+      return history is list
+        && history.size() <= 100
+        && (history.size() == 0 || history[0] is map);
+    }
+
+    function isValidFertilizerPrice(data, userId, priceId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'fertilizerId', 'supplier', 'currency',
+          'currentPricePerTon', 'priceDate', 'sourceType', 'history', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'fertilizerId', 'supplier', 'currency',
+          'currentPricePerTon', 'priceDate', 'sourceType', 'sourceUrl',
+          'sourceTitle', 'packagingInfo', 'lastParsedAt', 'notes',
+          'history', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.id == priceId
+        && isValidId(data.id)
+        && data.fertilizerId is string && data.fertilizerId.size() >= 1 && data.fertilizerId.size() <= 120
+        && data.supplier is string && data.supplier.size() >= 1 && data.supplier.size() <= 160
+        && data.currency in ['UAH', 'USD', 'EUR']
+        && data.currentPricePerTon is number && data.currentPricePerTon > 0 && data.currentPricePerTon <= 100000000
+        && data.priceDate is string && data.priceDate.size() >= 1 && data.priceDate.size() <= 40
+        && data.sourceType in ['manual', 'web_parsed']
+        && isOptionalString(data, 'sourceUrl', 2048)
+        && isOptionalString(data, 'sourceTitle', 240)
+        && isOptionalString(data, 'packagingInfo', 200)
+        && isOptionalString(data, 'lastParsedAt', 60)
+        && isOptionalString(data, 'notes', 500)
+        && isValidPriceHistoryList(data.history)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFertilizerCatalog(data, userId, fertId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'name', 'category', 'form', 'applicationMethod',
+          'manufacturer', 'composition', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'name', 'category', 'form', 'applicationMethod',
+          'manufacturer', 'composition', 'solubility', 'notes', 'isCustom',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.id == fertId
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.category in ['nitrogen', 'phosphorus', 'potassium', 'complex', 'calcium_magnesium', 'water_soluble', 'amendment']
+        && data.form in ['granular', 'crystalline', 'liquid', 'powder']
+        && data.applicationMethod in ['basic', 'fertigation', 'both']
+        && data.manufacturer is string && data.manufacturer.size() <= 120
+        && data.composition is map
+        && isOptionalString(data, 'solubility', 120)
+        && isOptionalString(data, 'notes', 500)
+        && isOptionalBool(data, 'isCustom')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompatibilityRule(data, userId, ruleId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'fertAId', 'fertBId', 'status', 'reason', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'fertAId', 'fertBId', 'status', 'reason', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.id == ruleId
+        && isValidId(data.id)
+        && data.fertAId is string && data.fertAId.size() >= 1 && data.fertAId.size() <= 120
+        && data.fertBId is string && data.fertBId.size() >= 1 && data.fertBId.size() <= 120
+        && data.status in ['compatible', 'caution', 'incompatible']
+        && data.reason is string && data.reason.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCropReference(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'overrides', 'customCrops', 'scheduleOverrides',
+          'customScheduleMappings', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'overrides', 'customCrops', 'scheduleOverrides',
+          'customScheduleMappings', 'updatedIso', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.overrides is map
+        && data.customCrops is list && data.customCrops.size() <= 100
+        && (data.customCrops.size() == 0 || data.customCrops[0] is map)
+        && data.scheduleOverrides is map
+        && data.customScheduleMappings is map
+        && isOptionalString(data, 'updatedIso', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Workspace Metadata
+    match /users/{userId}/meta/{metaId} {
+      allow get: if isOwner(userId) && isValidId(userId) && metaId == 'workspace';
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && metaId == 'workspace'
+        && isValidWorkspaceMeta(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && metaId == 'workspace'
+        && isValidWorkspaceMeta(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['activeFarmId', 'language', 'updatedAt']);
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId) && metaId == 'workspace';
+    }
+
+    // 2. Farm Profiles
+    match /users/{userId}/farms/{farmId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(farmId);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(farmId)
+        && isValidFarmProfile(incoming(), userId, farmId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(farmId)
+        && isValidFarmProfile(incoming(), userId, farmId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().createdIso == existing().createdIso
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'region', 'notes', 'updatedAt']);
+      allow delete: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(farmId)
+        && existing().ownerId == request.auth.uid;
+
+      // 3. Farm Reports Subcollection (Master Gate)
+      match /reports/{reportId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(farmId)
+          && isValidId(reportId)
+          && parentFarmOwned(userId, farmId);
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid
+          && existing().farmId == farmId
+          && parentFarmOwned(userId, farmId);
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(farmId)
+          && isValidId(reportId)
+          && isValidSavedReport(incoming(), userId, farmId, reportId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentFarmOwned(userId, farmId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(farmId)
+          && isValidId(reportId)
+          && isValidSavedReport(incoming(), userId, farmId, reportId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().farmId == existing().farmId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'savedAt', 'title', 'calculationType', 'formData', 'results', 'fertilizerSelections', 'updatedAt'
+          ])
+          && parentFarmOwned(userId, farmId);
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(farmId)
+          && isValidId(reportId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // 4. Farm Stock Subcollection (Master Gate)
+      match /stock/{stockId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(farmId)
+          && isValidId(stockId)
+          && parentFarmOwned(userId, farmId);
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid
+          && existing().farmId == farmId
+          && parentFarmOwned(userId, farmId);
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(farmId)
+          && isValidId(stockId)
+          && isValidStockItem(incoming(), userId, farmId, stockId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentFarmOwned(userId, farmId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(farmId)
+          && isValidId(stockId)
+          && isValidStockItem(incoming(), userId, farmId, stockId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().farmId == existing().farmId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fertilizerId', 'warehouse', 'quantityKg', 'minThresholdKg',
+            'batchNumber', 'expiryDate', 'notes', 'updatedIso', 'updatedAt'
+          ])
+          && parentFarmOwned(userId, farmId);
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(farmId)
+          && isValidId(stockId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // 5. Farm Stock Movements Subcollection (Master Gate, Immutable Ledger)
+      match /movements/{movementId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(farmId)
+          && isValidId(movementId)
+          && parentFarmOwned(userId, farmId);
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid
+          && existing().farmId == farmId
+          && parentFarmOwned(userId, farmId);
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(farmId)
+          && isValidId(movementId)
+          && isValidStockMovement(incoming(), userId, farmId, movementId)
+          && incoming().createdAt == request.time
+          && parentFarmOwned(userId, farmId);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(farmId)
+          && isValidId(movementId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+
+    // 6. Shared Fertilizer Prices
+    match /users/{userId}/prices/{priceId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(priceId);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(priceId)
+        && isValidFertilizerPrice(incoming(), userId, priceId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(priceId)
+        && isValidFertilizerPrice(incoming(), userId, priceId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fertilizerId', 'supplier', 'currency', 'currentPricePerTon', 'priceDate',
+          'sourceType', 'sourceUrl', 'sourceTitle', 'packagingInfo', 'lastParsedAt',
+          'notes', 'history', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(priceId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // 7. Shared Fertilizer Catalog
+    match /users/{userId}/catalog/{fertId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(fertId);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(fertId)
+        && isValidFertilizerCatalog(incoming(), userId, fertId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(fertId)
+        && isValidFertilizerCatalog(incoming(), userId, fertId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'category', 'form', 'applicationMethod', 'manufacturer',
+          'composition', 'solubility', 'notes', 'isCustom', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(fertId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // 8. Shared Compatibility Rules
+    match /users/{userId}/compatibility/{ruleId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(ruleId);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(ruleId)
+        && isValidCompatibilityRule(incoming(), userId, ruleId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(ruleId)
+        && isValidCompatibilityRule(incoming(), userId, ruleId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fertAId', 'fertBId', 'status', 'reason', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(ruleId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // 9. Shared Crop Reference Settings
+    match /users/{userId}/settings/{settingId} {
+      allow get: if isOwner(userId) && isValidId(userId) && settingId == 'cropReference';
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && settingId == 'cropReference'
+        && isValidCropReference(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && settingId == 'cropReference'
+        && isValidCropReference(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'overrides', 'customCrops', 'scheduleOverrides',
+          'customScheduleMappings', 'updatedIso', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId) && settingId == 'cropReference';
+    }
+  }
+}

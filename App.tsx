@@ -15,7 +15,27 @@ import { Step1SoilAnalysis } from './components/Step1SoilAnalysis';
 import { Step2CropYield } from './components/Step2CropYield';
 import { Step3CalculationChoice } from './components/Step3CalculationChoice';
 import { Step4Results } from './components/Step4Results';
-import { getEffectiveBaseCultureParams, getEffectiveCultures } from './utils/cropReferenceStorage';
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { auth, googleProvider } from './firebase';
+import { CloudSyncButton } from './components/CloudSyncButton';
+import {
+    clearCloudSyncCache,
+    CLOUD_SYNC_EVENT,
+    deleteFarmFromCloud,
+    deleteReportFromCloud,
+    pushCropReferenceToCloud,
+    pushFarmToCloud,
+    pushReportToCloud,
+    pushWorkspaceMetaToCloud,
+    subscribeToCloudSync,
+    syncAllUserDataOnSignIn,
+    type SyncSummary,
+} from './utils/cloudSync';
+import {
+    getEffectiveBaseCultureParams,
+    getEffectiveCultures,
+    loadCropReferenceStorage,
+} from './utils/cropReferenceStorage';
 import { ReportsList } from './components/ReportsList';
 import { ReportDetail } from './components/ReportDetail';
 import { generateXlsxReport } from './utils/reportGenerator';
@@ -225,6 +245,15 @@ function App() {
     const [cropRefVersion, setCropRefVersion] = useState(0);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
+    // Firebase Auth & Cloud Sync state
+    const [authReady, setAuthReady] = useState(false);
+    const [cloudUser, setCloudUser] = useState<User | null>(null);
+    const [isCloudSyncing, setIsCloudSyncing] = useState(false);
+    const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+    const [cloudSyncSummary, setCloudSyncSummary] = useState<SyncSummary | null>(null);
+    const [cloudInitialSyncDone, setCloudInitialSyncDone] = useState(false);
+    const syncedUidRef = useRef<string | null>(null);
+
     const currentFormData = analyses[activeAnalysisIndex] || { ...INITIAL_FORM_DATA };
     const loc = language === 'uk' ? 'uk' : language === 'es' ? 'es' : 'en';
 
@@ -245,6 +274,125 @@ function App() {
     useEffect(() => {
         localStorage.setItem('agro-calc-lang', language);
     }, [language]);
+
+    const refreshAppStateFromStorage = () => {
+        const nextProfiles = loadFarmProfiles(language);
+        const nextActiveId = loadActiveFarmId(nextProfiles);
+        setFarmProfiles(nextProfiles);
+        setActiveFarmId(nextActiveId);
+        setFarmReportsState({
+            farmId: nextActiveId,
+            items: loadFarmReports(nextActiveId),
+        });
+        setCropRefVersion(v => v + 1);
+    };
+
+    const runCloudSync = async (uid: string, showFeedbackToast = false) => {
+        setIsCloudSyncing(true);
+        setCloudSyncError(null);
+        try {
+            const summary = await syncAllUserDataOnSignIn(uid);
+            setCloudSyncSummary(summary);
+            refreshAppStateFromStorage();
+            setCloudInitialSyncDone(true);
+            if (showFeedbackToast) {
+                showToast(
+                    loc === 'uk'
+                        ? `Синхронізовано з хмарою: звітів ${summary.reportsCount}, цін ${summary.pricesCount}.`
+                        : `Cloud synced: ${summary.reportsCount} reports, ${summary.pricesCount} prices.`,
+                    'success'
+                );
+            }
+        } catch (err: any) {
+            const msg = err instanceof Error ? err.message : String(err);
+            setCloudSyncError(
+                msg.toLowerCase().includes('quota')
+                    ? loc === 'uk'
+                        ? 'Перевищено добову квоту хмарної бази даних.'
+                        : 'Cloud database daily quota exceeded.'
+                    : loc === 'uk'
+                        ? 'Не вдалося завершити хмарну синхронізацію. Спробуйте ще раз.'
+                        : 'Cloud synchronization failed. Please try again.'
+            );
+        } finally {
+            setIsCloudSyncing(false);
+        }
+    };
+
+    useEffect(() => {
+        const unsub = onAuthStateChanged(auth, (user) => {
+            setCloudUser(user);
+            setAuthReady(true);
+            if (!user) {
+                syncedUidRef.current = null;
+                setCloudInitialSyncDone(false);
+                setCloudSyncSummary(null);
+                clearCloudSyncCache();
+            }
+        });
+        return unsub;
+    }, []);
+
+    useEffect(() => {
+        if (!authReady || !cloudUser?.uid) return;
+        if (syncedUidRef.current === cloudUser.uid) return;
+        syncedUidRef.current = cloudUser.uid;
+        void runCloudSync(cloudUser.uid, false);
+    }, [authReady, cloudUser?.uid]);
+
+    useEffect(() => {
+        if (!authReady || !cloudUser?.uid || !cloudInitialSyncDone) return;
+        const unsubscribe = subscribeToCloudSync(cloudUser.uid, activeFarmId, () => {
+            refreshAppStateFromStorage();
+            window.dispatchEvent(new CustomEvent(CLOUD_SYNC_EVENT));
+        });
+        return unsubscribe;
+    }, [authReady, cloudUser?.uid, activeFarmId, cloudInitialSyncDone]);
+
+    const handleCloudSignIn = async () => {
+        setCloudSyncError(null);
+        setIsCloudSyncing(true);
+        try {
+            await signInWithPopup(auth, googleProvider);
+        } catch (err: any) {
+            const code = String(err?.code || '');
+            if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+                setIsCloudSyncing(false);
+                return;
+            }
+            if (code === 'auth/unauthorized-domain') {
+                setCloudSyncError('auth/unauthorized-domain');
+            } else {
+                setCloudSyncError(
+                    loc === 'uk'
+                        ? 'Не вдалося виконати вхід через Google. Перевірте, чи дозволені спливаючі вікна.'
+                        : 'Google sign-in failed. Please allow popups and try again.'
+                );
+            }
+            setIsCloudSyncing(false);
+        }
+    };
+
+    const handleCloudSignOut = async () => {
+        try {
+            await signOut(auth);
+            setCloudSyncError(null);
+            showToast(loc === 'uk' ? 'Вихід із хмарної синхронізації виконано.' : 'Signed out of cloud sync.', 'success');
+        } catch {
+            // ignore signout error
+        }
+    };
+
+    const runCloudWrite = (task: Promise<unknown>) => {
+        void task.catch((err) => {
+            console.error('Cloud write error:', err);
+            setCloudSyncError(
+                loc === 'uk'
+                    ? 'Зміни збережено локально, але не вдалося синхронізувати з хмарою.'
+                    : 'Saved locally, but cloud sync failed.'
+            );
+        });
+    };
 
     useEffect(() => {
         const handleClickOutside = (e: MouseEvent) => {
@@ -413,6 +561,9 @@ function App() {
             items: loadFarmReports(nextFarmId),
         });
         resetConstructorState();
+        if (cloudUser?.uid) {
+            runCloudWrite(pushWorkspaceMetaToCloud(cloudUser.uid, nextFarmId, language));
+        }
         showToast(t('farmSwitchedToast', language, { name: target.name }), 'success');
     };
 
@@ -435,6 +586,13 @@ function App() {
             items: [],
         });
         resetConstructorState();
+        if (cloudUser?.uid) {
+            runCloudWrite(
+                pushFarmToCloud(cloudUser.uid, newFarm).then(() =>
+                    pushWorkspaceMetaToCloud(cloudUser.uid, newFarm.id, language)
+                )
+            );
+        }
         showToast(t('farmCreatedToast', language, { name: newFarm.name }), 'success');
     };
 
@@ -449,6 +607,10 @@ function App() {
         );
         setFarmProfiles(nextProfiles);
         saveFarmProfiles(nextProfiles);
+        const updated = nextProfiles.find(p => p.id === farmId);
+        if (cloudUser?.uid && updated) {
+            runCloudWrite(pushFarmToCloud(cloudUser.uid, updated));
+        }
         showToast(t('farmUpdatedToast', language), 'success');
     };
 
@@ -469,6 +631,12 @@ function App() {
                 items: loadFarmReports(fallbackId),
             });
             resetConstructorState();
+            if (cloudUser?.uid) {
+                runCloudWrite(pushWorkspaceMetaToCloud(cloudUser.uid, fallbackId, language));
+            }
+        }
+        if (cloudUser?.uid) {
+            runCloudWrite(deleteFarmFromCloud(cloudUser.uid, farmId));
         }
         if (target) {
             showToast(t('farmDeletedToast', language, { name: target.name }), 'success');
@@ -603,6 +771,9 @@ function App() {
         if (groupResults.length > 0) {
             setGroupResults(analyses.map(a => calculateNutrientNeeds(a, nextRatioSettings)));
         }
+        if (cloudUser?.uid) {
+            runCloudWrite(pushCropReferenceToCloud(cloudUser.uid, loadCropReferenceStorage()));
+        }
     };
 
     const currentReportSignature = useMemo(() => {
@@ -675,6 +846,9 @@ function App() {
             fertigationRatios: currentFertigationRatios,
         };
         setReports(prev => [newReport, ...prev]);
+        if (cloudUser?.uid && activeFarm) {
+            runCloudWrite(pushReportToCloud(cloudUser.uid, activeFarm, newReport));
+        }
         showToast(t('saveToHistorySuccess', language), 'success');
     };
 
@@ -874,7 +1048,15 @@ function App() {
                                 } else if (!Array.isArray(data) && data.formData && data.results) {
                                     handleEditReport(data as SavedReport);
                                 } else {
-                                    setReports(prev => [...(Array.isArray(data) ? data : [data]), ...prev]);
+                                    const incomingList: SavedReport[] = Array.isArray(data) ? data : [data];
+                                    setReports(prev => [...incomingList, ...prev]);
+                                    if (cloudUser?.uid && activeFarm) {
+                                        incomingList.forEach(rep => {
+                                            if (rep && rep.id) {
+                                                runCloudWrite(pushReportToCloud(cloudUser.uid, activeFarm, rep));
+                                            }
+                                        });
+                                    }
                                     showToast(t('reportLoadSuccessOne', language), 'success');
                                 }
                             } catch {
@@ -1021,6 +1203,20 @@ function App() {
                             <span className="text-slate-400">·</span>
                             <span className="text-emerald-700 font-bold tabular-nums">{reports.length}</span>
                         </button>
+
+                        <CloudSyncButton
+                            user={cloudUser}
+                            authReady={authReady}
+                            isSyncing={isCloudSyncing}
+                            syncError={cloudSyncError}
+                            lastSummary={cloudSyncSummary}
+                            onSignIn={handleCloudSignIn}
+                            onSignOut={handleCloudSignOut}
+                            onManualSync={async () => {
+                                if (cloudUser?.uid) await runCloudSync(cloudUser.uid, true);
+                            }}
+                            lang={language}
+                        />
 
                         <button
                             type="button"
@@ -1735,7 +1931,12 @@ function App() {
                                 setSelectedReport(rep);
                                 pushHistory({ mainView: 'reports', selectedReportId: rep.id });
                             }}
-                            onDelete={id => setReports(reports.filter(r => r.id !== id))}
+                            onDelete={id => {
+                                setReports(reports.filter(r => r.id !== id));
+                                if (cloudUser?.uid) {
+                                    runCloudWrite(deleteReportFromCloud(cloudUser.uid, activeFarm.id, id));
+                                }
+                            }}
                             onNewCalculation={startNewConstructor}
                             onLoadReport={() => reportInputRef.current?.click()}
                             lang={language}
@@ -1764,6 +1965,7 @@ function App() {
                         key={activeFarm.id}
                         farmId={activeFarm.id}
                         farmName={activeFarm.name}
+                        farmProfile={activeFarm}
                         lang={language}
                         initialTab={dbInitialTab}
                         onTabChange={tab => {

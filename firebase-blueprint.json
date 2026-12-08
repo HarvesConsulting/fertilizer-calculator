@@ -1,0 +1,610 @@
+{
+  "entities": {
+    "WorkspaceMeta": {
+      "title": "Workspace Metadata",
+      "description": "User-scoped workspace state including active farm selection and preferred UI language.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "activeFarmId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "uk", "es", "pt", "fr", "kk", "sw"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "activeFarmId", "language", "createdAt", "updatedAt"]
+    },
+    "FarmProfileDoc": {
+      "title": "Farm Profile",
+      "description": "A single farm profile owned by the user with isolated reports, stock, and analytics.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "region": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdIso": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "id", "name", "createdIso", "createdAt", "updatedAt"]
+    },
+    "SavedReportDoc": {
+      "title": "Saved Calculation Report",
+      "description": "Saved agrochemical soil analysis and fertilizer calculation report belonging to a specific farm.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "farmId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "savedAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "calculationType": {
+          "type": "string",
+          "enum": ["basic", "fertigation", "full"]
+        },
+        "formData": {
+          "type": "object"
+        },
+        "results": {
+          "type": "object"
+        },
+        "fertilizerSelections": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "farmId",
+        "id",
+        "savedAt",
+        "title",
+        "calculationType",
+        "formData",
+        "results",
+        "fertilizerSelections",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StockItemDoc": {
+      "title": "Farm Stock Item",
+      "description": "Fertilizer warehouse inventory record belonging to a specific farm.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "farmId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fertilizerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "warehouse": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "quantityKg": {
+          "type": "number"
+        },
+        "minThresholdKg": {
+          "type": "number"
+        },
+        "batchNumber": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "expiryDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "updatedIso": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "farmId",
+        "id",
+        "fertilizerId",
+        "warehouse",
+        "quantityKg",
+        "minThresholdKg",
+        "updatedIso",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StockMovementDoc": {
+      "title": "Farm Stock Movement",
+      "description": "Immutable warehouse inflow/outflow ledger entry belonging to a specific farm.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "farmId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "stockId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "fertilizerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "warehouse": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "type": {
+          "type": "string",
+          "enum": ["in", "out", "adjustment"]
+        },
+        "amountKg": {
+          "type": "number"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "farmId",
+        "id",
+        "stockId",
+        "fertilizerName",
+        "warehouse",
+        "type",
+        "amountKg",
+        "date",
+        "createdAt"
+      ]
+    },
+    "FertilizerPriceDoc": {
+      "title": "Fertilizer Price Record",
+      "description": "Shared fertilizer market price and monitoring history across all farms owned by the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fertilizerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "supplier": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["UAH", "USD", "EUR"]
+        },
+        "currentPricePerTon": {
+          "type": "number"
+        },
+        "priceDate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["manual", "web_parsed"]
+        },
+        "sourceUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "sourceTitle": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "packagingInfo": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "lastParsedAt": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "history": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "fertilizerId",
+        "supplier",
+        "currency",
+        "currentPricePerTon",
+        "priceDate",
+        "sourceType",
+        "history",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FertilizerCatalogDoc": {
+      "title": "Fertilizer Catalog Item",
+      "description": "Shared fertilizer catalog definition across all farms owned by the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "enum": ["nitrogen", "phosphorus", "potassium", "complex", "calcium_magnesium", "water_soluble", "amendment"]
+        },
+        "form": {
+          "type": "string",
+          "enum": ["granular", "crystalline", "liquid", "powder"]
+        },
+        "applicationMethod": {
+          "type": "string",
+          "enum": ["basic", "fertigation", "both"]
+        },
+        "manufacturer": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "composition": {
+          "type": "object"
+        },
+        "solubility": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "isCustom": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "name",
+        "category",
+        "form",
+        "applicationMethod",
+        "manufacturer",
+        "composition",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CompatibilityRuleDoc": {
+      "title": "Fertilizer Compatibility Rule",
+      "description": "Shared tank-mix compatibility rule between two fertilizers across all farms owned by the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fertAId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "fertBId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["compatible", "caution", "incompatible"]
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "id", "fertAId", "fertBId", "status", "reason", "createdAt", "updatedAt"]
+    },
+    "CropReferenceDoc": {
+      "title": "Crop Reference Overrides",
+      "description": "User customizations to crop parameters, custom crops, and fertigation schedules.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "overrides": {
+          "type": "object"
+        },
+        "customCrops": {
+          "type": "array"
+        },
+        "scheduleOverrides": {
+          "type": "object"
+        },
+        "customScheduleMappings": {
+          "type": "object"
+        },
+        "updatedIso": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "overrides",
+        "customCrops",
+        "scheduleOverrides",
+        "customScheduleMappings",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/meta/{metaId}": {
+      "schema": {
+        "$ref": "#/entities/WorkspaceMeta"
+      },
+      "description": "User workspace metadata document (metaId = 'workspace')."
+    },
+    "/users/{userId}/farms/{farmId}": {
+      "schema": {
+        "$ref": "#/entities/FarmProfileDoc"
+      },
+      "description": "Farm profiles owned by the user."
+    },
+    "/users/{userId}/farms/{farmId}/reports/{reportId}": {
+      "schema": {
+        "$ref": "#/entities/SavedReportDoc"
+      },
+      "description": "Saved soil analysis and fertilizer calculation reports per farm."
+    },
+    "/users/{userId}/farms/{farmId}/stock/{stockId}": {
+      "schema": {
+        "$ref": "#/entities/StockItemDoc"
+      },
+      "description": "Warehouse fertilizer inventory items per farm."
+    },
+    "/users/{userId}/farms/{farmId}/movements/{movementId}": {
+      "schema": {
+        "$ref": "#/entities/StockMovementDoc"
+      },
+      "description": "Immutable warehouse inflow/outflow history per farm."
+    },
+    "/users/{userId}/prices/{priceId}": {
+      "schema": {
+        "$ref": "#/entities/FertilizerPriceDoc"
+      },
+      "description": "Shared fertilizer prices and monitoring history across all farms."
+    },
+    "/users/{userId}/catalog/{fertId}": {
+      "schema": {
+        "$ref": "#/entities/FertilizerCatalogDoc"
+      },
+      "description": "Shared fertilizer catalog across all farms."
+    },
+    "/users/{userId}/compatibility/{ruleId}": {
+      "schema": {
+        "$ref": "#/entities/CompatibilityRuleDoc"
+      },
+      "description": "Shared tank-mix compatibility rules across all farms."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/CropReferenceDoc"
+      },
+      "description": "User crop reference overrides and custom crops (settingId = 'cropReference')."
+    }
+  }
+}
