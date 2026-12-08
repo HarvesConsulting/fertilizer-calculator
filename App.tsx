@@ -2054,6 +2054,7 @@ function App() {
                         lang={language}
                         reports={reports}
                         onOpenConstructor={() => openCalculatorInMode(analysisMode || 'single')}
+                        onEditReport={handleEditReport}
                         onParsePrices={openPriceParsingForTargets}
                         onOpenStockDb={() => openDatabaseTab('stock')}
                     />

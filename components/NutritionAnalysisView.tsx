@@ -70,6 +70,7 @@ interface NutritionAnalysisViewProps {
   farmName?: string;
   reports: SavedReport[];
   onOpenConstructor: () => void;
+  onEditReport?: (report: SavedReport) => void;
   onParsePrices: (targets: PriceParseTarget[], label?: string) => void;
   onOpenStockDb: () => void;
 }
@@ -82,6 +83,7 @@ interface NomenclatureLine {
   name: string;
   stage: StageKey;
   stageLabel: string;
+  sourceLabel?: string;
   rateKgPerHa: number;
   totalKg: number;
   totalTons: number;
@@ -738,9 +740,12 @@ export function savedReportToAnalysisSystem(
   lang: Language
 ): ActiveAnalysisSystem {
   const cropName = getCultureDisplayName(rep.formData.culture, lang);
-  const title = rep.formData.fieldName
+  const baseTitle = rep.formData.fieldName
     ? `${rep.formData.fieldName} (${cropName})`
     : cropName;
+  const title = rep.formData.hybridName?.trim()
+    ? `${baseTitle} · ${rep.formData.hybridName.trim()}`
+    : baseTitle;
   return {
     label: title,
     formData: rep.formData,
@@ -779,6 +784,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
   farmName,
   reports,
   onOpenConstructor,
+  onEditReport,
   onParsePrices,
   onOpenStockDb,
 }) => {
@@ -814,20 +820,44 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
       );
       return {
         id: `report-${rep.id}`,
+        report: rep,
+        dateStr,
         label: `${sys.label} (${dateStr})`,
+        shortLabel: sys.label,
         system: sys,
       };
     });
   }, [reports, lang, loc]);
 
-  const [selectedSourceId, setSelectedSourceId] = useState<string>(
-    () => sourceOptions[0]?.id || ''
+  const [selectedSourceId, setSelectedSourceId] = useState<string>(() =>
+    sourceOptions.length > 1 ? 'all' : sourceOptions[0]?.id || ''
   );
-  const [viewMode, setViewMode] = useState<'stages' | 'consolidated'>('stages');
+  const [viewMode, setViewMode] = useState<'stages' | 'consolidated'>('consolidated');
+
+  useEffect(() => {
+    if (sourceOptions.length === 0) {
+      if (selectedSourceId !== '') setSelectedSourceId('');
+      return;
+    }
+    if (sourceOptions.length === 1) {
+      if (selectedSourceId !== sourceOptions[0].id) {
+        setSelectedSourceId(sourceOptions[0].id);
+      }
+      return;
+    }
+    if (selectedSourceId !== 'all' && !sourceOptions.some((o) => o.id === selectedSourceId)) {
+      setSelectedSourceId('all');
+    }
+  }, [sourceOptions, selectedSourceId]);
+
+  const isAllMode = sourceOptions.length > 1 && selectedSourceId === 'all';
 
   const selectedEntry = useMemo(
-    () => sourceOptions.find((o) => o.id === selectedSourceId) || sourceOptions[0] || null,
-    [sourceOptions, selectedSourceId]
+    () =>
+      isAllMode
+        ? null
+        : sourceOptions.find((o) => o.id === selectedSourceId) || sourceOptions[0] || null,
+    [sourceOptions, selectedSourceId, isAllMode]
   );
 
   const catalogMap = useMemo(() => {
@@ -884,93 +914,246 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
     return { priceByFertId: byId, priceByNormName: byName };
   }, [priceItems, catalogMap]);
 
-  // Full engineering breakdown of the selected nutrition system
-  const analysisData = useMemo(() => {
-    if (!selectedEntry) return null;
-    const sys = selectedEntry.system;
-    const { formData } = sys;
-    const area = Math.max(0.01, parseFloat(formData.fieldArea || '1') || 1);
-    const yieldVal = parseFloat(formData.plannedYield || '0') || 0;
+  // Compute engineering breakdown for EVERY saved calculation
+  const allSystemAnalyses = useMemo(() => {
+    return sourceOptions.map((opt) => {
+      const sys = opt.system;
+      const { formData } = sys;
+      const area = Math.max(0.01, parseFloat(formData.fieldArea || '1') || 1);
+      const yieldVal = parseFloat(formData.plannedYield || '0') || 0;
 
-    const breakdown = extractSystemBreakdown(sys, catalogNameById, lang, loc);
-    const {
-      entries,
-      fertigationIdsForCompat,
-      suppliedActive,
-      effectiveFertigationNeeds,
-      results,
-      phVal,
-      needsAmendment,
-      effectiveAmendmentKey,
-    } = breakdown;
+      const breakdown = extractSystemBreakdown(sys, catalogNameById, lang, loc);
+      const {
+        entries,
+        fertigationIdsForCompat,
+        suppliedActive,
+        effectiveFertigationNeeds,
+        results,
+        phVal,
+        needsAmendment,
+        effectiveAmendmentKey,
+      } = breakdown;
 
-    const makeLine = (entry: ExtractedSystemEntry): NomenclatureLine => {
-      const totalKg = Math.round(entry.rateKgPerHa * area * 10) / 10;
-      const totalTons = totalKg / 1000;
-      const catalogName = entry.fertilizerId ? catalogMap.get(entry.fertilizerId)?.name : undefined;
-      const displayName = catalogName || entry.fallbackName;
-      const customKey = `custom:${displayName.trim()}`;
-      const normNameKey = normalizeFertNameKey(displayName);
+      const makeLine = (entry: ExtractedSystemEntry): NomenclatureLine => {
+        const totalKg = Math.round(entry.rateKgPerHa * area * 10) / 10;
+        const totalTons = totalKg / 1000;
+        const catalogName = entry.fertilizerId ? catalogMap.get(entry.fertilizerId)?.name : undefined;
+        const displayName = catalogName || entry.fallbackName;
+        const customKey = `custom:${displayName.trim()}`;
+        const normNameKey = normalizeFertNameKey(displayName);
 
-      const stockAvailableKg =
-        (entry.fertilizerId ? stockByFertId.get(entry.fertilizerId) : undefined) ??
-        stockByFertId.get(customKey) ??
-        stockByNormName.get(normNameKey) ??
-        0;
-      const deficitKg = Math.max(0, totalKg - stockAvailableKg);
-      const bestPrice =
-        (entry.fertilizerId ? priceByFertId.get(entry.fertilizerId) : undefined) ??
-        priceByFertId.get(customKey) ??
-        priceByNormName.get(normNameKey) ??
-        null;
-      const currency: CurrencyCode = bestPrice?.currency || 'UAH';
-      const costTotal = bestPrice ? totalTons * bestPrice.currentPricePerTon : null;
-      const costPerHa = costTotal !== null ? costTotal / area : null;
+        const stockAvailableKg =
+          (entry.fertilizerId ? stockByFertId.get(entry.fertilizerId) : undefined) ??
+          stockByFertId.get(customKey) ??
+          stockByNormName.get(normNameKey) ??
+          0;
+        const deficitKg = Math.max(0, totalKg - stockAvailableKg);
+        const bestPrice =
+          (entry.fertilizerId ? priceByFertId.get(entry.fertilizerId) : undefined) ??
+          priceByFertId.get(customKey) ??
+          priceByNormName.get(normNameKey) ??
+          null;
+        const currency: CurrencyCode = bestPrice?.currency || 'UAH';
+        const costTotal = bestPrice ? totalTons * bestPrice.currentPricePerTon : null;
+        const costPerHa = costTotal !== null ? costTotal / area : null;
+
+        return {
+          key: `${opt.id}-${entry.key}`,
+          fertilizerId: entry.fertilizerId,
+          name: displayName,
+          stage: entry.stage,
+          stageLabel: entry.stageLabel,
+          sourceLabel: opt.shortLabel,
+          rateKgPerHa: entry.rateKgPerHa,
+          totalKg,
+          totalTons,
+          stockAvailableKg,
+          deficitKg,
+          bestPrice,
+          costTotal,
+          costPerHa,
+          currency,
+          note: entry.note,
+        };
+      };
+
+      const lines: NomenclatureLine[] = entries.map(makeLine);
+
+      const consolidatedMap = new Map<string, NomenclatureLine>();
+      lines.forEach((line) => {
+        const groupKey = line.fertilizerId || line.name.toLowerCase();
+        const existing = consolidatedMap.get(groupKey);
+        if (!existing) {
+          consolidatedMap.set(groupKey, {
+            ...line,
+            key: `${opt.id}-cons-${groupKey}`,
+            stageLabel: line.stageLabel,
+          });
+        } else {
+          const nextTotalKg = Math.round((existing.totalKg + line.totalKg) * 10) / 10;
+          const nextTotalTons = nextTotalKg / 1000;
+          const nextRate = Math.round((existing.rateKgPerHa + line.rateKgPerHa) * 10) / 10;
+          const nextDeficit = Math.max(0, nextTotalKg - existing.stockAvailableKg);
+          const nextCostTotal = existing.bestPrice
+            ? nextTotalTons * existing.bestPrice.currentPricePerTon
+            : null;
+          const nextCostPerHa = nextCostTotal !== null ? nextCostTotal / area : null;
+          consolidatedMap.set(groupKey, {
+            ...existing,
+            rateKgPerHa: nextRate,
+            totalKg: nextTotalKg,
+            totalTons: nextTotalTons,
+            deficitKg: nextDeficit,
+            costTotal: nextCostTotal,
+            costPerHa: nextCostPerHa,
+            stageLabel: existing.stageLabel.includes(line.stageLabel)
+              ? existing.stageLabel
+              : `${existing.stageLabel} + ${line.stageLabel}`,
+          });
+        }
+      });
+      const consolidatedLines = Array.from(consolidatedMap.values());
+
+      const compatConflicts: {
+        sourceLabel: string;
+        nameA: string;
+        nameB: string;
+        status: 'incompatible' | 'caution';
+        reason: string;
+      }[] = [];
+      for (let i = 0; i < fertigationIdsForCompat.length; i += 1) {
+        for (let j = i + 1; j < fertigationIdsForCompat.length; j += 1) {
+          const idA = fertigationIdsForCompat[i];
+          const idB = fertigationIdsForCompat[j];
+          const res = getCompatibilityStatus(compatRules, idA, idB);
+          if (res.status === 'incompatible' || res.status === 'caution') {
+            compatConflicts.push({
+              sourceLabel: opt.shortLabel,
+              nameA: catalogMap.get(idA)?.name || idA,
+              nameB: catalogMap.get(idB)?.name || idB,
+              status: res.status,
+              reason: res.reason || '',
+            });
+          }
+        }
+      }
+
+      const totalPhysicalKg = consolidatedLines.reduce((acc, l) => acc + l.totalKg, 0);
+      const totalDeficitKg = consolidatedLines.reduce((acc, l) => acc + l.deficitKg, 0);
+      const pricedLines = consolidatedLines.filter((l) => l.costTotal !== null);
+      const missingPriceLines = consolidatedLines.filter((l) => l.costTotal === null);
+      const totalCostUah = consolidatedLines.reduce(
+        (acc, l) => (l.costTotal !== null && l.currency === 'UAH' ? acc + l.costTotal : acc),
+        0
+      );
+      const coveredByStockCount = consolidatedLines.filter(
+        (l) => l.stockAvailableKg >= l.totalKg && l.totalKg > 0
+      ).length;
+
+      const stageBudget = {
+        basic: lines
+          .filter((l) => l.stage === 'basic' && l.costTotal !== null && l.currency === 'UAH')
+          .reduce((a, b) => a + (b.costTotal || 0), 0),
+        amendment: lines
+          .filter((l) => l.stage === 'amendment' && l.costTotal !== null && l.currency === 'UAH')
+          .reduce((a, b) => a + (b.costTotal || 0), 0),
+        starter: lines
+          .filter((l) => l.stage === 'starter' && l.costTotal !== null && l.currency === 'UAH')
+          .reduce((a, b) => a + (b.costTotal || 0), 0),
+        fertigation: lines
+          .filter((l) => l.stage === 'fertigation' && l.costTotal !== null && l.currency === 'UAH')
+          .reduce((a, b) => a + (b.costTotal || 0), 0),
+      };
+
+      const elementMatrix = ['N', 'P2O5', 'K2O', 'CaO', 'MgO'].map((el) => {
+        const basicNeed = results.basic.find((b) => b.element === el)?.norm ?? 0;
+        const fertNeed = effectiveFertigationNeeds.find((f) => f.element === el)?.norm ?? 0;
+        const supplied =
+          el === 'N'
+            ? suppliedActive.N
+            : el === 'P2O5'
+              ? suppliedActive.P2O5
+              : el === 'K2O'
+                ? suppliedActive.K2O
+                : el === 'CaO'
+                  ? suppliedActive.CaO
+                  : suppliedActive.MgO;
+        const soilKey =
+          el === 'N'
+            ? formData.nitrogenAnalysis
+            : el === 'P2O5'
+              ? formData.phosphorus
+              : el === 'K2O'
+                ? formData.potassium
+                : el === 'CaO'
+                  ? formData.calcium
+                  : formData.magnesium;
+        return {
+          element: el,
+          soilValue: soilKey,
+          basicNeed,
+          fertNeed,
+          totalDemand: basicNeed + fertNeed,
+          supplied: Math.round(supplied * 10) / 10,
+        };
+      });
 
       return {
-        key: entry.key,
-        fertilizerId: entry.fertilizerId,
-        name: displayName,
-        stage: entry.stage,
-        stageLabel: entry.stageLabel,
-        rateKgPerHa: entry.rateKgPerHa,
-        totalKg,
-        totalTons,
-        stockAvailableKg,
-        deficitKg,
-        bestPrice,
-        costTotal,
-        costPerHa,
-        currency,
-        note: entry.note,
+        option: opt,
+        system: sys,
+        area,
+        yieldVal,
+        phVal,
+        needsAmendment,
+        effectiveAmendmentKey,
+        lines,
+        consolidatedLines,
+        totalPhysicalKg,
+        totalDeficitKg,
+        totalCostUah,
+        pricedCount: pricedLines.length,
+        missingPriceLines,
+        coveredByStockCount,
+        stageBudget,
+        compatConflicts,
+        elementMatrix,
       };
-    };
+    });
+  }, [sourceOptions, stockByFertId, stockByNormName, priceByFertId, priceByNormName, catalogMap, catalogNameById, compatRules, lang, loc]);
 
-    const lines: NomenclatureLine[] = entries.map(makeLine);
+  // Combined analysis across ALL saved calculations
+  const combinedAnalysis = useMemo(() => {
+    if (allSystemAnalyses.length === 0) return null;
 
-    // Consolidated nomenclature (merge identical fertilizerId/name across stages)
+    const totalArea = allSystemAnalyses.reduce((sum, s) => sum + s.area, 0);
+    const allLines = allSystemAnalyses.flatMap((s) => s.lines);
+
     const consolidatedMap = new Map<string, NomenclatureLine>();
-    lines.forEach((line) => {
+    allLines.forEach((line) => {
       const groupKey = line.fertilizerId || line.name.toLowerCase();
       const existing = consolidatedMap.get(groupKey);
       if (!existing) {
         consolidatedMap.set(groupKey, {
           ...line,
-          key: `cons-${groupKey}`,
+          key: `all-cons-${groupKey}`,
+          rateKgPerHa: totalArea > 0 ? Math.round((line.totalKg / totalArea) * 10) / 10 : line.rateKgPerHa,
+          costPerHa:
+            line.costTotal !== null && totalArea > 0 ? line.costTotal / totalArea : null,
           stageLabel: line.stageLabel,
+          note: undefined,
         });
       } else {
         const nextTotalKg = Math.round((existing.totalKg + line.totalKg) * 10) / 10;
         const nextTotalTons = nextTotalKg / 1000;
-        const nextRate = Math.round((existing.rateKgPerHa + line.rateKgPerHa) * 10) / 10;
         const nextDeficit = Math.max(0, nextTotalKg - existing.stockAvailableKg);
         const nextCostTotal = existing.bestPrice
           ? nextTotalTons * existing.bestPrice.currentPricePerTon
           : null;
-        const nextCostPerHa = nextCostTotal !== null ? nextCostTotal / area : null;
+        const nextCostPerHa =
+          nextCostTotal !== null && totalArea > 0 ? nextCostTotal / totalArea : null;
         consolidatedMap.set(groupKey, {
           ...existing,
-          rateKgPerHa: nextRate,
+          rateKgPerHa: totalArea > 0 ? Math.round((nextTotalKg / totalArea) * 10) / 10 : 0,
           totalKg: nextTotalKg,
           totalTons: nextTotalTons,
           deficitKg: nextDeficit,
@@ -982,27 +1165,8 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
         });
       }
     });
+
     const consolidatedLines = Array.from(consolidatedMap.values());
-
-    // Compatibility issues across fertigation fertilizers
-    const compatConflicts: { nameA: string; nameB: string; status: 'incompatible' | 'caution'; reason: string }[] = [];
-    for (let i = 0; i < fertigationIdsForCompat.length; i += 1) {
-      for (let j = i + 1; j < fertigationIdsForCompat.length; j += 1) {
-        const idA = fertigationIdsForCompat[i];
-        const idB = fertigationIdsForCompat[j];
-        const res = getCompatibilityStatus(compatRules, idA, idB);
-        if (res.status === 'incompatible' || res.status === 'caution') {
-          compatConflicts.push({
-            nameA: catalogMap.get(idA)?.name || idA,
-            nameB: catalogMap.get(idB)?.name || idB,
-            status: res.status,
-            reason: res.reason || '',
-          });
-        }
-      }
-    }
-
-    // Aggregates
     const totalPhysicalKg = consolidatedLines.reduce((acc, l) => acc + l.totalKg, 0);
     const totalDeficitKg = consolidatedLines.reduce((acc, l) => acc + l.deficitKg, 0);
     const pricedLines = consolidatedLines.filter((l) => l.costTotal !== null);
@@ -1016,61 +1180,25 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
     ).length;
 
     const stageBudget = {
-      basic: lines
-        .filter((l) => l.stage === 'basic' && l.costTotal !== null && l.currency === 'UAH')
-        .reduce((a, b) => a + (b.costTotal || 0), 0),
-      amendment: lines
-        .filter((l) => l.stage === 'amendment' && l.costTotal !== null && l.currency === 'UAH')
-        .reduce((a, b) => a + (b.costTotal || 0), 0),
-      starter: lines
-        .filter((l) => l.stage === 'starter' && l.costTotal !== null && l.currency === 'UAH')
-        .reduce((a, b) => a + (b.costTotal || 0), 0),
-      fertigation: lines
-        .filter((l) => l.stage === 'fertigation' && l.costTotal !== null && l.currency === 'UAH')
-        .reduce((a, b) => a + (b.costTotal || 0), 0),
+      basic: allSystemAnalyses.reduce((a, s) => a + s.stageBudget.basic, 0),
+      amendment: allSystemAnalyses.reduce((a, s) => a + s.stageBudget.amendment, 0),
+      starter: allSystemAnalyses.reduce((a, s) => a + s.stageBudget.starter, 0),
+      fertigation: allSystemAnalyses.reduce((a, s) => a + s.stageBudget.fertigation, 0),
     };
 
-    const elementMatrix = ['N', 'P2O5', 'K2O', 'CaO', 'MgO'].map((el) => {
-      const basicNeed = results.basic.find((b) => b.element === el)?.norm ?? 0;
-      const fertNeed = effectiveFertigationNeeds.find((f) => f.element === el)?.norm ?? 0;
-      const supplied =
-        el === 'N'
-          ? suppliedActive.N
-          : el === 'P2O5'
-            ? suppliedActive.P2O5
-            : el === 'K2O'
-              ? suppliedActive.K2O
-              : el === 'CaO'
-                ? suppliedActive.CaO
-                : suppliedActive.MgO;
-      const soilKey =
-        el === 'N'
-          ? formData.nitrogenAnalysis
-          : el === 'P2O5'
-            ? formData.phosphorus
-            : el === 'K2O'
-              ? formData.potassium
-              : el === 'CaO'
-                ? formData.calcium
-                : formData.magnesium;
-      return {
-        element: el,
-        soilValue: soilKey,
-        basicNeed,
-        fertNeed,
-        totalDemand: basicNeed + fertNeed,
-        supplied: Math.round(supplied * 10) / 10,
-      };
-    });
+    const phWarnings = allSystemAnalyses
+      .filter((s) => s.needsAmendment && !s.effectiveAmendmentKey)
+      .map((s) => ({
+        id: s.option.id,
+        label: s.option.shortLabel,
+        phVal: s.phVal,
+      }));
+
+    const compatConflicts = allSystemAnalyses.flatMap((s) => s.compatConflicts);
 
     return {
-      system: sys,
-      area,
-      yieldVal,
-      phVal,
-      needsAmendment,
-      effectiveAmendmentKey,
-      lines,
+      totalArea,
+      lines: allLines,
       consolidatedLines,
       totalPhysicalKg,
       totalDeficitKg,
@@ -1079,44 +1207,83 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
       missingPriceLines,
       coveredByStockCount,
       stageBudget,
+      phWarnings,
       compatConflicts,
-      elementMatrix,
     };
-  }, [selectedEntry, stockByFertId, stockByNormName, priceByFertId, priceByNormName, catalogMap, catalogNameById, compatRules, lang, loc]);
+  }, [allSystemAnalyses]);
+
+  const singleAnalysis = useMemo(() => {
+    if (isAllMode) return null;
+    if (!selectedEntry) return allSystemAnalyses[0] || null;
+    return allSystemAnalyses.find((s) => s.option.id === selectedEntry.id) || allSystemAnalyses[0] || null;
+  }, [allSystemAnalyses, selectedEntry, isAllMode]);
+
+  const activeTotals = isAllMode ? combinedAnalysis : singleAnalysis;
+  const activeArea = isAllMode ? combinedAnalysis?.totalArea || 1 : singleAnalysis?.area || 1;
 
   const handleExportXlsx = () => {
-    if (!analysisData || typeof XLSX === 'undefined') return;
-    const rows = (viewMode === 'stages' ? analysisData.lines : analysisData.consolidatedLines).map((l) => ({
+    if (!activeTotals || typeof XLSX === 'undefined') return;
+    const rows = (viewMode === 'stages' ? activeTotals.lines : activeTotals.consolidatedLines).map((l) => ({
+      ...(isAllMode && viewMode === 'stages' ? { 'Розрахунок / Поле': l.sourceLabel || '' } : {}),
       'Номенклатура (Добриво)': l.name,
       'Етап живлення': l.stageLabel,
-      'Норма, кг/га': Number(l.rateKgPerHa.toFixed(1)),
-      [`Кількість на ${analysisData.area} га, кг`]: Number(l.totalKg.toFixed(1)),
+      [isAllMode && viewMode === 'consolidated' ? 'Середня норма, кг/га' : 'Норма, кг/га']: Number(
+        l.rateKgPerHa.toFixed(1)
+      ),
+      [`Кількість на ${Number(activeArea.toFixed(2))} га, кг`]: Number(l.totalKg.toFixed(1)),
       'Кількість, т': Number(l.totalTons.toFixed(3)),
       'Залишок на складі, кг': Number(l.stockAvailableKg.toFixed(1)),
       'Докупити, кг': Number(l.deficitKg.toFixed(1)),
       'Ціна за 1 т': l.bestPrice ? l.bestPrice.currentPricePerTon : 'Немає ціни',
       'Валюта': l.currency,
-      'Джерело ціни': l.bestPrice ? (l.bestPrice.sourceType === 'web_parsed' ? `Веб (${l.bestPrice.supplier})` : `Вручну (${l.bestPrice.supplier})`) : '',
+      'Джерело ціни': l.bestPrice
+        ? l.bestPrice.sourceType === 'web_parsed'
+          ? `Веб (${l.bestPrice.supplier})`
+          : `Вручну (${l.bestPrice.supplier})`
+        : '',
       'Вартість на площу': l.costTotal !== null ? Math.round(l.costTotal) : '',
       'Вартість на 1 га': l.costPerHa !== null ? Math.round(l.costPerHa) : '',
     }));
 
-    const elementRows = analysisData.elementMatrix.map((m) => ({
-      'Елемент': m.element,
-      'Вміст у ґрунті (мг/кг)': m.soilValue,
-      'Основне внесення (д.р. кг/га)': m.basicNeed,
-      'Фертигація (д.р. кг/га)': m.fertNeed,
-      'Загальна потреба (д.р. кг/га)': m.totalDemand,
-      'Внесено добривами (д.р. кг/га)': m.supplied,
-    }));
-
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Номенклатура і ціни');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(elementRows), 'Баланс по ґрунту');
-    XLSX.writeFile(wb, `analiz_systemy_zhyvlennia_${analysisData.system.formData.culture || 'plan'}.xlsx`);
+
+    if (isAllMode) {
+      const systemsSummaryRows = allSystemAnalyses.map((s) => ({
+        'Поле / Культура': s.option.shortLabel,
+        'Дата': s.option.dateStr,
+        'Площа, га': s.area,
+        'Врожайність, т/га': s.yieldVal,
+        'Позицій добрив': s.consolidatedLines.length,
+        'Маса добрив, кг': Number(s.totalPhysicalKg.toFixed(1)),
+        'Маса добрив, т': Number((s.totalPhysicalKg / 1000).toFixed(3)),
+        'Бюджет, ₴': s.pricedCount > 0 ? Math.round(s.totalCostUah) : '',
+        'Бюджет на 1 га, ₴': s.pricedCount > 0 ? Math.round(s.totalCostUah / s.area) : '',
+      }));
+      XLSX.utils.book_append_sheet(
+        wb,
+        XLSX.utils.json_to_sheet(systemsSummaryRows),
+        'Усі розрахунки'
+      );
+      XLSX.writeFile(wb, `analiz_usih_system_zhyvlennia_${allSystemAnalyses.length}.xlsx`);
+    } else if (singleAnalysis) {
+      const elementRows = singleAnalysis.elementMatrix.map((m) => ({
+        'Елемент': m.element,
+        'Вміст у ґрунті (мг/кг)': m.soilValue,
+        'Основне внесення (д.р. кг/га)': m.basicNeed,
+        'Фертигація (д.р. кг/га)': m.fertNeed,
+        'Загальна потреба (д.р. кг/га)': m.totalDemand,
+        'Внесено добривами (д.р. кг/га)': m.supplied,
+      }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(elementRows), 'Баланс по ґрунту');
+      XLSX.writeFile(
+        wb,
+        `analiz_systemy_zhyvlennia_${singleAnalysis.system.formData.culture || 'plan'}.xlsx`
+      );
+    }
   };
 
-  if (!analysisData) {
+  if (!activeTotals) {
     return (
       <main className="bg-white rounded-2xl border border-slate-200 p-8 md:p-12 text-center space-y-4">
         <h2 className="text-2xl font-bold text-slate-900">{t('analysisTitle', lang)}</h2>
@@ -1136,23 +1303,24 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
     );
   }
 
-  const displayedLines = viewMode === 'stages' ? analysisData.lines : analysisData.consolidatedLines;
-  const { formData } = analysisData.system;
-  const cultureLabel = getCultureDisplayName(formData.culture, lang) || '—';
+  const displayedLines =
+    viewMode === 'stages' ? activeTotals.lines : activeTotals.consolidatedLines;
 
-  const soilCards = [
-    { label: 'N (нітратний)', val: `${formData.nitrogenAnalysis} мг/кг`, assess: assessSoilParam('n', formData.nitrogenAnalysis, loc) },
-    { label: 'P₂O₅', val: `${formData.phosphorus} мг/кг`, assess: assessSoilParam('p', formData.phosphorus, loc) },
-    { label: 'K₂O', val: `${formData.potassium} мг/кг`, assess: assessSoilParam('k', formData.potassium, loc) },
-    { label: 'CaO', val: `${formData.calcium} мг/кг`, assess: assessSoilParam('ca', formData.calcium, loc) },
-    { label: 'MgO', val: `${formData.magnesium} мг/кг`, assess: assessSoilParam('mg', formData.magnesium, loc) },
-    { label: 'pH', val: formData.ph || '—', assess: assessSoilParam('ph', formData.ph, loc) },
-    { label: 'ЄКО', val: `${formData.cec} мг-екв`, assess: assessSoilParam('cec', formData.cec, loc) },
-  ];
-
-  const topCostDriver = [...analysisData.consolidatedLines]
+  const topCostDriver = [...activeTotals.consolidatedLines]
     .filter((l) => l.costTotal !== null && l.currency === 'UAH')
     .sort((a, b) => (b.costTotal || 0) - (a.costTotal || 0))[0];
+
+  const soilCards = singleAnalysis
+    ? [
+        { label: 'N (нітратний)', val: `${singleAnalysis.system.formData.nitrogenAnalysis} мг/кг`, assess: assessSoilParam('n', singleAnalysis.system.formData.nitrogenAnalysis, loc) },
+        { label: 'P₂O₅', val: `${singleAnalysis.system.formData.phosphorus} мг/кг`, assess: assessSoilParam('p', singleAnalysis.system.formData.phosphorus, loc) },
+        { label: 'K₂O', val: `${singleAnalysis.system.formData.potassium} мг/кг`, assess: assessSoilParam('k', singleAnalysis.system.formData.potassium, loc) },
+        { label: 'CaO', val: `${singleAnalysis.system.formData.calcium} мг/кг`, assess: assessSoilParam('ca', singleAnalysis.system.formData.calcium, loc) },
+        { label: 'MgO', val: `${singleAnalysis.system.formData.magnesium} мг/кг`, assess: assessSoilParam('mg', singleAnalysis.system.formData.magnesium, loc) },
+        { label: 'pH', val: singleAnalysis.system.formData.ph || '—', assess: assessSoilParam('ph', singleAnalysis.system.formData.ph, loc) },
+        { label: 'ЄКО', val: `${singleAnalysis.system.formData.cec} мг-екв`, assess: assessSoilParam('cec', singleAnalysis.system.formData.cec, loc) },
+      ]
+    : [];
 
   return (
     <main className="bg-white rounded-2xl border border-slate-200 p-5 md:p-8 space-y-8">
@@ -1179,203 +1347,479 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={onOpenConstructor}
+            onClick={() => {
+              if (!isAllMode && singleAnalysis && onEditReport) {
+                onEditReport(singleAnalysis.option.report);
+              } else {
+                onOpenConstructor();
+              }
+            }}
             className="px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
-            {loc === 'uk' ? 'Змінити у Конструкторі' : 'Edit in Builder'}
+            {!isAllMode && singleAnalysis && onEditReport
+              ? loc === 'uk'
+                ? 'Редагувати цей розрахунок'
+                : 'Edit This Calculation'
+              : loc === 'uk'
+                ? 'Відкрити Конструктор'
+                : 'Open Builder'}
           </button>
         </div>
       </div>
 
-      {/* System Selector + Crop Context */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1 min-w-0">
-          <label className="text-xs font-semibold text-slate-600 whitespace-nowrap">
-            {loc === 'uk' ? 'Система для аналізу:' : 'System to analyze:'}
-          </label>
-          <select
-            value={selectedEntry?.id || ''}
-            onChange={(e) => setSelectedSourceId(e.target.value)}
-            className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-900 max-w-md"
-          >
-            {sourceOptions.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+      {/* All Saved Calculations Selector Strip */}
+      <section className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            {loc === 'uk'
+              ? `Збережені розрахунки для аналізу (${allSystemAnalyses.length})`
+              : `Saved Calculations for Analysis (${allSystemAnalyses.length})`}
+          </div>
+          {allSystemAnalyses.length > 1 && (
+            <div className="text-xs text-slate-500 tabular-nums">
+              {loc === 'uk'
+                ? `Загальна площа: ${Number((combinedAnalysis?.totalArea || 0).toFixed(2))} га`
+                : `Total area: ${Number((combinedAnalysis?.totalArea || 0).toFixed(2))} ha`}
+            </div>
+          )}
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 tabular-nums">
-          <span>
-            <strong className="text-slate-900">{cultureLabel}</strong>
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            {loc === 'uk' ? 'Врожайність:' : 'Yield:'} <strong className="text-slate-900">{analysisData.yieldVal} т/га</strong>
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            {loc === 'uk' ? 'Площа:' : 'Area:'} <strong className="text-slate-900">{analysisData.area} га</strong>
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            {analysisData.system.calculationType === 'basic'
-              ? loc === 'uk' ? 'Основне внесення' : 'Basic only'
-              : analysisData.system.calculationType === 'fertigation'
-                ? loc === 'uk' ? 'Фертигація' : 'Fertigation only'
-                : loc === 'uk' ? 'Комплексна (Основне + Фертигація)' : 'Full Program'}
-          </span>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {allSystemAnalyses.length > 1 && combinedAnalysis && (
+            <button
+              type="button"
+              onClick={() => setSelectedSourceId('all')}
+              className={`text-left p-3.5 rounded-xl border transition-all flex flex-col justify-between gap-2 ${
+                isAllMode
+                  ? 'border-emerald-600 bg-emerald-50/70 ring-2 ring-emerald-200'
+                  : 'border-slate-200 bg-slate-50/50 hover:border-emerald-300 hover:bg-white'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-emerald-700 uppercase tracking-wide">
+                    {loc === 'uk' ? 'Зведений аналіз' : 'Combined Overview'}
+                  </div>
+                  <div className="font-bold text-sm text-slate-900 mt-0.5">
+                    {loc === 'uk'
+                      ? `Усі збережені розрахунки (${allSystemAnalyses.length})`
+                      : `All Saved Calculations (${allSystemAnalyses.length})`}
+                  </div>
+                </div>
+                <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-emerald-600 text-white shrink-0 tabular-nums">
+                  {Number(combinedAnalysis.totalArea.toFixed(1))} га
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-xs text-slate-600 tabular-nums pt-1 border-t border-slate-200/70">
+                <span>
+                  {combinedAnalysis.totalPhysicalKg >= 1000
+                    ? `${(combinedAnalysis.totalPhysicalKg / 1000).toFixed(2)} т`
+                    : `${combinedAnalysis.totalPhysicalKg.toFixed(0)} кг`}
+                </span>
+                <span className="font-bold text-emerald-700">
+                  {combinedAnalysis.pricedCount > 0
+                    ? `${Math.round(combinedAnalysis.totalCostUah).toLocaleString('uk-UA')} ₴`
+                    : '—'}
+                </span>
+              </div>
+            </button>
+          )}
+
+          {allSystemAnalyses.map((item) => {
+            const isSelected = !isAllMode && singleAnalysis?.option.id === item.option.id;
+            const cropLabel = getCultureDisplayName(item.system.formData.culture, lang);
+            return (
+              <button
+                key={item.option.id}
+                type="button"
+                onClick={() => setSelectedSourceId(item.option.id)}
+                className={`text-left p-3.5 rounded-xl border transition-all flex flex-col justify-between gap-2 ${
+                  isSelected
+                    ? 'border-emerald-600 bg-emerald-50/70 ring-2 ring-emerald-200'
+                    : 'border-slate-200 bg-white hover:border-emerald-300 hover:bg-slate-50/50'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold text-sm text-slate-900 truncate">
+                      {item.system.formData.fieldName
+                        ? `${item.system.formData.fieldName} (${cropLabel})`
+                        : cropLabel}
+                    </div>
+                    <div className="text-xs text-slate-500 truncate mt-0.5 tabular-nums">
+                      {item.system.formData.hybridName ? `${item.system.formData.hybridName} · ` : ''}
+                      {item.yieldVal} т/га · {item.option.dateStr}
+                    </div>
+                  </div>
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 shrink-0 tabular-nums">
+                    {item.area} га
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-600 tabular-nums pt-1 border-t border-slate-100">
+                  <span>
+                    {item.totalPhysicalKg >= 1000
+                      ? `${(item.totalPhysicalKg / 1000).toFixed(2)} т`
+                      : `${item.totalPhysicalKg.toFixed(0)} кг`}{' '}
+                    · {item.consolidatedLines.length} поз.
+                  </span>
+                  <span className="font-bold text-emerald-700">
+                    {item.pricedCount > 0
+                      ? `${Math.round(item.totalCostUah).toLocaleString('uk-UA')} ₴`
+                      : '—'}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
         </div>
-      </div>
+      </section>
+
+      {/* Active Context Summary Bar */}
+      {!isAllMode && singleAnalysis && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 tabular-nums">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <strong className="text-slate-900 text-sm">{singleAnalysis.option.shortLabel}</strong>
+            <span aria-hidden="true">·</span>
+            <span>
+              {loc === 'uk' ? 'Врожайність:' : 'Yield:'}{' '}
+              <strong className="text-slate-900">{singleAnalysis.yieldVal} т/га</strong>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              {loc === 'uk' ? 'Площа:' : 'Area:'}{' '}
+              <strong className="text-slate-900">{singleAnalysis.area} га</strong>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              {singleAnalysis.system.calculationType === 'basic'
+                ? loc === 'uk' ? 'Основне внесення' : 'Basic only'
+                : singleAnalysis.system.calculationType === 'fertigation'
+                  ? loc === 'uk' ? 'Фертигація' : 'Fertigation only'
+                  : loc === 'uk' ? 'Комплексна (Основне + Фертигація)' : 'Full Program'}
+            </span>
+          </div>
+          {allSystemAnalyses.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setSelectedSourceId('all')}
+              className="text-emerald-700 hover:underline font-semibold whitespace-nowrap"
+            >
+              ← {loc === 'uk' ? `Показати всі (${allSystemAnalyses.length})` : `Show all (${allSystemAnalyses.length})`}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
         <div className="p-4 rounded-xl border border-slate-200 bg-white">
-          <div className="text-xs text-slate-500">{loc === 'uk' ? 'Номенклатура добрив' : 'Nomenclature Items'}</div>
+          <div className="text-xs text-slate-500">
+            {loc === 'uk' ? 'Номенклатура добрив' : 'Nomenclature Items'}
+          </div>
           <div className="text-2xl font-bold text-slate-900 mt-1">
-            {analysisData.consolidatedLines.length} <span className="text-sm font-medium text-slate-500">поз.</span>
+            {activeTotals.consolidatedLines.length}{' '}
+            <span className="text-sm font-medium text-slate-500">поз.</span>
           </div>
           <div className="text-xs text-slate-500 mt-1">
-            {loc === 'uk' ? `${analysisData.lines.length} застосувань за етапами` : `${analysisData.lines.length} stage applications`}
+            {isAllMode
+              ? loc === 'uk'
+                ? `${allSystemAnalyses.length} розрахунків · ${Number(activeArea.toFixed(1))} га`
+                : `${allSystemAnalyses.length} systems · ${Number(activeArea.toFixed(1))} ha`
+              : loc === 'uk'
+                ? `${activeTotals.lines.length} застосувань за етапами`
+                : `${activeTotals.lines.length} stage applications`}
           </div>
         </div>
 
         <div className="p-4 rounded-xl border border-slate-200 bg-white">
-          <div className="text-xs text-slate-500">{loc === 'uk' ? 'Загальна кількість (фіз. вага)' : 'Total Fertilizer Mass'}</div>
+          <div className="text-xs text-slate-500">
+            {loc === 'uk' ? 'Загальна кількість (фіз. вага)' : 'Total Fertilizer Mass'}
+          </div>
           <div className="text-2xl font-bold text-slate-900 mt-1">
-            {analysisData.totalPhysicalKg >= 1000
-              ? `${(analysisData.totalPhysicalKg / 1000).toFixed(2)} т`
-              : `${analysisData.totalPhysicalKg.toFixed(1)} кг`}
+            {activeTotals.totalPhysicalKg >= 1000
+              ? `${(activeTotals.totalPhysicalKg / 1000).toFixed(2)} т`
+              : `${activeTotals.totalPhysicalKg.toFixed(1)} кг`}
           </div>
           <div className="text-xs text-slate-500 mt-1">
-            {(analysisData.totalPhysicalKg / analysisData.area).toFixed(1)} кг/га ({analysisData.totalPhysicalKg.toFixed(0)} кг всього)
+            {(activeTotals.totalPhysicalKg / activeArea).toFixed(1)} кг/га (
+            {activeTotals.totalPhysicalKg.toFixed(0)} кг всього)
           </div>
         </div>
 
         <div className="p-4 rounded-xl border border-slate-200 bg-white">
-          <div className="text-xs text-slate-500">{loc === 'uk' ? 'Загальна вартість (за реальними цінами)' : 'Total Estimated Cost'}</div>
+          <div className="text-xs text-slate-500">
+            {loc === 'uk' ? 'Загальна вартість (за реальними цінами)' : 'Total Estimated Cost'}
+          </div>
           <div className="text-2xl font-bold text-emerald-700 mt-1">
-            {analysisData.pricedCount > 0
-              ? `${Math.round(analysisData.totalCostUah).toLocaleString('uk-UA')} ₴`
+            {activeTotals.pricedCount > 0
+              ? `${Math.round(activeTotals.totalCostUah).toLocaleString('uk-UA')} ₴`
               : '—'}
           </div>
           <div className="text-xs text-slate-500 mt-1 flex items-center justify-between gap-2">
             <span>
-              {analysisData.pricedCount > 0
-                ? `${Math.round(analysisData.totalCostUah / analysisData.area).toLocaleString('uk-UA')} ₴/га`
-                : loc === 'uk' ? 'Ціни ще не вказані' : 'No prices yet'}
+              {activeTotals.pricedCount > 0
+                ? `${Math.round(activeTotals.totalCostUah / activeArea).toLocaleString('uk-UA')} ₴/га`
+                : loc === 'uk'
+                  ? 'Ціни ще не вказані'
+                  : 'No prices yet'}
             </span>
-            {analysisData.missingPriceLines.length > 0 && (
+            {activeTotals.missingPriceLines.length > 0 && (
               <button
                 type="button"
                 onClick={() =>
                   onParsePrices(
-                    analysisData.missingPriceLines.map((l) => ({
+                    activeTotals.missingPriceLines.map((l) => ({
                       fertilizerId: l.fertilizerId,
                       name: l.name,
                     })),
                     loc === 'uk'
-                      ? `Добрива без ціни (${analysisData.missingPriceLines.length})`
-                      : `Missing price items (${analysisData.missingPriceLines.length})`
+                      ? `Добрива без ціни (${activeTotals.missingPriceLines.length})`
+                      : `Missing price items (${activeTotals.missingPriceLines.length})`
                   )
                 }
                 className="text-emerald-700 hover:underline font-semibold"
               >
                 {loc === 'uk'
-                  ? `Без ціни: ${analysisData.missingPriceLines.length}`
-                  : `Missing: ${analysisData.missingPriceLines.length}`}
+                  ? `Без ціни: ${activeTotals.missingPriceLines.length}`
+                  : `Missing: ${activeTotals.missingPriceLines.length}`}
               </button>
             )}
           </div>
         </div>
 
         <div className="p-4 rounded-xl border border-slate-200 bg-white">
-          <div className="text-xs text-slate-500">{loc === 'uk' ? 'Забезпеченість зі складу' : 'Warehouse Coverage'}</div>
+          <div className="text-xs text-slate-500">
+            {loc === 'uk' ? 'Забезпеченість зі складу' : 'Warehouse Coverage'}
+          </div>
           <div className="text-2xl font-bold text-slate-900 mt-1">
-            {analysisData.coveredByStockCount} / {analysisData.consolidatedLines.length}
+            {activeTotals.coveredByStockCount} / {activeTotals.consolidatedLines.length}
           </div>
           <div className="text-xs mt-1 flex items-center justify-between gap-2">
-            <span className={analysisData.totalDeficitKg > 0 ? 'text-amber-700 font-semibold' : 'text-emerald-700 font-semibold'}>
-              {analysisData.totalDeficitKg > 0
+            <span
+              className={
+                activeTotals.totalDeficitKg > 0
+                  ? 'text-amber-700 font-semibold'
+                  : 'text-emerald-700 font-semibold'
+              }
+            >
+              {activeTotals.totalDeficitKg > 0
                 ? loc === 'uk'
-                  ? `Докупити: ${analysisData.totalDeficitKg.toFixed(0)} кг`
-                  : `Buy: ${analysisData.totalDeficitKg.toFixed(0)} kg`
+                  ? `Докупити: ${activeTotals.totalDeficitKg.toFixed(0)} кг`
+                  : `Buy: ${activeTotals.totalDeficitKg.toFixed(0)} kg`
                 : loc === 'uk'
                   ? 'Повністю на складі'
                   : 'Fully in stock'}
             </span>
-            <button type="button" onClick={onOpenStockDb} className="text-slate-500 hover:text-slate-900 underline">
+            <button
+              type="button"
+              onClick={onOpenStockDb}
+              className="text-slate-500 hover:text-slate-900 underline"
+            >
               {loc === 'uk' ? 'Склад' : 'Stock'}
             </button>
           </div>
         </div>
       </div>
 
-      {/* Section 1: Soil Analysis Evaluation & Nutrient Balance */}
-      <section className="space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <h3 className="text-base font-bold text-slate-900">
-            {loc === 'uk' ? '1. Оцінка аналізу ґрунту та баланс елементів живлення' : '1. Soil Analysis & Nutrient Balance'}
-          </h3>
-          <span className="text-xs text-slate-500">
-            {loc === 'uk' ? 'Розрахунок на 1 га (діюча речовина)' : 'Per 1 ha (active ingredient)'}
-          </span>
-        </div>
+      {/* Section 1: Either All Saved Systems Comparison Table OR Single System Soil + NPK Balance */}
+      {isAllMode ? (
+        <section className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h3 className="text-base font-bold text-slate-900">
+              {loc === 'uk'
+                ? `1. Порівняльна таблиця всіх збережених розрахунків (${allSystemAnalyses.length})`
+                : `1. All Saved Nutrition Systems Comparison (${allSystemAnalyses.length})`}
+            </h3>
+            <span className="text-xs text-slate-500">
+              {loc === 'uk'
+                ? 'Натисніть «Детально» для перегляду аналізу ґрунту та балансу NPK по конкретному полю'
+                : 'Click "Details" to inspect soil evaluation & NPK balance for any field'}
+            </span>
+          </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 tabular-nums">
-          {soilCards.map((sc) => (
-            <div key={sc.label} className="p-3 rounded-xl border border-slate-200 bg-slate-50/70">
-              <div className="text-xs text-slate-500">{sc.label}</div>
-              <div className="text-base font-bold text-slate-900 mt-0.5">{sc.val}</div>
-              <div
-                className={`text-[11px] font-medium mt-1 ${
-                  sc.assess.level === 'low'
-                    ? 'text-rose-700'
-                    : sc.assess.level === 'medium'
-                      ? 'text-amber-700'
-                      : 'text-emerald-700'
-                }`}
-              >
-                {sc.assess.label}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="overflow-x-auto border border-slate-200 rounded-xl">
-          <table className="min-w-full text-sm">
-            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-xs">
-              <tr>
-                <th className="py-2.5 px-4 text-left font-semibold">{loc === 'uk' ? 'Елемент' : 'Element'}</th>
-                <th className="py-2.5 px-3 text-right font-semibold">{loc === 'uk' ? 'У ґрунті (мг/кг)' : 'Soil (mg/kg)'}</th>
-                <th className="py-2.5 px-3 text-right font-semibold">{loc === 'uk' ? 'Основне (кг/га д.р.)' : 'Basic (kg/ha)'}</th>
-                <th className="py-2.5 px-3 text-right font-semibold">{loc === 'uk' ? 'Фертигація (кг/га д.р.)' : 'Fertigation (kg/ha)'}</th>
-                <th className="py-2.5 px-3 text-right font-semibold">{loc === 'uk' ? 'Потреба разом (кг/га)' : 'Total Need'}</th>
-                <th className="py-2.5 px-4 text-right font-semibold">{loc === 'uk' ? 'Покрито добривами (кг/га)' : 'Supplied'}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 tabular-nums">
-              {analysisData.elementMatrix.map((row) => (
-                <tr key={row.element} className="hover:bg-slate-50/60">
-                  <td className="py-2.5 px-4 font-bold text-slate-900">{row.element}</td>
-                  <td className="py-2.5 px-3 text-right text-slate-600">{row.soilValue}</td>
-                  <td className="py-2.5 px-3 text-right text-slate-700">{row.basicNeed}</td>
-                  <td className="py-2.5 px-3 text-right text-slate-700">{row.fertNeed}</td>
-                  <td className="py-2.5 px-3 text-right font-semibold text-slate-900">{row.totalDemand}</td>
-                  <td className="py-2.5 px-4 text-right font-semibold text-emerald-700">{row.supplied}</td>
+          <div className="overflow-x-auto border border-slate-200 rounded-xl">
+            <table className="min-w-full text-sm">
+              <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-xs">
+                <tr>
+                  <th className="py-2.5 px-4 text-left font-semibold">
+                    {loc === 'uk' ? 'Поле / Культура / Гібрид' : 'Field / Crop / Hybrid'}
+                  </th>
+                  <th className="py-2.5 px-3 text-right font-semibold">
+                    {loc === 'uk' ? 'Площа' : 'Area'}
+                  </th>
+                  <th className="py-2.5 px-3 text-right font-semibold">
+                    {loc === 'uk' ? 'Врожайність' : 'Yield'}
+                  </th>
+                  <th className="py-2.5 px-3 text-right font-semibold">
+                    {loc === 'uk' ? 'Добрива (всього)' : 'Total Fertilizers'}
+                  </th>
+                  <th className="py-2.5 px-3 text-right font-semibold">
+                    {loc === 'uk' ? 'Бюджет (всього / 1 га)' : 'Budget (total / ha)'}
+                  </th>
+                  <th className="py-2.5 px-4 text-right font-semibold">
+                    {loc === 'uk' ? 'Дії' : 'Actions'}
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+              </thead>
+              <tbody className="divide-y divide-slate-200 tabular-nums">
+                {allSystemAnalyses.map((item) => {
+                  const cropName = getCultureDisplayName(item.system.formData.culture, lang);
+                  return (
+                    <tr key={item.option.id} className="hover:bg-slate-50/70">
+                      <td className="py-3 px-4">
+                        <div className="font-bold text-slate-900">
+                          {item.system.formData.fieldName
+                            ? `${item.system.formData.fieldName} (${cropName})`
+                            : cropName}
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          {item.system.formData.hybridName
+                            ? `${t('hybridNameLabel', lang)}: ${item.system.formData.hybridName} · `
+                            : ''}
+                          {item.system.calculationType === 'basic'
+                            ? loc === 'uk' ? 'Основне' : 'Basic'
+                            : item.system.calculationType === 'fertigation'
+                              ? loc === 'uk' ? 'Фертигація' : 'Fertigation'
+                              : loc === 'uk' ? 'Комплексна' : 'Full'}{' '}
+                          · {item.option.dateStr}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 text-right font-semibold text-slate-800 whitespace-nowrap">
+                        {item.area} га
+                      </td>
+                      <td className="py-3 px-3 text-right text-slate-700 whitespace-nowrap">
+                        {item.yieldVal} т/га
+                      </td>
+                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                        <div className="font-semibold text-slate-900">
+                          {item.totalPhysicalKg >= 1000
+                            ? `${(item.totalPhysicalKg / 1000).toFixed(2)} т`
+                            : `${item.totalPhysicalKg.toFixed(0)} кг`}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {item.consolidatedLines.length} поз. · {(item.totalPhysicalKg / item.area).toFixed(0)} кг/га
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                        {item.pricedCount > 0 ? (
+                          <div>
+                            <div className="font-bold text-emerald-700">
+                              {Math.round(item.totalCostUah).toLocaleString('uk-UA')} ₴
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {Math.round(item.totalCostUah / item.area).toLocaleString('uk-UA')} ₴/га
+                              {item.missingPriceLines.length > 0
+                                ? ` · без ціни: ${item.missingPriceLines.length}`
+                                : ''}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">
+                            {loc === 'uk' ? 'Немає цін' : 'No prices'}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedSourceId(item.option.id)}
+                            className="px-2.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
+                          >
+                            {loc === 'uk' ? 'Детально' : 'Details'}
+                          </button>
+                          {onEditReport && (
+                            <button
+                              type="button"
+                              onClick={() => onEditReport(item.option.report)}
+                              className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors"
+                            >
+                              {t('editButton', lang)}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : singleAnalysis ? (
+        <section className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h3 className="text-base font-bold text-slate-900">
+              {loc === 'uk'
+                ? '1. Оцінка аналізу ґрунту та баланс елементів живлення'
+                : '1. Soil Analysis & Nutrient Balance'}
+            </h3>
+            <span className="text-xs text-slate-500">
+              {loc === 'uk' ? 'Розрахунок на 1 га (діюча речовина)' : 'Per 1 ha (active ingredient)'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 tabular-nums">
+            {soilCards.map((sc) => (
+              <div key={sc.label} className="p-3 rounded-xl border border-slate-200 bg-slate-50/70">
+                <div className="text-xs text-slate-500">{sc.label}</div>
+                <div className="text-base font-bold text-slate-900 mt-0.5">{sc.val}</div>
+                <div
+                  className={`text-[11px] font-medium mt-1 ${
+                    sc.assess.level === 'low'
+                      ? 'text-rose-700'
+                      : sc.assess.level === 'medium'
+                        ? 'text-amber-700'
+                        : 'text-emerald-700'
+                  }`}
+                >
+                  {sc.assess.label}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="overflow-x-auto border border-slate-200 rounded-xl">
+            <table className="min-w-full text-sm">
+              <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-xs">
+                <tr>
+                  <th className="py-2.5 px-4 text-left font-semibold">{loc === 'uk' ? 'Елемент' : 'Element'}</th>
+                  <th className="py-2.5 px-3 text-right font-semibold">{loc === 'uk' ? 'У ґрунті (мг/кг)' : 'Soil (mg/kg)'}</th>
+                  <th className="py-2.5 px-3 text-right font-semibold">{loc === 'uk' ? 'Основне (кг/га д.р.)' : 'Basic (kg/ha)'}</th>
+                  <th className="py-2.5 px-3 text-right font-semibold">{loc === 'uk' ? 'Фертигація (кг/га д.р.)' : 'Fertigation (kg/ha)'}</th>
+                  <th className="py-2.5 px-3 text-right font-semibold">{loc === 'uk' ? 'Потреба разом (кг/га)' : 'Total Need'}</th>
+                  <th className="py-2.5 px-4 text-right font-semibold">{loc === 'uk' ? 'Покрито добривами (кг/га)' : 'Supplied'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 tabular-nums">
+                {singleAnalysis.elementMatrix.map((row) => (
+                  <tr key={row.element} className="hover:bg-slate-50/60">
+                    <td className="py-2.5 px-4 font-bold text-slate-900">{row.element}</td>
+                    <td className="py-2.5 px-3 text-right text-slate-600">{row.soilValue}</td>
+                    <td className="py-2.5 px-3 text-right text-slate-700">{row.basicNeed}</td>
+                    <td className="py-2.5 px-3 text-right text-slate-700">{row.fertNeed}</td>
+                    <td className="py-2.5 px-3 text-right font-semibold text-slate-900">{row.totalDemand}</td>
+                    <td className="py-2.5 px-4 text-right font-semibold text-emerald-700">{row.supplied}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
 
       {/* Section 2: Nomenclature, Quantities, Stock & Prices */}
       <section className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-bold text-slate-900">
-              {loc === 'uk' ? '2. Аналіз номенклатури, кількості добрив та ціни' : '2. Nomenclature, Quantity & Cost Analysis'}
+              {isAllMode
+                ? loc === 'uk'
+                  ? `2. Зведена номенклатура, кількість добрив та ціни по всіх розрахунках (${allSystemAnalyses.length})`
+                  : `2. Combined Nomenclature, Quantities & Costs (${allSystemAnalyses.length} Systems)`
+                : loc === 'uk'
+                  ? '2. Аналіз номенклатури, кількості добрив та ціни'
+                  : '2. Nomenclature, Quantity & Cost Analysis'}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               {loc === 'uk'
@@ -1384,18 +1828,18 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {analysisData.consolidatedLines.length > 0 && (
+            {activeTotals.consolidatedLines.length > 0 && (
               <button
                 type="button"
                 onClick={() =>
                   onParsePrices(
-                    analysisData.consolidatedLines.map((l) => ({
+                    activeTotals.consolidatedLines.map((l) => ({
                       fertilizerId: l.fertilizerId,
                       name: l.name,
                     })),
                     loc === 'uk'
-                      ? `Усі добрива з аналізу (${analysisData.consolidatedLines.length})`
-                      : `All analysis fertilizers (${analysisData.consolidatedLines.length})`
+                      ? `Усі добрива з аналізу (${activeTotals.consolidatedLines.length})`
+                      : `All analysis fertilizers (${activeTotals.consolidatedLines.length})`
                   )
                 }
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
@@ -1405,21 +1849,12 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                 </svg>
                 <span>
                   {loc === 'uk'
-                    ? `Спарсити ціни всіх добрив (${analysisData.consolidatedLines.length})`
-                    : `Parse All Fertilizers (${analysisData.consolidatedLines.length})`}
+                    ? `Спарсити ціни всіх добрив (${activeTotals.consolidatedLines.length})`
+                    : `Parse All Fertilizers (${activeTotals.consolidatedLines.length})`}
                 </span>
               </button>
             )}
             <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit shrink-0">
-              <button
-                type="button"
-                onClick={() => setViewMode('stages')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                  viewMode === 'stages' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {loc === 'uk' ? 'По етапах' : 'By Stage'}
-              </button>
               <button
                 type="button"
                 onClick={() => setViewMode('consolidated')}
@@ -1428,6 +1863,21 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                 }`}
               >
                 {loc === 'uk' ? 'Зведена закупівля' : 'Consolidated'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('stages')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                  viewMode === 'stages' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {isAllMode
+                  ? loc === 'uk'
+                    ? 'По полях і етапах'
+                    : 'By Field & Stage'
+                  : loc === 'uk'
+                    ? 'По етапах'
+                    : 'By Stage'}
               </button>
             </div>
           </div>
@@ -1438,9 +1888,29 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
             <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-xs">
               <tr>
                 <th className="py-3 px-4 text-left font-semibold">{loc === 'uk' ? 'Номенклатура (Добриво)' : 'Fertilizer'}</th>
-                <th className="py-3 px-3 text-left font-semibold">{loc === 'uk' ? 'Етап' : 'Stage'}</th>
-                <th className="py-3 px-3 text-right font-semibold">{loc === 'uk' ? 'Норма, кг/га' : 'Rate, kg/ha'}</th>
-                <th className="py-3 px-3 text-right font-semibold">{loc === 'uk' ? `На ${analysisData.area} га` : `For ${analysisData.area} ha`}</th>
+                <th className="py-3 px-3 text-left font-semibold">
+                  {isAllMode && viewMode === 'stages'
+                    ? loc === 'uk'
+                      ? 'Поле / Етап'
+                      : 'Field / Stage'
+                    : loc === 'uk'
+                      ? 'Етап'
+                      : 'Stage'}
+                </th>
+                <th className="py-3 px-3 text-right font-semibold">
+                  {isAllMode && viewMode === 'consolidated'
+                    ? loc === 'uk'
+                      ? 'Сер. норма, кг/га'
+                      : 'Avg Rate, kg/ha'
+                    : loc === 'uk'
+                      ? 'Норма, кг/га'
+                      : 'Rate, kg/ha'}
+                </th>
+                <th className="py-3 px-3 text-right font-semibold">
+                  {loc === 'uk'
+                    ? `На ${Number(activeArea.toFixed(1))} га`
+                    : `For ${Number(activeArea.toFixed(1))} ha`}
+                </th>
                 <th className="py-3 px-3 text-right font-semibold">{loc === 'uk' ? 'Склад / Докупити' : 'Stock / Need'}</th>
                 <th className="py-3 px-3 text-right font-semibold">{loc === 'uk' ? 'Ціна / т (реальна)' : 'Real Price / t'}</th>
                 <th className="py-3 px-4 text-right font-semibold">{loc === 'uk' ? 'Вартість' : 'Cost'}</th>
@@ -1458,8 +1928,8 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
               ) : (
                 displayedLines.map((line) => {
                   const sharePct =
-                    analysisData.totalCostUah > 0 && line.costTotal !== null && line.currency === 'UAH'
-                      ? (line.costTotal / analysisData.totalCostUah) * 100
+                    activeTotals.totalCostUah > 0 && line.costTotal !== null && line.currency === 'UAH'
+                      ? (line.costTotal / activeTotals.totalCostUah) * 100
                       : null;
                   return (
                     <tr key={line.key} className="hover:bg-slate-50/70">
@@ -1467,7 +1937,12 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                         <div className="font-semibold text-slate-900">{line.name}</div>
                         {line.note && <div className="text-xs text-slate-500 mt-0.5">{line.note}</div>}
                       </td>
-                      <td className="py-3 px-3 text-xs text-slate-600">{line.stageLabel}</td>
+                      <td className="py-3 px-3 text-xs text-slate-600">
+                        {isAllMode && viewMode === 'stages' && line.sourceLabel && (
+                          <div className="font-semibold text-slate-800">{line.sourceLabel}</div>
+                        )}
+                        <div>{line.stageLabel}</div>
+                      </td>
                       <td className="py-3 px-3 text-right font-medium text-slate-800 whitespace-nowrap">
                         {line.rateKgPerHa.toFixed(1)} кг
                       </td>
@@ -1549,22 +2024,28 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
               <tfoot className="bg-slate-50 border-t-2 border-slate-200 font-bold text-slate-900 tabular-nums">
                 <tr>
                   <td colSpan={3} className="py-3 px-4 text-right">
-                    {loc === 'uk' ? 'Разом по системі:' : 'System Total:'}
+                    {isAllMode
+                      ? loc === 'uk'
+                        ? `Разом по всіх системах (${allSystemAnalyses.length}):`
+                        : `All Systems Total (${allSystemAnalyses.length}):`
+                      : loc === 'uk'
+                        ? 'Разом по системі:'
+                        : 'System Total:'}
                   </td>
                   <td className="py-3 px-3 text-right whitespace-nowrap">
-                    {analysisData.totalPhysicalKg.toLocaleString('uk-UA')} кг ({(analysisData.totalPhysicalKg / 1000).toFixed(2)} т)
+                    {activeTotals.totalPhysicalKg.toLocaleString('uk-UA')} кг ({(activeTotals.totalPhysicalKg / 1000).toFixed(2)} т)
                   </td>
                   <td className="py-3 px-3 text-right whitespace-nowrap text-amber-700">
-                    {analysisData.totalDeficitKg > 0
-                      ? `+${analysisData.totalDeficitKg.toLocaleString('uk-UA')} кг`
+                    {activeTotals.totalDeficitKg > 0
+                      ? `+${activeTotals.totalDeficitKg.toLocaleString('uk-UA')} кг`
                       : '0 кг'}
                   </td>
                   <td className="py-3 px-3 text-right text-xs font-normal text-slate-500">
-                    {analysisData.pricedCount}/{analysisData.consolidatedLines.length} з ціною
+                    {activeTotals.pricedCount}/{activeTotals.consolidatedLines.length} з ціною
                   </td>
                   <td className="py-3 px-4 text-right text-emerald-700 whitespace-nowrap">
-                    {analysisData.pricedCount > 0
-                      ? `${Math.round(analysisData.totalCostUah).toLocaleString('uk-UA')} ₴`
+                    {activeTotals.pricedCount > 0
+                      ? `${Math.round(activeTotals.totalCostUah).toLocaleString('uk-UA')} ₴`
                       : '—'}
                   </td>
                 </tr>
@@ -1583,12 +2064,12 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
           </h3>
           <div className="space-y-2.5 tabular-nums text-sm">
             {[
-              { label: loc === 'uk' ? 'Основне внесення' : 'Basic Application', val: analysisData.stageBudget.basic },
-              { label: loc === 'uk' ? 'Меліорація ґрунту' : 'Soil Amendment', val: analysisData.stageBudget.amendment },
-              { label: loc === 'uk' ? 'Стартове весняне' : 'Starter Fertilizer', val: analysisData.stageBudget.starter },
-              { label: loc === 'uk' ? 'Фертигація (сезон)' : 'Fertigation', val: analysisData.stageBudget.fertigation },
+              { label: loc === 'uk' ? 'Основне внесення' : 'Basic Application', val: activeTotals.stageBudget.basic },
+              { label: loc === 'uk' ? 'Меліорація ґрунту' : 'Soil Amendment', val: activeTotals.stageBudget.amendment },
+              { label: loc === 'uk' ? 'Стартове весняне' : 'Starter Fertilizer', val: activeTotals.stageBudget.starter },
+              { label: loc === 'uk' ? 'Фертигація (сезон)' : 'Fertigation', val: activeTotals.stageBudget.fertigation },
             ].map((st) => {
-              const pct = analysisData.totalCostUah > 0 ? (st.val / analysisData.totalCostUah) * 100 : 0;
+              const pct = activeTotals.totalCostUah > 0 ? (st.val / activeTotals.totalCostUah) * 100 : 0;
               return (
                 <div key={st.label} className="space-y-1">
                   <div className="flex justify-between text-xs">
@@ -1608,35 +2089,35 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
             })}
           </div>
 
-          {topCostDriver && analysisData.totalCostUah > 0 && (
+          {topCostDriver && activeTotals.totalCostUah > 0 && (
             <div className="p-3 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 leading-relaxed">
               <strong className="text-slate-900">{loc === 'uk' ? 'Основна стаття витрат:' : 'Top cost driver:'}</strong>{' '}
               {topCostDriver.name} —{' '}
               <strong className="text-emerald-700">
                 {Math.round(topCostDriver.costTotal || 0).toLocaleString('uk-UA')} ₴
               </strong>{' '}
-              ({(((topCostDriver.costTotal || 0) / analysisData.totalCostUah) * 100).toFixed(1)}% бюджету добрив).
+              ({(((topCostDriver.costTotal || 0) / activeTotals.totalCostUah) * 100).toFixed(1)}% бюджету добрив).
             </div>
           )}
 
-          {analysisData.missingPriceLines.length > 0 && (
+          {activeTotals.missingPriceLines.length > 0 && (
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 flex items-center justify-between gap-3">
               <span>
                 {loc === 'uk'
-                  ? `Для ${analysisData.missingPriceLines.length} позицій немає реальної ціни в Базі цін — загальний бюджет пораховано частково.`
-                  : `${analysisData.missingPriceLines.length} item(s) have no price in the Price DB.`}
+                  ? `Для ${activeTotals.missingPriceLines.length} позицій немає реальної ціни в Базі цін — загальний бюджет пораховано частково.`
+                  : `${activeTotals.missingPriceLines.length} item(s) have no price in the Price DB.`}
               </span>
               <button
                 type="button"
                 onClick={() =>
                   onParsePrices(
-                    analysisData.missingPriceLines.map((l) => ({
+                    activeTotals.missingPriceLines.map((l) => ({
                       fertilizerId: l.fertilizerId,
                       name: l.name,
                     })),
                     loc === 'uk'
-                      ? `Добрива без ціни (${analysisData.missingPriceLines.length})`
-                      : `Missing price items (${analysisData.missingPriceLines.length})`
+                      ? `Добрива без ціни (${activeTotals.missingPriceLines.length})`
+                      : `Missing price items (${activeTotals.missingPriceLines.length})`
                   )
                 }
                 className="px-3 py-1.5 font-semibold text-amber-950 bg-white border border-amber-300 rounded-md hover:bg-amber-100 whitespace-nowrap shrink-0"
@@ -1654,23 +2135,34 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
           </h3>
 
           <div className="space-y-2.5 text-xs">
-            {analysisData.needsAmendment && !analysisData.effectiveAmendmentKey && (
-              <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
-                <strong>{loc === 'uk' ? 'Рекомендація по pH:' : 'pH Warning:'}</strong>{' '}
-                {loc === 'uk'
-                  ? `Кислотність ґрунту pH ${analysisData.phVal.toFixed(1)} (≤ 6.8), але меліорант у розрахунку не обрано. Розкислення підвищить доступність фосфору та кальцію.`
-                  : `Soil pH is ${analysisData.phVal.toFixed(1)} without an amendment selected.`}
-              </div>
-            )}
+            {isAllMode && combinedAnalysis
+              ? combinedAnalysis.phWarnings.map((w) => (
+                  <div key={w.id} className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+                    <strong>{loc === 'uk' ? `Рекомендація по pH (${w.label}):` : `pH Warning (${w.label}):`}</strong>{' '}
+                    {loc === 'uk'
+                      ? `Кислотність ґрунту pH ${w.phVal.toFixed(1)} (≤ 6.8), але меліорант у розрахунку не обрано.`
+                      : `Soil pH is ${w.phVal.toFixed(1)} without an amendment selected.`}
+                  </div>
+                ))
+              : singleAnalysis &&
+                singleAnalysis.needsAmendment &&
+                !singleAnalysis.effectiveAmendmentKey && (
+                  <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+                    <strong>{loc === 'uk' ? 'Рекомендація по pH:' : 'pH Warning:'}</strong>{' '}
+                    {loc === 'uk'
+                      ? `Кислотність ґрунту pH ${singleAnalysis.phVal.toFixed(1)} (≤ 6.8), але меліорант у розрахунку не обрано. Розкислення підвищить доступність фосфору та кальцію.`
+                      : `Soil pH is ${singleAnalysis.phVal.toFixed(1)} without an amendment selected.`}
+                  </div>
+                )}
 
-            {analysisData.compatConflicts.length > 0 ? (
+            {activeTotals.compatConflicts.length > 0 ? (
               <div className="space-y-2">
                 <div className="font-semibold text-slate-800">
                   {loc === 'uk'
                     ? 'Перевірка бакових сумішей для фертигації:'
                     : 'Fertigation Tank-Mix Check:'}
                 </div>
-                {analysisData.compatConflicts.map((c, idx) => (
+                {activeTotals.compatConflicts.map((c, idx) => (
                   <div
                     key={idx}
                     className={`p-3 rounded-lg border ${
@@ -1682,6 +2174,9 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                     <div className="font-bold">
                       {c.status === 'incompatible' ? '✕ Несумісні в одному баку:' : '⚠ Змішувати обережно:'}{' '}
                       {c.nameA} + {c.nameB}
+                      {isAllMode && c.sourceLabel ? (
+                        <span className="font-normal opacity-80"> ({c.sourceLabel})</span>
+                      ) : null}
                     </div>
                     {c.reason && <div className="mt-1 opacity-90">{c.reason}</div>}
                   </div>
@@ -1689,7 +2184,14 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
               </div>
             ) : (
               <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900">
-                ✓ {loc === 'uk' ? 'Конфліктів сумісності в обраній схемі не виявлено.' : 'No compatibility conflicts detected.'}
+                ✓{' '}
+                {isAllMode
+                  ? loc === 'uk'
+                    ? 'Конфліктів сумісності у збережених схемах не виявлено.'
+                    : 'No compatibility conflicts detected across saved systems.'
+                  : loc === 'uk'
+                    ? 'Конфліктів сумісності в обраній схемі не виявлено.'
+                    : 'No compatibility conflicts detected.'}
               </div>
             )}
           </div>
