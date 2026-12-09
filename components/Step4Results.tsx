@@ -7,6 +7,7 @@ import { AddCatalogFertilizerModal } from './AddCatalogFertilizerModal';
 import { Language, t } from '../i18n';
 import { getCultureDisplayName } from '../utils/cropReferenceStorage';
 import {
+    calculateBasicCarryoverToStarter,
     calculateBasicSuppliedNutrients,
     subtractBasicSuppliedFromFertigationNeeds,
 } from '../utils/fertigationCalculator';
@@ -117,6 +118,28 @@ export const Step4Results: React.FC<Step4Props> = ({
         });
     }, [showBasic, results.basic, formData, selectedAmendment, complexFertilizer, basicFertilizers]);
 
+    const basicCarryover = useMemo(() => {
+        if (!showBasic) return { K2O: 0, CaO: 0, MgO: 0 };
+        return calculateBasicCarryoverToStarter({
+            basicNeeds: results.basic,
+            formData,
+            selectedAmendment,
+            complexFertilizer,
+            basicFertilizers,
+        });
+    }, [showBasic, results.basic, formData, selectedAmendment, complexFertilizer, basicFertilizers]);
+
+    const hasBasicCarryover = basicCarryover.K2O > 0 || basicCarryover.CaO > 0 || basicCarryover.MgO > 0;
+    const showStarterOnlyCarryover = !showFertigation && (hasBasicCarryover || springFertilizer.enabled);
+
+    const handleCarryoverToStarter = () => {
+        setSpringFertilizer(prev =>
+            prev.enabled
+                ? prev
+                : { ...prev, enabled: true, kCompensation: prev.kCompensation ?? 50 }
+        );
+    };
+
     const effectiveFertigationNeeds = useMemo(() => {
         if (!basicSupplied) return results.fertigation;
         return subtractBasicSuppliedFromFertigationNeeds(results.fertigation, basicSupplied);
@@ -143,7 +166,7 @@ export const Step4Results: React.FC<Step4Props> = ({
     );
 
     const needsStarterCatalogEntry = Boolean(
-        showFertigation &&
+        (showFertigation || showStarterOnlyCarryover) &&
             springFertilizer.enabled &&
             !springFertilizer.catalogId &&
             (parseFloat(springFertilizer.n || '0') > 0 ||
@@ -269,16 +292,19 @@ export const Step4Results: React.FC<Step4Props> = ({
                            onAmendmentChange={setSelectedAmendment}
                            complexFertilizer={complexFertilizer}
                            onComplexFertilizerChange={setComplexFertilizer}
+                           onCarryoverToStarter={handleCarryoverToStarter}
                            lang={lang}
                         />
                     </div>
                 )}
-                {showFertigation && (
+                {(showFertigation || showStarterOnlyCarryover) && (
                     <div className="p-5 md:p-6 rounded-xl border border-slate-200 bg-white">
                         <FertigationProgram 
                             initialNeeds={effectiveFertigationNeeds} 
                             baseFertigationNeeds={results.fertigation}
                             basicSupplied={basicSupplied}
+                            basicCarryover={basicCarryover}
+                            starterOnly={showStarterOnlyCarryover}
                             culture={results.culture}
                             cultureParams={cultureParams}
                             formData={formData}

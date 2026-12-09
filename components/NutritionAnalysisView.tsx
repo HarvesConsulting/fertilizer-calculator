@@ -36,13 +36,22 @@ import {
 import { DEFAULT_FARM_ID, loadFarmStock } from '../utils/farmProfiles';
 import { calculateNutrientNeeds } from '../utils/nutrientCalculations';
 import {
+  calculateBasicCarryoverToStarter,
+  calculateBasicComplexAutoRate,
   calculateFertigationPlan,
   calculateNonIrrigatedNitrogenPlan,
+  calculateStarterFertilizerAutoRate,
   isNonIrrigatedTopdressingCrop,
   subtractBasicSuppliedFromFertigationNeeds,
   type SuppliedNutrients,
 } from '../utils/fertigationCalculator';
 import { Language, t } from '../i18n';
+import {
+  assessCoverageStatus,
+  ConsolidatedComparisonTable,
+  CoverageLegend,
+  type SummaryFieldAnalysis,
+} from './ConsolidatedComparisonTable';
 
 declare const XLSX: any;
 
@@ -204,21 +213,7 @@ function computeEffectiveComplexRate(
   const savedRate = parseFloat(complex.rate || '0');
   if (complex.isManualRate) return savedRate > 0 ? savedRate : 0;
   if (savedRate > 0) return savedRate;
-  const pctMap: Record<string, number> = {
-    P2O5: parseFloat(complex.p2o5 || '0') || 0,
-    K2O: parseFloat(complex.k2o || '0') || 0,
-    CaO: parseFloat(complex.cao || '0') || 0,
-    MgO: parseFloat(complex.mg || '0') || 0,
-  };
-  let maxRate = 0;
-  displayNeeds.forEach((need) => {
-    const pct = pctMap[need.element];
-    if (need.norm > 0 && pct > 0) {
-      const req = (need.norm / pct) * 100;
-      if (req > maxRate) maxRate = req;
-    }
-  });
-  return maxRate > 0 ? Math.round(maxRate) : 0;
+  return calculateBasicComplexAutoRate(complex, displayNeeds);
 }
 
 function normalizeFertNameKey(name: string): string {
@@ -415,6 +410,7 @@ export function extractSystemBreakdown(
       const hasExplicitSelection =
         sys.basicFertilizers && Object.prototype.hasOwnProperty.call(sys.basicFertilizers, need.element);
       const selectionObj = hasExplicitSelection ? sys.basicFertilizers[need.element] : undefined;
+      if (selectionObj?.skipBasic) return;
       const selectedPct = hasExplicitSelection
         ? selectionObj?.selectedFertilizer || ''
         : DEFAULT_SIMPLE_FERTILIZERS[need.element] || '';
@@ -511,50 +507,80 @@ export function extractSystemBreakdown(
     ? subtractBasicSuppliedFromFertigationNeeds(results.fertigation, basicSuppliedActive)
     : results.fertigation;
 
-  // 2. Starter & Fertigation (or Nitrogen Topdressing for rainfed carrot)
+  const basicCarryover = showBasic
+    ? calculateBasicCarryoverToStarter({
+        basicNeeds: results.basic,
+        formData,
+        selectedAmendment: effectiveAmendmentKey,
+        complexFertilizer: sys.complexFertilizer,
+        basicFertilizers: sys.basicFertilizers || {},
+      })
+    : { K2O: 0, CaO: 0, MgO: 0 };
+
+  const hasBasicCarryover = basicCarryover.K2O > 0 || basicCarryover.CaO > 0 || basicCarryover.MgO > 0;
+  const isNonIrrigated = isNonIrrigatedTopdressingCrop(formData.culture);
+
+  // 2a. Starter Fertilizer (for full/fertigation modes, or basic-only mode with carryover)
+  let effectiveStarterRate = sys.springFertilizerRate;
+  const shouldProcessStarter =
+    Boolean(sys.springFertilizer?.enabled) &&
+    (showFertigation || hasBasicCarryover || (sys.springFertilizerRate ?? 0) > 0);
+
+  if (shouldProcessStarter && !effectiveStarterRate) {
+    const remK = effectiveFertigationNeeds.find((n) => n.element === 'K2O')?.norm ?? 0;
+    const fallbackK = isNonIrrigated
+      ? (results.fertigation.find((n) => n.element === 'K2O')?.norm ?? 0)
+      : 0;
+    const autoCalc = calculateStarterFertilizerAutoRate({
+      springFertilizer: sys.springFertilizer,
+      remainingFertigationK2O: remK,
+      fallbackBaseFertigationK2O: fallbackK,
+      isNonIrrigated,
+      basicCarryover,
+      includeFertigationCompensation: showFertigation,
+    });
+    effectiveStarterRate = autoCalc.rate;
+  }
+
+  if (shouldProcessStarter && effectiveStarterRate && effectiveStarterRate > 0) {
+    const { n, p, k, ca, mg, catalogId, name } = sys.springFertilizer;
+    const starterId = catalogId || matchComplexCatalogId(n, p, k);
+    const starterName =
+      (starterId ? catalogNameById.get(starterId) : undefined) ||
+      name ||
+      getComplexDisplayName(n, p, k, 'starter', starterId, catalogNameById, loc);
+    const hasK = (parseFloat(k || '0') || 0) > 0;
+    const carryoverParts: string[] = [];
+    if (basicCarryover.K2O > 0) carryoverParts.push(`K₂O +${basicCarryover.K2O}`);
+    if (basicCarryover.CaO > 0) carryoverParts.push(`CaO +${basicCarryover.CaO}`);
+    if (basicCarryover.MgO > 0) carryoverParts.push(`MgO +${basicCarryover.MgO}`);
+    const baseNote =
+      showFertigation && hasK
+        ? `Компенсація K₂O ${sys.springFertilizer.kCompensation ?? 50}%`
+        : `NPK ${n || 0}-${p || 0}-${k || 0}`;
+    const note =
+      carryoverParts.length > 0
+        ? `${baseNote} · перенесено з основного: ${carryoverParts.join(', ')} кг/га`
+        : baseNote;
+    entries.push({
+      key: 'starter-spring',
+      fertilizerId: starterId,
+      fallbackName: starterName,
+      stage: 'starter',
+      stageLabel: loc === 'uk' ? 'Стартове внесення' : 'Starter Application',
+      rateKgPerHa: effectiveStarterRate,
+      note,
+    });
+    suppliedActive.N += effectiveStarterRate * (parseFloat(n || '0') / 100);
+    suppliedActive.P2O5 += effectiveStarterRate * (parseFloat(p || '0') / 100);
+    suppliedActive.K2O += effectiveStarterRate * (parseFloat(k || '0') / 100);
+    suppliedActive.CaO += effectiveStarterRate * (parseFloat(ca || '0') / 100);
+    suppliedActive.MgO += effectiveStarterRate * (parseFloat(mg || '0') / 100);
+  }
+
+  // 2b. Fertigation (or Nitrogen Topdressing for rainfed carrot)
   if (showFertigation) {
-    const isNonIrrigated = isNonIrrigatedTopdressingCrop(formData.culture);
     const cultureKey = isNonIrrigated ? undefined : findScheduleKeyForCulture(formData.culture);
-
-    let effectiveStarterRate = sys.springFertilizerRate;
-    if (sys.springFertilizer?.enabled && !effectiveStarterRate) {
-      const kPct = parseFloat(sys.springFertilizer.k || '0');
-      const remK = effectiveFertigationNeeds.find((n) => n.element === 'K2O')?.norm ?? 0;
-      const fallbackK = isNonIrrigated
-        ? (results.fertigation.find((n) => n.element === 'K2O')?.norm ?? 0)
-        : 0;
-      const initK = remK > 0 ? remK : fallbackK;
-      const comp = sys.springFertilizer.kCompensation ?? 50;
-      if (kPct > 0 && initK > 0) {
-        effectiveStarterRate = Math.round(((initK * (comp / 100)) / kPct) * 100);
-      }
-    }
-
-    if (sys.springFertilizer?.enabled && effectiveStarterRate && effectiveStarterRate > 0) {
-      const { n, p, k, ca, mg, catalogId, name } = sys.springFertilizer;
-      const starterId = catalogId || matchComplexCatalogId(n, p, k);
-      const starterName =
-        (starterId ? catalogNameById.get(starterId) : undefined) ||
-        name ||
-        getComplexDisplayName(n, p, k, 'starter', starterId, catalogNameById, loc);
-      const hasK = (parseFloat(k || '0') || 0) > 0;
-      entries.push({
-        key: 'starter-spring',
-        fertilizerId: starterId,
-        fallbackName: starterName,
-        stage: 'starter',
-        stageLabel: loc === 'uk' ? 'Стартове внесення' : 'Starter Application',
-        rateKgPerHa: effectiveStarterRate,
-        note: hasK
-          ? `Компенсація K₂O ${sys.springFertilizer.kCompensation ?? 50}%`
-          : `NPK ${n || 0}-${p || 0}-${k || 0}`,
-      });
-      suppliedActive.N += effectiveStarterRate * (parseFloat(n || '0') / 100);
-      suppliedActive.P2O5 += effectiveStarterRate * (parseFloat(p || '0') / 100);
-      suppliedActive.K2O += effectiveStarterRate * (parseFloat(k || '0') / 100);
-      suppliedActive.CaO += effectiveStarterRate * (parseFloat(ca || '0') / 100);
-      suppliedActive.MgO += effectiveStarterRate * (parseFloat(mg || '0') / 100);
-    }
 
     if (isNonIrrigated) {
       const nPlan = calculateNonIrrigatedNitrogenPlan(sys.nitrogenFertilizer);
@@ -585,6 +611,7 @@ export function extractSystemBreakdown(
         nitrogenFertilizer: sys.nitrogenFertilizer,
         potassiumFertilizer: kId,
         manualRate: effectiveStarterRate ?? null,
+        basicCarryover,
       });
 
       const nId = sys.nitrogenFertilizer === 'urea' ? 'urea' : 'ammonium-nitrate';
@@ -833,6 +860,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
     sourceOptions.length > 1 ? 'all' : sourceOptions[0]?.id || ''
   );
   const [viewMode, setViewMode] = useState<'stages' | 'consolidated'>('consolidated');
+  const [showSummaryTable, setShowSummaryTable] = useState<boolean>(false);
 
   useEffect(() => {
     if (sourceOptions.length === 0) {
@@ -1065,9 +1093,32 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
           .reduce((a, b) => a + (b.costTotal || 0), 0),
       };
 
+      const showBasicForSys = sys.calculationType === 'basic' || sys.calculationType === 'full';
+      const showFertForSys = sys.calculationType === 'fertigation' || sys.calculationType === 'full';
+      const isRainfedForSys = isNonIrrigatedTopdressingCrop(formData.culture);
+
       const elementMatrix = ['N', 'P2O5', 'K2O', 'CaO', 'MgO'].map((el) => {
-        const basicNeed = results.basic.find((b) => b.element === el)?.norm ?? 0;
-        const fertNeed = effectiveFertigationNeeds.find((f) => f.element === el)?.norm ?? 0;
+        const basicNeed = showBasicForSys
+          ? (results.basic.find((b) => b.element === el)?.norm ?? 0)
+          : 0;
+        const rawFertNeed = showFertForSys
+          ? isRainfedForSys
+            ? el === 'N'
+              ? 50
+              : 0
+            : (results.fertigation.find((f) => f.element === el)?.norm ?? 0)
+          : 0;
+        const fertNeed = showFertForSys
+          ? isRainfedForSys
+            ? el === 'N'
+              ? 50
+              : 0
+            : (effectiveFertigationNeeds.find((f) => f.element === el)?.norm ?? 0)
+          : 0;
+        const totalDemand =
+          showBasicForSys && showFertForSys
+            ? Math.round(Math.max(basicNeed + fertNeed, rawFertNeed) * 10) / 10
+            : Math.round((basicNeed + fertNeed) * 10) / 10;
         const supplied =
           el === 'N'
             ? suppliedActive.N
@@ -1093,7 +1144,8 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
           soilValue: soilKey,
           basicNeed,
           fertNeed,
-          totalDemand: basicNeed + fertNeed,
+          rawFertNeed,
+          totalDemand,
           supplied: Math.round(supplied * 10) / 10,
         };
       });
@@ -1267,14 +1319,19 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
       );
       XLSX.writeFile(wb, `analiz_usih_system_zhyvlennia_${allSystemAnalyses.length}.xlsx`);
     } else if (singleAnalysis) {
-      const elementRows = singleAnalysis.elementMatrix.map((m) => ({
-        'Елемент': m.element,
-        'Вміст у ґрунті (мг/кг)': m.soilValue,
-        'Основне внесення (д.р. кг/га)': m.basicNeed,
-        'Фертигація (д.р. кг/га)': m.fertNeed,
-        'Загальна потреба (д.р. кг/га)': m.totalDemand,
-        'Внесено добривами (д.р. кг/га)': m.supplied,
-      }));
+      const elementRows = singleAnalysis.elementMatrix.map((m) => {
+        const cov = assessCoverageStatus(m.totalDemand, m.supplied, loc);
+        return {
+          'Елемент': m.element,
+          'Вміст у ґрунті (мг/кг)': m.soilValue,
+          'Основне внесення (д.р. кг/га)': m.basicNeed,
+          'Фертигація (д.р. кг/га)': m.fertNeed,
+          'Загальна потреба (д.р. кг/га)': m.totalDemand,
+          'Покрито добривами (д.р. кг/га)': m.supplied,
+          'Дефіцит / Профіцит (кг/га)': cov.diff,
+          'Статус покриття': cov.label,
+        };
+      });
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(elementRows), 'Баланс по ґрунту');
       XLSX.writeFile(
         wb,
@@ -1322,6 +1379,44 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
       ]
     : [];
 
+  if (showSummaryTable && allSystemAnalyses.length > 0) {
+    const summaryFields: SummaryFieldAnalysis[] = allSystemAnalyses.map((item) => ({
+      option: {
+        id: item.option.id,
+        report: item.option.report,
+        dateStr: item.option.dateStr,
+        shortLabel: item.option.shortLabel,
+      },
+      cultureKey: item.system.formData.culture,
+      fieldName: item.system.formData.fieldName,
+      hybridName: item.system.formData.hybridName,
+      calculationType: item.system.calculationType,
+      area: item.area,
+      yieldVal: item.yieldVal,
+      lines: item.lines,
+      consolidatedLines: item.consolidatedLines,
+      totalPhysicalKg: item.totalPhysicalKg,
+      totalCostUah: item.totalCostUah,
+      pricedCount: item.pricedCount,
+      elementMatrix: item.elementMatrix,
+    }));
+
+    return (
+      <ConsolidatedComparisonTable
+        lang={lang}
+        loc={loc}
+        farmName={farmName}
+        fields={summaryFields}
+        onBack={() => setShowSummaryTable(false)}
+        onSelectField={(optionId) => {
+          setSelectedSourceId(optionId);
+          setShowSummaryTable(false);
+        }}
+        onEditReport={onEditReport}
+      />
+    );
+  }
+
   return (
     <main className="bg-white rounded-2xl border border-slate-200 p-5 md:p-8 space-y-8">
       {/* Header */}
@@ -1338,6 +1433,22 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
           <p className="text-sm text-slate-600">{t('analysisSubtitle', lang)}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowSummaryTable(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M3 14h18M10 3v18M4 5a1 1 0 011-1h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V5z" />
+            </svg>
+            <span>
+              {loc === 'uk'
+                ? 'Зведена таблиця'
+                : loc === 'es'
+                  ? 'Tabla resumen'
+                  : 'Summary Table'}
+            </span>
+          </button>
           <button
             type="button"
             onClick={handleExportXlsx}
@@ -1792,19 +1903,39 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 tabular-nums">
-                {singleAnalysis.elementMatrix.map((row) => (
-                  <tr key={row.element} className="hover:bg-slate-50/60">
-                    <td className="py-2.5 px-4 font-bold text-slate-900">{row.element}</td>
-                    <td className="py-2.5 px-3 text-right text-slate-600">{row.soilValue}</td>
-                    <td className="py-2.5 px-3 text-right text-slate-700">{row.basicNeed}</td>
-                    <td className="py-2.5 px-3 text-right text-slate-700">{row.fertNeed}</td>
-                    <td className="py-2.5 px-3 text-right font-semibold text-slate-900">{row.totalDemand}</td>
-                    <td className="py-2.5 px-4 text-right font-semibold text-emerald-700">{row.supplied}</td>
-                  </tr>
-                ))}
+                {singleAnalysis.elementMatrix.map((row) => {
+                  const cov = assessCoverageStatus(row.totalDemand, row.supplied, loc);
+                  const signedDiff =
+                    Math.abs(cov.diff) < 0.05
+                      ? '0'
+                      : cov.diff > 0
+                        ? `+${cov.diff}`
+                        : `${cov.diff}`;
+                  return (
+                    <tr key={row.element} className="hover:bg-slate-50/60">
+                      <td className="py-2.5 px-4 font-bold text-slate-900">{row.element}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-600">{row.soilValue}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-700">{row.basicNeed}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-700">{row.fertNeed}</td>
+                      <td className="py-2.5 px-3 text-right font-semibold text-slate-900">{row.totalDemand}</td>
+                      <td
+                        className={`py-2 px-4 text-right border-l border-white/80 ${cov.cellClass}`}
+                        title={`${row.element}: ${cov.label} (${row.supplied} / ${row.totalDemand} кг/га)`}
+                      >
+                        <div className="font-bold text-sm leading-tight">{row.supplied}</div>
+                        <div className={`text-[11px] font-medium mt-0.5 leading-tight ${cov.subtextClass}`}>
+                          {row.totalDemand <= 0 && row.supplied <= 0
+                            ? cov.label
+                            : `${signedDiff} кг/га${cov.pct !== null ? ` · ${cov.pct}%` : ''} · ${cov.label}`}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
+          <CoverageLegend loc={loc} />
         </section>
       ) : null}
 

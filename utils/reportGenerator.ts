@@ -1,6 +1,7 @@
 
 import type { FormData, CalculationResults, CultureParams, ComplexFertilizer, SpringFertilizer, BasicFertilizerSelections } from '../types';
 import {
+    calculateBasicCarryoverToStarter,
     calculateBasicSuppliedNutrients,
     calculateFertigationPlan,
     calculateNonIrrigatedNitrogenPlan,
@@ -160,6 +161,7 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
 
         Object.keys(basicFertilizers).forEach(el => {
             const sel = basicFertilizers[el];
+            if (sel?.skipBasic) return;
             const fert = SIMPLE_FERTILIZERS[el]?.find(f => f.value.toString() === sel?.selectedFertilizer);
             const pct = fert ? fert.value : parseFloat(sel?.selectedFertilizer || '0');
             const fertLabel = sel?.fertilizerName || fert?.label[lang];
@@ -194,7 +196,16 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
                     })
                 )
                 : results.fertigation;
-            const { weeklyPlan } = calculateFertigationPlan({ initialNeeds: effectiveFertigationNeeds, cultureKey: cKey, cultureParams, springFertilizer, nitrogenFertilizer, potassiumFertilizer, manualRate: springFertilizerRate });
+            const basicCarryover = report.calculationType === 'full'
+                ? calculateBasicCarryoverToStarter({
+                    basicNeeds: results.basic,
+                    formData,
+                    selectedAmendment,
+                    complexFertilizer,
+                    basicFertilizers,
+                })
+                : undefined;
+            const { weeklyPlan } = calculateFertigationPlan({ initialNeeds: effectiveFertigationNeeds, cultureKey: cKey, cultureParams, springFertilizer, nitrogenFertilizer, potassiumFertilizer, manualRate: springFertilizerRate, basicCarryover });
             const kName = potassiumFertilizer === 'potassium-nitrate' ? t('potassiumNitrate', lang) : t('potassiumSulfate', lang);
             const fNames = [nitrogenFertilizer === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang), t('phosphoricAcid', lang), kName, t('calciumNitrate', lang), t('magnesiumSulfate', lang)];
             const baseDate = formData.sowingDate ? new Date(formData.sowingDate) : new Date();
@@ -322,6 +333,7 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
             
             needs.filter(n => n.element !== 'Меліорант' && n.norm > 0).forEach(n => {
                 const sel = basicFertilizers[n.element];
+                if (sel?.skipBasic) return;
                 const f = SIMPLE_FERTILIZERS[n.element]?.find(f => f.value.toString() === sel?.selectedFertilizer);
                 const pct = f ? f.value : parseFloat(sel?.selectedFertilizer || '0');
                 const fertLabel = sel?.fertilizerName ? `${sel.fertilizerName} (${pct}%)` : f?.label[lang];
@@ -333,6 +345,11 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
                     aoa.push([`${t('fertilizerLabel', lang)} (${n.element})`, fertLabel, parseFloat(r.toFixed(1)), parseFloat((r * area).toFixed(1))]);
                 }
             });
+
+            if (report.calculationType === 'basic' && springFertilizer?.enabled && springFertilizerRate && springFertilizerRate > 0) {
+                const sName = springFertilizer.name || getNormalizedFertName(springFertilizer.n, springFertilizer.p, springFertilizer.k, springFertilizer.ca, springFertilizer.mg, t('springFertilizer', lang), lang);
+                aoa.push([t('springFertilizer', lang), sName, springFertilizerRate, parseFloat((springFertilizerRate * area).toFixed(1))]);
+            }
         }
 
         if (report.calculationType !== 'basic') {
@@ -370,7 +387,16 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
                         })
                     )
                     : results.fertigation;
-                const { weeklyPlan, totals } = calculateFertigationPlan({ initialNeeds: effectiveFertigationNeeds, cultureKey: cK, cultureParams, springFertilizer, nitrogenFertilizer, potassiumFertilizer, manualRate: springFertilizerRate });
+                const basicCarryover = report.calculationType === 'full'
+                    ? calculateBasicCarryoverToStarter({
+                        basicNeeds: results.basic,
+                        formData,
+                        selectedAmendment,
+                        complexFertilizer,
+                        basicFertilizers,
+                    })
+                    : undefined;
+                const { weeklyPlan, totals } = calculateFertigationPlan({ initialNeeds: effectiveFertigationNeeds, cultureKey: cK, cultureParams, springFertilizer, nitrogenFertilizer, potassiumFertilizer, manualRate: springFertilizerRate, basicCarryover });
                 const kName = potassiumFertilizer === 'potassium-nitrate' ? t('potassiumNitrate', lang) : t('potassiumSulfate', lang);
                 const fNs = [nitrogenFertilizer === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang), t('phosphoricAcid', lang), kName, t('calciumNitrate', lang), t('magnesiumSulfate', lang)];
                 

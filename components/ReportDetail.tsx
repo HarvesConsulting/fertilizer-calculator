@@ -7,6 +7,7 @@ import { getCultureDisplayName } from '../utils/cropReferenceStorage';
 import { getEffectiveCultureParams } from '../utils/fertigationSettings';
 import { Language, t } from '../i18n';
 import {
+    calculateBasicCarryoverToStarter,
     calculateBasicSuppliedNutrients,
     subtractBasicSuppliedFromFertigationNeeds,
 } from '../utils/fertigationCalculator';
@@ -57,6 +58,24 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
             basicFertilizers: report.basicFertilizers || {},
         });
     }, [showBasic, results.basic, formData, report.selectedAmendment, complexFertilizer, report.basicFertilizers]);
+
+    const basicCarryover = useMemo(() => {
+        if (!showBasic) return { K2O: 0, CaO: 0, MgO: 0 };
+        return calculateBasicCarryoverToStarter({
+            basicNeeds: results.basic,
+            formData,
+            selectedAmendment: report.selectedAmendment || '',
+            complexFertilizer: complexFertilizer || defaultComplexFertilizer,
+            basicFertilizers: report.basicFertilizers || {},
+        });
+    }, [showBasic, results.basic, formData, report.selectedAmendment, complexFertilizer, report.basicFertilizers]);
+
+    const showStarterOnlyCarryover =
+        !showFertigation &&
+        (basicCarryover.K2O > 0 ||
+            basicCarryover.CaO > 0 ||
+            basicCarryover.MgO > 0 ||
+            Boolean(springFert?.enabled && (springFertRate ?? 0) > 0));
 
     const effectiveFertigationNeeds = useMemo(() => {
         if (!basicSupplied) return results.fertigation;
@@ -136,12 +155,14 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
                        />
                     </div>
                 )}
-                {showFertigation && (
+                {(showFertigation || showStarterOnlyCarryover) && (
                     <div className="p-5 md:p-6 rounded-xl border border-slate-200">
                         <FertigationProgram 
                             initialNeeds={effectiveFertigationNeeds} 
                             baseFertigationNeeds={results.fertigation}
                             basicSupplied={basicSupplied}
+                            basicCarryover={basicCarryover}
+                            starterOnly={showStarterOnlyCarryover}
                             culture={results.culture}
                             cultureParams={cultureParams}
                             formData={formData}

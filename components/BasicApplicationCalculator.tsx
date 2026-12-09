@@ -8,6 +8,7 @@ import { CLOUD_SYNC_EVENT } from '../utils/cloudSync';
 import { AddCatalogFertilizerModal } from './AddCatalogFertilizerModal';
 import { Tooltip } from './Tooltip';
 import { InfoIcon } from './InfoIcon';
+import { calculateBasicComplexAutoRate } from '../utils/fertigationCalculator';
 import { Language, t } from '../i18n';
 
 interface BasicApplicationCalculatorProps {
@@ -19,6 +20,7 @@ interface BasicApplicationCalculatorProps {
     onAmendmentChange: (amendment: string) => void;
     complexFertilizer: ComplexFertilizer;
     onComplexFertilizerChange: (fertilizer: ComplexFertilizer) => void;
+    onCarryoverToStarter?: (element: 'K2O' | 'CaO' | 'MgO', deficitKgPerHa: number) => void;
     readOnly?: boolean;
     lang: Language;
 }
@@ -65,6 +67,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
     onAmendmentChange,
     complexFertilizer,
     onComplexFertilizerChange,
+    onCarryoverToStarter,
     readOnly = false,
     lang
 }) => {
@@ -123,7 +126,11 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
         if (!readOnly) {
             const initialSelections: BasicFertilizerSelections = {};
             needs.forEach(need => {
-                if (need.norm > 0 && DEFAULT_FERTILIZERS[need.element] && !selections[need.element]) {
+                if (
+                    need.norm > 0 &&
+                    DEFAULT_FERTILIZERS[need.element] &&
+                    !Object.prototype.hasOwnProperty.call(selections, need.element)
+                ) {
                     initialSelections[need.element] = {
                         selectedFertilizer: DEFAULT_FERTILIZERS[need.element],
                     };
@@ -167,23 +174,15 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
     }, [needs]);
     
     const autoComplexRate = useMemo(() => {
-        if (!complexFertilizer.enabled) return '';
-        const complexContent = {
-            'P2O5': parseFloat(complexFertilizer.p2o5 || '0'),
-            'K2O': parseFloat(complexFertilizer.k2o || '0'),
-            'CaO': parseFloat(complexFertilizer.cao || '0'),
-            'MgO': parseFloat(complexFertilizer.mg || '0'),
-        };
-        let maxRate = 0;
-        displayNeeds.forEach(need => {
-            const percentage = complexContent[need.element as keyof typeof complexContent];
-            if (need.norm > 0 && percentage > 0) {
-                const requiredRate = (need.norm / percentage) * 100;
-                if (requiredRate > maxRate) maxRate = requiredRate;
-            }
-        });
-        return maxRate > 0 ? Math.round(maxRate).toString() : '';
-    }, [complexFertilizer.enabled, complexFertilizer.p2o5, complexFertilizer.k2o, complexFertilizer.cao, complexFertilizer.mg, displayNeeds]);
+        const computed = calculateBasicComplexAutoRate(complexFertilizer, displayNeeds);
+        return computed > 0 ? computed.toString() : '';
+    }, [complexFertilizer, displayNeeds]);
+
+    const complexKDeficitBasis = useMemo(() => {
+        const kNeed = displayNeeds.find(n => n.element === 'K2O')?.norm ?? 0;
+        const kPct = parseFloat(complexFertilizer.k2o || '0') || 0;
+        return complexFertilizer.enabled && kNeed > 0 && kPct > 0 ? kNeed : 0;
+    }, [complexFertilizer.enabled, complexFertilizer.k2o, displayNeeds]);
     
     useEffect(() => {
         if (!complexFertilizer.enabled || complexFertilizer.isManualRate) return;
@@ -327,6 +326,23 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
     };
 
     const handleFertilizerChange = (element: string, rawValue: string) => {
+        const isCarryoverEl = element === 'K2O' || element === 'CaO' || element === 'MgO';
+        if (rawValue === '') {
+            onSelectionsChange({
+                ...selections,
+                [element]: {
+                    selectedFertilizer: '',
+                    skipBasic: isCarryoverEl,
+                },
+            });
+            if (isCarryoverEl) {
+                const needNorm = finalNeeds.find(n => n.element === element)?.norm ?? 0;
+                if (needNorm > 0) {
+                    onCarryoverToStarter?.(element, needNorm);
+                }
+            }
+            return;
+        }
         if (rawValue.startsWith('db::')) {
             const catId = rawValue.slice(4);
             const item = catalog.find(c => c.id === catId);
@@ -338,17 +354,44 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                         selectedFertilizer: pct > 0 ? String(pct) : '',
                         catalogId: item.id,
                         fertilizerName: item.name,
+                        skipBasic: false,
                     },
                 });
                 return;
             }
         }
-        onSelectionsChange({ ...selections, [element]: { selectedFertilizer: rawValue } });
+        onSelectionsChange({
+            ...selections,
+            [element]: { selectedFertilizer: rawValue, skipBasic: false },
+        });
+    };
+
+    const handleToggleSkipCarryover = (element: 'K2O' | 'CaO' | 'MgO', needNorm: number, currentlySkipped: boolean) => {
+        if (currentlySkipped) {
+            onSelectionsChange({
+                ...selections,
+                [element]: {
+                    selectedFertilizer: DEFAULT_FERTILIZERS[element] || '',
+                    skipBasic: false,
+                },
+            });
+        } else {
+            onSelectionsChange({
+                ...selections,
+                [element]: {
+                    selectedFertilizer: '',
+                    skipBasic: true,
+                },
+            });
+            if (needNorm > 0) {
+                onCarryoverToStarter?.(element, needNorm);
+            }
+        }
     };
     
     const getCalculatedNorm = (element: string, nutrientNorm: number) => {
         const selection = selections[element];
-        if (!selection || !selection.selectedFertilizer) return 0;
+        if (!selection || selection.skipBasic || !selection.selectedFertilizer) return 0;
         const percentage = parseFloat(selection.selectedFertilizer);
         if (isNaN(percentage) || percentage === 0 || nutrientNorm === 0) return 0;
         return Math.round((nutrientNorm / percentage) * 100);
@@ -362,8 +405,15 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
             [element]: {
                 ...existing,
                 manualRate: nextManual,
+                skipBasic: false,
             },
         });
+        if ((element === 'K2O' || element === 'CaO' || element === 'MgO') && nextManual === 0) {
+            const needNorm = finalNeeds.find(n => n.element === element)?.norm ?? 0;
+            if (needNorm > 0) {
+                onCarryoverToStarter?.(element, needNorm);
+            }
+        }
     };
 
     const handleResetSimpleRate = (element: string) => {
@@ -378,6 +428,29 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
 
     const nutrientNeeds = finalNeeds.filter(need => need.element !== 'Меліорант' && need.norm > 0);
     const complexFertilizerTotal = (parseFloat(complexFertilizer.rate) || 0) * fieldArea;
+
+    const carryoverSummary = useMemo(() => {
+        const items: { element: 'K2O' | 'CaO' | 'MgO'; deficit: number }[] = [];
+        (['K2O', 'CaO', 'MgO'] as const).forEach(el => {
+            const need = finalNeeds.find(n => n.element === el);
+            if (!need || need.norm <= 0) return;
+            if (!Object.prototype.hasOwnProperty.call(selections, el)) return;
+            const sel = selections[el];
+            const pctNum = parseFloat(sel?.selectedFertilizer || '0') || 0;
+            if (sel?.skipBasic || pctNum <= 0) {
+                items.push({ element: el, deficit: Number(need.norm.toFixed(1)) });
+                return;
+            }
+            if (sel && sel.manualRate !== undefined) {
+                const supplied = Math.max(0, sel.manualRate ?? 0) * (pctNum / 100);
+                const def = Math.max(0, need.norm - supplied);
+                if (def >= 0.5) {
+                    items.push({ element: el, deficit: Number(def.toFixed(1)) });
+                }
+            }
+        });
+        return items;
+    }, [finalNeeds, selections]);
 
     return (
         <div>
@@ -499,9 +572,20 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                      <div className="pt-1">
                         <div className="bg-emerald-50/70 border border-emerald-200 p-3 rounded-xl">
                             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2">
-                                <label htmlFor="complex-manual-rate" className="text-sm font-semibold text-slate-800">
-                                    {t('applicationRate', lang)}
-                                </label>
+                                <div className="flex flex-col">
+                                    <label htmlFor="complex-manual-rate" className="text-sm font-semibold text-slate-800">
+                                        {t('applicationRate', lang)}
+                                    </label>
+                                    {complexKDeficitBasis > 0 && !complexFertilizer.isManualRate && (
+                                        <span className="text-xs text-emerald-700 font-medium tabular-nums">
+                                            {loc === 'uk'
+                                                ? `За дефіцитом калію K₂O (${complexKDeficitBasis} кг/га д.р.)`
+                                                : loc === 'es'
+                                                  ? `Según déficit de potasio K₂O (${complexKDeficitBasis} kg/ha)`
+                                                  : `Based on K₂O deficit (${complexKDeficitBasis} kg/ha a.i.)`}
+                                        </span>
+                                    )}
+                                </div>
                                 <div className="flex items-center gap-2">
                                     {!readOnly && complexFertilizer.isManualRate && (
                                         <button
@@ -552,49 +636,131 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                         {nutrientNeeds.map(need => {
                             const autoNorm = getCalculatedNorm(need.element, need.norm);
                             const sel = selections[need.element];
-                            const selectValue = sel?.catalogId ? `db::${sel.catalogId}` : (sel?.selectedFertilizer || '');
-                            const pctNum = parseFloat(sel?.selectedFertilizer || '0') || 0;
-                            const hasManual = Boolean(sel && sel.manualRate !== undefined);
+                            const isCarryoverEl = need.element === 'K2O' || need.element === 'CaO' || need.element === 'MgO';
+                            const selectValue = sel?.skipBasic
+                                ? ''
+                                : sel?.catalogId
+                                  ? `db::${sel.catalogId}`
+                                  : (sel?.selectedFertilizer || '');
+                            const pctNum = sel?.skipBasic ? 0 : (parseFloat(sel?.selectedFertilizer || '0') || 0);
+                            const hasManual = Boolean(!sel?.skipBasic && sel && sel.manualRate !== undefined);
                             const effectiveNorm = hasManual ? Math.max(0, sel?.manualRate ?? 0) : autoNorm;
-                            const suppliedActiveForRow = hasManual ? effectiveNorm * (pctNum / 100) : need.norm;
+                            const suppliedActiveForRow = pctNum > 0
+                                ? (hasManual ? effectiveNorm * (pctNum / 100) : need.norm)
+                                : 0;
+                            const isSkippedToStarter = Boolean(
+                                isCarryoverEl &&
+                                    Object.prototype.hasOwnProperty.call(selections, need.element) &&
+                                    (sel?.skipBasic || pctNum <= 0 || (hasManual && effectiveNorm <= 0))
+                            );
+                            const partialDeficit =
+                                isCarryoverEl && !isSkippedToStarter && pctNum > 0 && hasManual
+                                    ? Math.max(0, Number((need.norm - suppliedActiveForRow).toFixed(1)))
+                                    : 0;
                             const elementDbItems = basicDbOptions.filter(item => getCatalogElementPct(item, need.element) > 0);
                             const hasSelectedCatalogInList = !sel?.catalogId || elementDbItems.some(item => item.id === sel.catalogId);
                             return (
-                                <tr key={need.element} className="hover:bg-slate-50/70">
+                                <tr key={need.element} className={isSkippedToStarter ? 'bg-amber-50/40' : 'hover:bg-slate-50/70'}>
                                     <td className="py-3.5 px-4 whitespace-nowrap font-semibold text-slate-900">{need.element}</td>
                                     <td className="py-3.5 px-4 whitespace-nowrap text-slate-700">{need.norm} kg/ha</td>
-                                    <td className="py-3.5 px-4 whitespace-nowrap">
-                                        <select value={selectValue} onChange={(e) => handleFertilizerChange(need.element, e.target.value)} className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600 disabled:bg-slate-100" disabled={readOnly}>
-                                            <option value=""></option>
-                                            <optgroup label={t('standardFertilizersGroup', lang)}>
-                                                {(SIMPLE_FERTILIZERS[need.element] || []).map(fert => <option key={fert.value} value={fert.value}>{fert.label[lang]} ({fert.value}%)</option>)}
-                                            </optgroup>
-                                            {elementDbItems.length > 0 && (
-                                                <optgroup label={t('dbFertilizersGroup', lang)}>
-                                                    {elementDbItems.map(item => {
-                                                        const pct = getCatalogElementPct(item, need.element);
-                                                        return (
-                                                            <option key={`db-${item.id}`} value={`db::${item.id}`}>
-                                                                {item.name} ({pct}%)
-                                                            </option>
-                                                        );
-                                                    })}
-                                                </optgroup>
-                                            )}
-                                            {!hasSelectedCatalogInList && sel?.catalogId && sel?.fertilizerName && (
-                                                <option value={`db::${sel.catalogId}`}>
-                                                    {sel.fertilizerName} ({sel.selectedFertilizer}%)
+                                    <td className="py-3.5 px-4">
+                                        <div className="flex flex-col gap-1.5 min-w-[210px]">
+                                            <select
+                                                value={selectValue}
+                                                onChange={(e) => handleFertilizerChange(need.element, e.target.value)}
+                                                className={`w-full px-3 py-1.5 bg-white border rounded-lg text-sm focus:outline-none focus:border-emerald-600 disabled:bg-slate-100 ${
+                                                    isSkippedToStarter ? 'border-amber-300 text-amber-900 bg-amber-50/40' : 'border-slate-300'
+                                                }`}
+                                                disabled={readOnly}
+                                            >
+                                                <option value="">
+                                                    {isCarryoverEl
+                                                        ? loc === 'uk'
+                                                            ? '— Не вносити в основне (на стартове / фертигацію) —'
+                                                            : loc === 'es'
+                                                              ? '— No aplicar en fondo (arrancador / fertirriego) —'
+                                                              : '— Skip in basic (to starter / fertigation) —'
+                                                        : loc === 'uk'
+                                                          ? '— Не вносити —'
+                                                          : loc === 'es'
+                                                            ? '— No aplicar —'
+                                                            : '— Do not apply —'}
                                                 </option>
+                                                <optgroup label={t('standardFertilizersGroup', lang)}>
+                                                    {(SIMPLE_FERTILIZERS[need.element] || []).map(fert => <option key={fert.value} value={fert.value}>{fert.label[lang]} ({fert.value}%)</option>)}
+                                                </optgroup>
+                                                {elementDbItems.length > 0 && (
+                                                    <optgroup label={t('dbFertilizersGroup', lang)}>
+                                                        {elementDbItems.map(item => {
+                                                            const pct = getCatalogElementPct(item, need.element);
+                                                            return (
+                                                                <option key={`db-${item.id}`} value={`db::${item.id}`}>
+                                                                    {item.name} ({pct}%)
+                                                                </option>
+                                                            );
+                                                        })}
+                                                    </optgroup>
+                                                )}
+                                                {!hasSelectedCatalogInList && sel?.catalogId && sel?.fertilizerName && (
+                                                    <option value={`db::${sel.catalogId}`}>
+                                                        {sel.fertilizerName} ({sel.selectedFertilizer}%)
+                                                    </option>
+                                                )}
+                                            </select>
+                                            {isCarryoverEl && !readOnly && (
+                                                <div className="flex items-center">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            handleToggleSkipCarryover(
+                                                                need.element as 'K2O' | 'CaO' | 'MgO',
+                                                                need.norm,
+                                                                isSkippedToStarter
+                                                            )
+                                                        }
+                                                        className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border transition-colors ${
+                                                            isSkippedToStarter
+                                                                ? 'bg-white border-emerald-300 text-emerald-700 hover:bg-emerald-50'
+                                                                : 'bg-white border-amber-300 text-amber-800 hover:bg-amber-50'
+                                                        }`}
+                                                    >
+                                                        {isSkippedToStarter
+                                                            ? loc === 'uk'
+                                                                ? '↩ Повернути в основне'
+                                                                : loc === 'es'
+                                                                  ? '↩ Volver a fondo'
+                                                                  : '↩ Restore to basic'
+                                                            : loc === 'uk'
+                                                              ? 'Не вносити → на стартове / фертигацію'
+                                                              : loc === 'es'
+                                                                ? 'No aplicar → arrancador / fertirriego'
+                                                                : 'Skip basic → starter / fertigation'}
+                                                    </button>
+                                                </div>
                                             )}
-                                        </select>
+                                        </div>
                                     </td>
                                     <td className="py-3.5 px-4 whitespace-nowrap text-right font-semibold text-emerald-700">
-                                        {pctNum > 0 && (
+                                        {isSkippedToStarter ? (
+                                            <div className="inline-flex flex-col items-end">
+                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-bold border border-amber-200">
+                                                    → {loc === 'uk' ? 'Стартове / фертигація' : loc === 'es' ? 'Arrancador / fertirriego' : 'Starter / fertigation'}: +{need.norm} kg/ha
+                                                </span>
+                                                <span className="text-[11px] text-amber-800/90 font-normal mt-0.5">
+                                                    ({(need.norm * fieldArea).toFixed(1)} kg {t('activeIngredientShort', lang)})
+                                                </span>
+                                            </div>
+                                        ) : pctNum > 0 && (
                                             readOnly ? (
                                                 effectiveNorm > 0 && (
                                                     <div>
                                                         <p>{effectiveNorm} kg/ha</p>
                                                         <p className="text-xs text-slate-500 font-normal">({(effectiveNorm * fieldArea).toFixed(1)} kg)</p>
+                                                        {partialDeficit >= 0.5 && (
+                                                            <p className="text-[11px] text-amber-800 font-semibold mt-0.5">
+                                                                → +{partialDeficit} kg/ha {loc === 'uk' ? 'на стартове' : 'to starter'}
+                                                            </p>
+                                                        )}
                                                     </div>
                                                 )
                                             ) : (
@@ -634,6 +800,12 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                                             </span>
                                                         )}
                                                     </div>
+                                                    {partialDeficit >= 0.5 && (
+                                                        <div className="text-[11px] text-amber-800 font-semibold">
+                                                            → {loc === 'uk' ? 'Брак перенесено на стартове:' : loc === 'es' ? 'Déficit al arrancador:' : 'Deficit to starter:'}{' '}
+                                                            +{partialDeficit} kg/ha {t('activeIngredientShort', lang)}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             )
                                         )}
@@ -664,6 +836,31 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                     </tbody>
                 </table>
             </div>
+            {carryoverSummary.length > 0 && (
+                <div className="mt-4 p-3.5 rounded-xl border border-amber-300 bg-amber-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-950">
+                    <div>
+                        <span className="font-bold">
+                            {loc === 'uk'
+                                ? 'Брак перенесено з основного внесення: '
+                                : loc === 'es'
+                                  ? 'Déficit transferido de aplicación de fondo: '
+                                  : 'Uncovered basic deficit transferred: '}
+                        </span>
+                        <span className="tabular-nums font-semibold">
+                            {carryoverSummary
+                                .map(c => `${c.element === 'K2O' ? 'K₂O' : c.element} +${c.deficit} kg/ha ${t('activeIngredientShort', lang)}`)
+                                .join(' · ')}
+                        </span>
+                    </div>
+                    <span className="text-amber-800 shrink-0">
+                        {loc === 'uk'
+                            ? 'Стартове (за K₂O), непокритий залишок CaO/MgO → у фертигацію ↓'
+                            : loc === 'es'
+                              ? 'Arrancador (por K₂O), resto de CaO/MgO → a fertirriego ↓'
+                              : 'Starter (by K₂O), uncovered CaO/MgO remainder → to fertigation ↓'}
+                    </span>
+                </div>
+            )}
         </div>
     );
 };

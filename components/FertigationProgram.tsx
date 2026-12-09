@@ -9,7 +9,9 @@ import { AddCatalogFertilizerModal } from './AddCatalogFertilizerModal';
 import {
     calculateFertigationPlan,
     calculateNonIrrigatedNitrogenPlan,
+    calculateStarterFertilizerAutoRate,
     isNonIrrigatedTopdressingCrop,
+    type BasicCarryoverToStarter,
     type SuppliedNutrients,
 } from '../utils/fertigationCalculator';
 import { FertigationChart } from './FertigationChart';
@@ -22,6 +24,8 @@ interface FertigationProgramProps {
     initialNeeds: NutrientNeeds[];
     baseFertigationNeeds?: NutrientNeeds[];
     basicSupplied?: SuppliedNutrients;
+    basicCarryover?: BasicCarryoverToStarter;
+    starterOnly?: boolean;
     culture: string;
     cultureParams: CultureParams;
     formData: Partial<FormData>;
@@ -67,6 +71,8 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
     initialNeeds, 
     baseFertigationNeeds,
     basicSupplied,
+    basicCarryover,
+    starterOnly = false,
     culture,
     cultureParams,
     formData,
@@ -129,23 +135,27 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
     const cultureKey = isNonIrrigated ? undefined : findScheduleKeyForCulture(culture);
     const area = parseFloat(formData.fieldArea || '1') || 1;
     
-    const calculatedRate = useMemo(() => {
-        const kPercentage = parseFloat(springFertilizer.k);
+    const starterRateCalc = useMemo(() => {
         const remainingKNeed = initialNeeds.find(n => n.element === 'K2O')?.norm ?? 0;
         const fallbackBaseK = isNonIrrigated
             ? (baseFertigationNeeds?.find(n => n.element === 'K2O')?.norm ?? 0)
             : 0;
-        const initialKNeed = remainingKNeed > 0 ? remainingKNeed : fallbackBaseK;
-        const compensation = springFertilizer.kCompensation ?? 50;
-        if (springFertilizer.enabled && kPercentage && kPercentage > 0 && initialKNeed > 0) {
-            const rate = (initialKNeed * (compensation / 100) / kPercentage) * 100;
-            return Math.round(rate);
-        }
-        return null;
-    }, [springFertilizer.enabled, springFertilizer.k, initialNeeds, baseFertigationNeeds, isNonIrrigated, springFertilizer.kCompensation]);
+        return calculateStarterFertilizerAutoRate({
+            springFertilizer,
+            remainingFertigationK2O: remainingKNeed,
+            fallbackBaseFertigationK2O: fallbackBaseK,
+            isNonIrrigated,
+            basicCarryover,
+            includeFertigationCompensation: !starterOnly,
+        });
+    }, [springFertilizer, initialNeeds, baseFertigationNeeds, isNonIrrigated, basicCarryover, starterOnly]);
+
+    const calculatedRate = starterRateCalc.rate;
 
     const fieldIdentity = `${isGroupMode ? 'group' : 'single'}::${formData.fieldName || ''}::${culture}`;
     const prevFieldIdentityRef = React.useRef<string>(fieldIdentity);
+    const carryoverSig = `${starterRateCalc.carryoverK2O}`;
+    const prevCarryoverSigRef = React.useRef<string>(carryoverSig);
 
     const [isRateManuallySet, setIsRateManuallySet] = useState<boolean>(() => {
         if (!springFertilizer.enabled || springFertilizerRate === null) return false;
@@ -160,6 +170,15 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             );
         }
     }, [fieldIdentity, springFertilizer.enabled, springFertilizerRate, calculatedRate]);
+
+    useEffect(() => {
+        if (prevCarryoverSigRef.current !== carryoverSig) {
+            prevCarryoverSigRef.current = carryoverSig;
+            if (!readOnly) {
+                setIsRateManuallySet(false);
+            }
+        }
+    }, [carryoverSig, readOnly]);
     
     useEffect(() => {
         if (!readOnly && !isRateManuallySet) {
@@ -169,7 +188,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
 
 
     const planData = useMemo(() => {
-        if (!cultureKey) {
+        if (starterOnly || !cultureKey) {
             return {
                 weeklyPlan: [],
                 totals: { nitrogen: 0, phosphorus: 0, potassium: 0, calcium: 0, magnesium: 0 },
@@ -179,8 +198,14 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         const rateToUse = springFertilizerRate ?? calculatedRate;
 
         const newPlanData = calculateFertigationPlan({
-            initialNeeds, cultureKey, cultureParams, springFertilizer, nitrogenFertilizer, potassiumFertilizer,
-            manualRate: rateToUse
+            initialNeeds,
+            cultureKey,
+            cultureParams,
+            springFertilizer,
+            nitrogenFertilizer,
+            potassiumFertilizer,
+            manualRate: rateToUse,
+            basicCarryover,
         });
         
         return {
@@ -188,7 +213,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             totals: newPlanData.totals,
         }
 
-    }, [initialNeeds, cultureKey, cultureParams, springFertilizer, nitrogenFertilizer, potassiumFertilizer, springFertilizerRate, calculatedRate]);
+    }, [starterOnly, initialNeeds, cultureKey, cultureParams, springFertilizer, nitrogenFertilizer, potassiumFertilizer, springFertilizerRate, calculatedRate, basicCarryover]);
     
     const { weeklyPlan, totals } = planData;
     
@@ -348,8 +373,185 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         </div>
     ) : null;
 
+    const hasCarryover =
+        starterRateCalc.carryoverK2O > 0 ||
+        starterRateCalc.carryoverCaO > 0 ||
+        starterRateCalc.carryoverMgO > 0;
+    const activeStarterRateForDisplay = springFertilizer.enabled
+        ? (springFertilizerRate ?? calculatedRate ?? 0)
+        : 0;
+    const starterSuppliedK = Number(
+        ((activeStarterRateForDisplay * (parseFloat(springFertilizer.k || '0') || 0)) / 100).toFixed(1)
+    );
+    const starterSuppliedCa = Number(
+        ((activeStarterRateForDisplay * (parseFloat(springFertilizer.ca || '0') || 0)) / 100).toFixed(1)
+    );
+    const starterSuppliedMg = Number(
+        ((activeStarterRateForDisplay * (parseFloat(springFertilizer.mg || '0') || 0)) / 100).toFixed(1)
+    );
+    const kCarryoverCovered = Math.min(starterSuppliedK, starterRateCalc.carryoverK2O);
+    const kCarryoverToFert = Math.max(
+        0,
+        Number((starterRateCalc.carryoverK2O - starterSuppliedK).toFixed(1))
+    );
+    const caCarryoverCovered = Math.min(starterSuppliedCa, starterRateCalc.carryoverCaO);
+    const caCarryoverToFert = Math.max(
+        0,
+        Number((starterRateCalc.carryoverCaO - starterSuppliedCa).toFixed(1))
+    );
+    const mgCarryoverCovered = Math.min(starterSuppliedMg, starterRateCalc.carryoverMgO);
+    const mgCarryoverToFert = Math.max(
+        0,
+        Number((starterRateCalc.carryoverMgO - starterSuppliedMg).toFixed(1))
+    );
+
+    const carryoverNoticeBlock = hasCarryover ? (
+        <div className="mb-4 p-4 rounded-xl border border-amber-300 bg-amber-50/80 space-y-2.5 text-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="font-bold text-amber-950">
+                    {loc === 'uk'
+                        ? 'Перенесено з основного внесення (стартове за K₂O → залишок CaO/MgO у фертигацію)'
+                        : loc === 'es'
+                          ? 'Transferido de aplicación de fondo (arrancador por K₂O → resto CaO/MgO a fertirriego)'
+                          : 'Transferred from Basic Application (starter by K₂O → uncovered CaO/MgO to fertigation)'}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
+                    {starterRateCalc.carryoverK2O > 0 && (
+                        <span className="px-2 py-0.5 rounded-md bg-white border border-amber-300 font-bold text-amber-950">
+                            K₂O +{starterRateCalc.carryoverK2O} kg/ha {t('activeIngredientShort', lang)}
+                        </span>
+                    )}
+                    {starterRateCalc.carryoverCaO > 0 && (
+                        <span className="px-2 py-0.5 rounded-md bg-white border border-amber-300 font-bold text-amber-950">
+                            CaO +{starterRateCalc.carryoverCaO} kg/ha {t('activeIngredientShort', lang)}
+                        </span>
+                    )}
+                    {starterRateCalc.carryoverMgO > 0 && (
+                        <span className="px-2 py-0.5 rounded-md bg-white border border-amber-300 font-bold text-amber-950">
+                            MgO +{starterRateCalc.carryoverMgO} kg/ha {t('activeIngredientShort', lang)}
+                        </span>
+                    )}
+                </div>
+            </div>
+
+            {!springFertilizer.enabled ? (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-amber-200/80">
+                    <p className="text-amber-900">
+                        {starterOnly
+                            ? loc === 'uk'
+                                ? 'Увімкніть стартове добриво, щоб компенсувати перенесений брак (норма розраховується за K₂O).'
+                                : loc === 'es'
+                                  ? 'Active el fertilizante arrancador para cubrir el déficit (dosis calculada por K₂O).'
+                                  : 'Enable starter fertilizer to cover the transferred deficit (rate calculated by K₂O).'
+                            : loc === 'uk'
+                              ? 'Стартове добриво вимкнено — весь непокритий дефіцит автоматично перенесено на фертигацію (або увімкніть стартове добриво).'
+                              : loc === 'es'
+                                ? 'Arrancador desactivado: todo el déficit se transfirió automáticamente al fertirriego.'
+                                : 'Starter fertilizer is off — all uncovered deficit has been automatically transferred to fertigation.'}
+                    </p>
+                    {!readOnly && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSpringFertilizer(prev => ({
+                                    ...prev,
+                                    enabled: true,
+                                    kCompensation: prev.kCompensation ?? 50,
+                                }));
+                                setIsRateManuallySet(false);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold transition-colors whitespace-nowrap shrink-0"
+                        >
+                            {loc === 'uk'
+                                ? 'Увімкнути стартове добриво'
+                                : loc === 'es'
+                                  ? 'Activar arrancador'
+                                  : 'Enable Starter Fertilizer'}
+                        </button>
+                    )}
+                </div>
+            ) : (
+                <div className="space-y-2 pt-1.5 border-t border-amber-200/80 tabular-nums">
+                    <div className="flex flex-col gap-1.5">
+                        {starterRateCalc.carryoverK2O > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-semibold text-slate-700">K₂O:</span>
+                                {kCarryoverToFert <= 0.4 ? (
+                                    <span className="text-emerald-700 font-bold">
+                                        ✓ {loc === 'uk' ? 'Покрито стартовим' : loc === 'es' ? 'Cubierto por arrancador' : 'Covered by starter'} ({kCarryoverCovered} / {starterRateCalc.carryoverK2O} kg/ha)
+                                    </span>
+                                ) : (
+                                    <span className="text-amber-900 font-semibold">
+                                        {loc === 'uk' ? 'Стартове:' : loc === 'es' ? 'Arrancador:' : 'Starter:'} {kCarryoverCovered} / {starterRateCalc.carryoverK2O} kg/ha
+                                        {' → '}
+                                        <span className="text-emerald-800 font-bold">
+                                            {starterOnly
+                                                ? `${loc === 'uk' ? 'непокритий залишок' : 'uncovered'} ${kCarryoverToFert} kg/ha`
+                                                : `${loc === 'uk' ? 'перенесено на фертигацію' : loc === 'es' ? 'transferido a fertirriego' : 'transferred to fertigation'}: +${kCarryoverToFert} kg/ha`}
+                                        </span>
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                        {starterRateCalc.carryoverCaO > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-semibold text-slate-700">CaO:</span>
+                                {caCarryoverToFert <= 0.4 ? (
+                                    <span className="text-emerald-700 font-bold">
+                                        ✓ {loc === 'uk' ? 'Покрито стартовим' : loc === 'es' ? 'Cubierto por arrancador' : 'Covered by starter'} ({caCarryoverCovered} / {starterRateCalc.carryoverCaO} kg/ha)
+                                    </span>
+                                ) : (
+                                    <span className="text-amber-900 font-semibold">
+                                        {loc === 'uk' ? 'Стартове:' : loc === 'es' ? 'Arrancador:' : 'Starter:'} {caCarryoverCovered} / {starterRateCalc.carryoverCaO} kg/ha
+                                        {' → '}
+                                        <span className="text-emerald-800 font-bold">
+                                            {starterOnly
+                                                ? `${loc === 'uk' ? 'потрібна фертигація CaO' : 'needs CaO fertigation'}: +${caCarryoverToFert} kg/ha`
+                                                : `${loc === 'uk' ? 'перенесено на фертигацію' : loc === 'es' ? 'transferido a fertirriego' : 'transferred to fertigation'}: +${caCarryoverToFert} kg/ha`}
+                                        </span>
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                        {starterRateCalc.carryoverMgO > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-semibold text-slate-700">MgO:</span>
+                                {mgCarryoverToFert <= 0.4 ? (
+                                    <span className="text-emerald-700 font-bold">
+                                        ✓ {loc === 'uk' ? 'Покрито стартовим' : loc === 'es' ? 'Cubierto por arrancador' : 'Covered by starter'} ({mgCarryoverCovered} / {starterRateCalc.carryoverMgO} kg/ha)
+                                    </span>
+                                ) : (
+                                    <span className="text-amber-900 font-semibold">
+                                        {loc === 'uk' ? 'Стартове:' : loc === 'es' ? 'Arrancador:' : 'Starter:'} {mgCarryoverCovered} / {starterRateCalc.carryoverMgO} kg/ha
+                                        {' → '}
+                                        <span className="text-emerald-800 font-bold">
+                                            {starterOnly
+                                                ? `${loc === 'uk' ? 'потрібна фертигація MgO' : 'needs MgO fertigation'}: +${mgCarryoverToFert} kg/ha`
+                                                : `${loc === 'uk' ? 'перенесено на фертигацію' : loc === 'es' ? 'transferido a fertirriego' : 'transferred to fertigation'}: +${mgCarryoverToFert} kg/ha`}
+                                        </span>
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    {starterRateCalc.missingKInStarter && (
+                        <p className="text-amber-900 font-medium">
+                            {loc === 'uk'
+                                ? 'Обране стартове добриво містить 0% K₂O — оберіть добриво з калієм для розрахунку норми за K₂O або залиште покриття у фертигації.'
+                                : loc === 'es'
+                                  ? 'El arrancador seleccionado tiene 0% K₂O: elija un fertilizante con potasio para calcular la dosis por K₂O.'
+                                  : 'Selected starter fertilizer has 0% K₂O — choose a potassium-containing starter to calculate rate by K₂O.'}
+                        </p>
+                    )}
+                </div>
+            )}
+        </div>
+    ) : null;
+
     const starterToggleAndEditorBlock = (
         <>
+             {carryoverNoticeBlock}
              <div className="mb-5 p-4 border border-emerald-200 rounded-xl bg-emerald-50/50">
                 <div className="relative flex items-start">
                     <div className="flex h-6 items-center">
@@ -418,36 +620,38 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                          </div>
                      )}
 
-                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                     <div className={`grid grid-cols-2 sm:grid-cols-3 ${starterOnly ? 'lg:grid-cols-5' : 'lg:grid-cols-6'} gap-3`}>
                          <NutrientInput label={t('nitrogenAnalysisLabel', lang)} name="n" value={springFertilizer.n} onChange={handleFertilizerChange} disabled={readOnly} />
                          <NutrientInput label={t('phosphorusLabel', lang)} name="p" value={springFertilizer.p} onChange={handleFertilizerChange} disabled={readOnly} />
                          <NutrientInput label={t('potassiumLabel', lang)} name="k" value={springFertilizer.k} onChange={handleFertilizerChange} disabled={readOnly} />
                          <NutrientInput label={t('calciumLabel', lang)} name="ca" value={springFertilizer.ca} onChange={handleFertilizerChange} disabled={readOnly} />
                          <NutrientInput label={t('magnesiumLabel', lang)} name="mg" value={springFertilizer.mg} onChange={handleFertilizerChange} disabled={readOnly} />
-                         <div className="relative group">
-                            <label htmlFor="kCompensation" className="block text-xs font-semibold text-slate-700 text-center flex items-center justify-center gap-1">
-                                {t('kCompensationLabel', lang)}
-                                <Tooltip text={t('kCompensationTooltip', lang)}><InfoIcon className="h-3.5 w-3.5" /></Tooltip>
-                            </label>
-                            <div className="mt-1 relative">
-                                <input
-                                    type="number"
-                                    name="kCompensation"
-                                    id="kCompensation"
-                                    value={springFertilizer.kCompensation ?? 50}
-                                    onChange={handleFertilizerChange}
-                                    className="w-full pl-3 pr-8 py-2 border border-emerald-300 bg-emerald-50/40 rounded-lg text-center text-sm font-semibold tabular-nums text-emerald-800 focus:outline-none focus:border-emerald-600 disabled:bg-slate-100"
-                                    placeholder="50"
-                                    min="0"
-                                    max="100"
-                                    step="1"
-                                    disabled={readOnly}
-                                />
-                                <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-                                    <span className="text-emerald-600 text-xs">%</span>
+                         {!starterOnly && (
+                             <div className="relative group">
+                                <label htmlFor="kCompensation" className="block text-xs font-semibold text-slate-700 text-center flex items-center justify-center gap-1">
+                                    {t('kCompensationLabel', lang)}
+                                    <Tooltip text={t('kCompensationTooltip', lang)}><InfoIcon className="h-3.5 w-3.5" /></Tooltip>
+                                </label>
+                                <div className="mt-1 relative">
+                                    <input
+                                        type="number"
+                                        name="kCompensation"
+                                        id="kCompensation"
+                                        value={springFertilizer.kCompensation ?? 50}
+                                        onChange={handleFertilizerChange}
+                                        className="w-full pl-3 pr-8 py-2 border border-emerald-300 bg-emerald-50/40 rounded-lg text-center text-sm font-semibold tabular-nums text-emerald-800 focus:outline-none focus:border-emerald-600 disabled:bg-slate-100"
+                                        placeholder="50"
+                                        min="0"
+                                        max="100"
+                                        step="1"
+                                        disabled={readOnly}
+                                    />
+                                    <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+                                        <span className="text-emerald-600 text-xs">%</span>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
+                         )}
                      </div>
                      {!readOnly && hasCustomStarterComposition && (
                          <div className="p-3.5 rounded-xl border border-amber-300 bg-amber-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -541,6 +745,21 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         </>
     );
 
+    if (starterOnly) {
+        return (
+            <div>
+                <h3 className="text-lg font-bold mb-4 text-slate-900 border-b border-slate-200 pb-2">
+                    {loc === 'uk'
+                        ? 'Стартове добриво (компенсація перенесеного браку)'
+                        : loc === 'es'
+                          ? 'Fertilizante arrancador (compensación del déficit)'
+                          : 'Starter Fertilizer (Transferred Deficit Compensation)'}
+                </h3>
+                {starterToggleAndEditorBlock}
+            </div>
+        );
+    }
+
     if (isNonIrrigated) {
         const nPlan = calculateNonIrrigatedNitrogenPlan(nitrogenFertilizer);
         const nFertLabel = nitrogenFertilizer === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang);
@@ -632,11 +851,12 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         );
     }
 
-    if (initialNeeds.every(need => need.norm === 0)) {
+    if (initialNeeds.every(need => need.norm === 0) && !hasCarryover) {
          return (
             <div>
                 <h3 className="text-lg font-bold mb-4 text-slate-900 border-b border-slate-200 pb-2">{t('fertigationProgramHeader', lang)}</h3>
                 {basicDeductionBlock}
+                {springFertilizer.enabled && starterToggleAndEditorBlock}
                 <p className="text-sm text-slate-600">{t('fertigationNotNeeded', lang)}</p>
             </div>
         );

@@ -52,6 +52,7 @@ export type BasicFertilizerSelections = {
         catalogId?: string;
         fertilizerName?: string;
         manualRate?: number | null;
+        skipBasic?: boolean;
     };
 };
 
