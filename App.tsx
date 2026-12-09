@@ -6,6 +6,7 @@ import type {
     BasicFertilizerSelections,
     ComplexFertilizer,
     SpringFertilizer,
+    FertigationManualRates,
     PriceParseRequest,
     PriceParseTarget,
     FarmProfile,
@@ -45,6 +46,15 @@ import { t, Language } from './i18n';
 import { SaveConfirmationModal } from './components/SaveConfirmationModal';
 import { calculateNutrientNeeds } from './utils/nutrientCalculations';
 import {
+    calculateBasicCarryoverToStarter,
+    calculateBasicSuppliedNutrients,
+    calculateFertigationPlan,
+    calculateNonIrrigatedNitrogenPlan,
+    isNonIrrigatedTopdressingCrop,
+    subtractBasicSuppliedFromFertigationNeeds,
+} from './utils/fertigationCalculator';
+import { findScheduleKeyForCulture } from './utils/cropReferenceStorage';
+import {
     clearCropRatioOverride,
     getEffectiveCultureParams,
     loadFertigationRatioSettings,
@@ -79,11 +89,11 @@ import {
 } from './utils/farmProfiles';
 
 const createInitialComplexFertilizer = (): ComplexFertilizer => ({
-    n: '', p2o5: '', k2o: '', cao: '', mg: '', rate: '', enabled: false
+    n: '', p2o5: '', k2o: '', cao: '', mg: '', rate: '', enabled: false, isManualRate: false
 });
 
 const createInitialSpringFertilizer = (): SpringFertilizer => ({
-    n: '', p: '', k: '', ca: '', mg: '', enabled: false, kCompensation: 50
+    n: '', p: '', k: '', ca: '', mg: '', enabled: false, kCompensation: 50, isManualRate: false
 });
 
 interface FertilizerSelections {
@@ -94,16 +104,18 @@ interface FertilizerSelections {
     selectedAmendment: string;
     complexFertilizer: ComplexFertilizer;
     springFertilizerRate: number | null;
+    fertigationRates: FertigationManualRates;
 }
 
 const createInitialSelections = (): FertilizerSelections => ({
     springFertilizer: createInitialSpringFertilizer(),
-    nitrogenFertilizer: 'ammonium-nitrate',
-    potassiumFertilizer: 'potassium-sulfate',
+    nitrogenFertilizer: '',
+    potassiumFertilizer: '',
     basicFertilizers: {},
     selectedAmendment: '',
     complexFertilizer: createInitialComplexFertilizer(),
     springFertilizerRate: null,
+    fertigationRates: {},
 });
 
 const INITIAL_FORM_DATA: FormData = {
@@ -176,12 +188,13 @@ function App() {
 
     // Single mode states
     const [springFertilizer, setSpringFertilizer] = useState<SpringFertilizer>(createInitialSpringFertilizer());
-    const [nitrogenFertilizer, setNitrogenFertilizer] = useState('ammonium-nitrate');
-    const [potassiumFertilizer, setPotassiumFertilizer] = useState('potassium-sulfate');
+    const [nitrogenFertilizer, setNitrogenFertilizer] = useState('');
+    const [potassiumFertilizer, setPotassiumFertilizer] = useState('');
     const [basicFertilizers, setBasicFertilizers] = useState<BasicFertilizerSelections>({});
     const [selectedAmendment, setSelectedAmendment] = useState('');
     const [complexFertilizer, setComplexFertilizer] = useState<ComplexFertilizer>(createInitialComplexFertilizer());
     const [springFertilizerRate, setSpringFertilizerRate] = useState<number | null>(null);
+    const [fertigationRates, setFertigationRates] = useState<FertigationManualRates>({});
 
     // Group mode states
     const [groupFertilizerSelections, setGroupFertilizerSelections] = useState<FertilizerSelections[]>([]);
@@ -566,12 +579,13 @@ function App() {
         setCalculationType(null);
         setEditingReportId(null);
         setSpringFertilizer(createInitialSpringFertilizer());
-        setNitrogenFertilizer('ammonium-nitrate');
-        setPotassiumFertilizer('potassium-sulfate');
+        setNitrogenFertilizer('');
+        setPotassiumFertilizer('');
         setBasicFertilizers({});
         setSelectedAmendment('');
         setComplexFertilizer(createInitialComplexFertilizer());
         setSpringFertilizerRate(null);
+        setFertigationRates({});
         setRecordedIndices(new Set());
         setGroupFertilizerSelections([]);
         setPriceParseRequest(null);
@@ -703,6 +717,7 @@ function App() {
                         selectedAmendment,
                         complexFertilizer,
                         springFertilizerRate,
+                        fertigationRates,
                     }
                 )
             );
@@ -823,6 +838,8 @@ function App() {
             selectedAmendment,
             complexFertilizer,
             springFertilizerRate: springFertilizerRate ?? null,
+            fertigationRates: fertigationRates || {},
+            manualMode: true,
             fertigationRatios: currentFertigationRatios ?? null,
         });
     }, [
@@ -836,6 +853,7 @@ function App() {
         selectedAmendment,
         complexFertilizer,
         springFertilizerRate,
+        fertigationRates,
         currentFertigationRatios,
     ]);
 
@@ -855,12 +873,14 @@ function App() {
                 results: r.results,
                 calculationType: r.calculationType,
                 springFertilizer: r.springFertilizer || createInitialSpringFertilizer(),
-                nitrogenFertilizer: r.nitrogenFertilizer || 'ammonium-nitrate',
-                potassiumFertilizer: r.potassiumFertilizer || 'potassium-sulfate',
+                nitrogenFertilizer: r.manualMode ? (r.nitrogenFertilizer ?? '') : (r.nitrogenFertilizer || 'ammonium-nitrate'),
+                potassiumFertilizer: r.manualMode ? (r.potassiumFertilizer ?? '') : (r.potassiumFertilizer || 'potassium-sulfate'),
                 basicFertilizers: r.basicFertilizers || {},
                 selectedAmendment: r.selectedAmendment || '',
                 complexFertilizer: r.complexFertilizer || createInitialComplexFertilizer(),
                 springFertilizerRate: r.springFertilizerRate ?? null,
+                fertigationRates: r.fertigationRates || {},
+                manualMode: Boolean(r.manualMode),
                 fertigationRatios: r.fertigationRatios ?? null,
             });
         if (editingReport) {
@@ -895,6 +915,8 @@ function App() {
                 selectedAmendment,
                 complexFertilizer,
                 springFertilizerRate,
+                fertigationRates,
+                manualMode: true,
                 fertigationRatios: currentFertigationRatios,
             };
             setReports(prev => prev.map(r => (r.id === editingReport.id ? updatedReport : r)));
@@ -922,6 +944,8 @@ function App() {
             selectedAmendment,
             complexFertilizer,
             springFertilizerRate,
+            fertigationRates,
+            manualMode: true,
             fertigationRatios: currentFertigationRatios,
         };
         setReports(prev => [newReport, ...prev]);
@@ -941,13 +965,76 @@ function App() {
         setActiveAnalysisIndex(0);
         setResults(report.results);
         setCalculationType(report.calculationType);
-        setSpringFertilizer(report.springFertilizer || createInitialSpringFertilizer());
-        setNitrogenFertilizer(report.nitrogenFertilizer || 'ammonium-nitrate');
-        setPotassiumFertilizer(report.potassiumFertilizer || 'potassium-sulfate');
-        setBasicFertilizers(report.basicFertilizers || {});
-        setSelectedAmendment(report.selectedAmendment || '');
-        setComplexFertilizer(report.complexFertilizer || createInitialComplexFertilizer());
-        setSpringFertilizerRate(report.springFertilizerRate ?? null);
+        const restoredSpring = report.springFertilizer || createInitialSpringFertilizer();
+        const restoredN = report.manualMode ? (report.nitrogenFertilizer ?? '') : (report.nitrogenFertilizer || 'ammonium-nitrate');
+        const restoredK = report.manualMode ? (report.potassiumFertilizer ?? '') : (report.potassiumFertilizer || 'potassium-sulfate');
+        const restoredBasic = report.basicFertilizers || {};
+        const restoredAmendment = report.selectedAmendment || '';
+        const restoredComplex = report.complexFertilizer || createInitialComplexFertilizer();
+        const restoredSpringRate = report.springFertilizerRate ?? null;
+
+        // Hydrate legacy (pre-manual-mode) reports so editing preserves their saved fertigation totals
+        let restoredFertRates: FertigationManualRates = report.fertigationRates || {};
+        if (!report.manualMode && !report.fertigationRates && report.calculationType !== 'basic') {
+            const isRainfed = isNonIrrigatedTopdressingCrop(report.formData.culture);
+            if (isRainfed) {
+                const np = calculateNonIrrigatedNitrogenPlan(restoredN);
+                restoredFertRates = { nitrogen: Math.round(np.physicalRateKgPerHa * 10) / 10 };
+            } else {
+                const cKey = findScheduleKeyForCulture(report.formData.culture);
+                const baseParams = getEffectiveCultureParams(report.formData.culture, ratioSettings) || getEffectiveBaseCultureParams(report.formData.culture);
+                const effParams = baseParams && report.fertigationRatios ? { ...baseParams, ...report.fertigationRatios } : baseParams;
+                if (cKey && effParams) {
+                    const effNeeds = report.calculationType === 'full'
+                        ? subtractBasicSuppliedFromFertigationNeeds(
+                            report.results.fertigation,
+                            calculateBasicSuppliedNutrients({
+                                basicNeeds: report.results.basic,
+                                formData: report.formData,
+                                selectedAmendment: restoredAmendment,
+                                complexFertilizer: restoredComplex,
+                                basicFertilizers: restoredBasic,
+                            })
+                        )
+                        : report.results.fertigation;
+                    const carryover = report.calculationType === 'full'
+                        ? calculateBasicCarryoverToStarter({
+                            basicNeeds: report.results.basic,
+                            formData: report.formData,
+                            selectedAmendment: restoredAmendment,
+                            complexFertilizer: restoredComplex,
+                            basicFertilizers: restoredBasic,
+                        })
+                        : undefined;
+                    const legacyPlan = calculateFertigationPlan({
+                        initialNeeds: effNeeds,
+                        cultureKey: cKey,
+                        cultureParams: effParams,
+                        springFertilizer: restoredSpring,
+                        nitrogenFertilizer: restoredN,
+                        potassiumFertilizer: restoredK,
+                        manualRate: restoredSpringRate,
+                        basicCarryover: carryover,
+                    });
+                    restoredFertRates = {
+                        nitrogen: legacyPlan.totals.nitrogen > 0.05 ? Math.round(legacyPlan.totals.nitrogen * 10) / 10 : null,
+                        phosphorus: legacyPlan.totals.phosphorus > 0.05 ? Math.round(legacyPlan.totals.phosphorus * 10) / 10 : null,
+                        potassium: legacyPlan.totals.potassium > 0.05 ? Math.round(legacyPlan.totals.potassium * 10) / 10 : null,
+                        calcium: legacyPlan.totals.calcium > 0.05 ? Math.round(legacyPlan.totals.calcium * 10) / 10 : null,
+                        magnesium: legacyPlan.totals.magnesium > 0.05 ? Math.round(legacyPlan.totals.magnesium * 10) / 10 : null,
+                    };
+                }
+            }
+        }
+
+        setSpringFertilizer(restoredSpring);
+        setNitrogenFertilizer(restoredN);
+        setPotassiumFertilizer(restoredK);
+        setBasicFertilizers(restoredBasic);
+        setSelectedAmendment(restoredAmendment);
+        setComplexFertilizer(restoredComplex);
+        setSpringFertilizerRate(restoredSpringRate);
+        setFertigationRates(restoredFertRates);
         setCurrentStep(4);
         setSelectedReport(null);
         pushHistory({ mainView: 'calculator', analysisMode: 'single', calculatorStep: 4, selectedReportId: null });
@@ -972,18 +1059,21 @@ function App() {
         if (project.mode === 'single') {
             const sel = project.selections[0];
             setSpringFertilizer(sel.springFertilizer);
-            setNitrogenFertilizer(sel.nitrogenFertilizer);
-            setPotassiumFertilizer(sel.potassiumFertilizer || 'potassium-sulfate');
+            setNitrogenFertilizer(sel.nitrogenFertilizer ?? '');
+            setPotassiumFertilizer(sel.potassiumFertilizer ?? '');
             setBasicFertilizers(sel.basicFertilizers);
             setSelectedAmendment(sel.selectedAmendment);
             setComplexFertilizer(sel.complexFertilizer);
             setSpringFertilizerRate(sel.springFertilizerRate);
+            setFertigationRates(sel.fertigationRates || {});
             setResults(calculateNutrientNeeds(project.analyses[0], ratioSettings));
         } else {
             setGroupFertilizerSelections(
                 project.selections.map(s => ({
                     ...s,
-                    potassiumFertilizer: s.potassiumFertilizer || 'potassium-sulfate',
+                    nitrogenFertilizer: s.nitrogenFertilizer ?? '',
+                    potassiumFertilizer: s.potassiumFertilizer ?? '',
+                    fertigationRates: s.fertigationRates || {},
                 }))
             );
             const allResults = project.analyses.map(f => calculateNutrientNeeds(f, ratioSettings));
@@ -1026,12 +1116,14 @@ function App() {
                 calculationType,
                 cultureParams: getEffectiveCultureParams(formData.culture, ratioSettings) || getEffectiveBaseCultureParams(formData.culture),
                 springFertilizer: selections.springFertilizer,
-                nitrogenFertilizer: selections.nitrogenFertilizer,
-                potassiumFertilizer: selections.potassiumFertilizer || 'potassium-sulfate',
+                nitrogenFertilizer: selections.nitrogenFertilizer ?? '',
+                potassiumFertilizer: selections.potassiumFertilizer ?? '',
                 basicFertilizers: selections.basicFertilizers,
                 selectedAmendment: selections.selectedAmendment,
                 complexFertilizer: selections.complexFertilizer,
                 springFertilizerRate: selections.springFertilizerRate,
+                fertigationRates: selections.fertigationRates || {},
+                manualMode: true,
                 lang: language
             };
         }).filter(Boolean);
@@ -1933,7 +2025,7 @@ function App() {
                                     }
                                     nitrogenFertilizer={
                                         analysisMode === 'group'
-                                            ? (groupFertilizerSelections[activeAnalysisIndex]?.nitrogenFertilizer || 'ammonium-nitrate')
+                                            ? (groupFertilizerSelections[activeAnalysisIndex]?.nitrogenFertilizer ?? '')
                                             : nitrogenFertilizer
                                     }
                                     setNitrogenFertilizer={
@@ -1948,7 +2040,7 @@ function App() {
                                     }
                                     potassiumFertilizer={
                                         analysisMode === 'group'
-                                            ? (groupFertilizerSelections[activeAnalysisIndex]?.potassiumFertilizer || 'potassium-sulfate')
+                                            ? (groupFertilizerSelections[activeAnalysisIndex]?.potassiumFertilizer ?? '')
                                             : potassiumFertilizer
                                     }
                                     setPotassiumFertilizer={
@@ -2021,6 +2113,21 @@ function App() {
                                             })
                                             : setSpringFertilizerRate
                                     }
+                                    fertigationRates={
+                                        analysisMode === 'group'
+                                            ? (groupFertilizerSelections[activeAnalysisIndex]?.fertigationRates || {})
+                                            : fertigationRates
+                                    }
+                                    setFertigationRates={
+                                        analysisMode === 'group'
+                                            ? val => setGroupFertilizerSelections(prev => {
+                                                const next = [...prev];
+                                                if (!next[activeAnalysisIndex]) next[activeAnalysisIndex] = createInitialSelections();
+                                                next[activeAnalysisIndex].fertigationRates = typeof val === 'function' ? val(next[activeAnalysisIndex].fertigationRates || {}) : val;
+                                                return next;
+                                            })
+                                            : setFertigationRates
+                                    }
                                     isGroupMode={analysisMode === 'group'}
                                     lang={language}
                                     onOpenAnalysis={() => navigateTo('analysis')}
@@ -2063,12 +2170,12 @@ function App() {
                         }
                         nitrogenFertilizer={
                             analysisMode === 'group'
-                                ? (groupFertilizerSelections[activeAnalysisIndex]?.nitrogenFertilizer || 'ammonium-nitrate')
+                                ? (groupFertilizerSelections[activeAnalysisIndex]?.nitrogenFertilizer ?? '')
                                 : nitrogenFertilizer
                         }
                         potassiumFertilizer={
                             analysisMode === 'group'
-                                ? (groupFertilizerSelections[activeAnalysisIndex]?.potassiumFertilizer || 'potassium-sulfate')
+                                ? (groupFertilizerSelections[activeAnalysisIndex]?.potassiumFertilizer ?? '')
                                 : potassiumFertilizer
                         }
                         springFertilizerRate={
@@ -2076,6 +2183,12 @@ function App() {
                                 ? (groupFertilizerSelections[activeAnalysisIndex]?.springFertilizerRate ?? null)
                                 : springFertilizerRate
                         }
+                        fertigationRates={
+                            analysisMode === 'group'
+                                ? (groupFertilizerSelections[activeAnalysisIndex]?.fertigationRates || {})
+                                : fertigationRates
+                        }
+                        manualMode={true}
                     />
                     </>
                 )}

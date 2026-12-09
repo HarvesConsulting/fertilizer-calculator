@@ -262,6 +262,8 @@ function buildReportPayloads(uid: string, farmIdRaw: string, report: SavedReport
       selectedAmendment: report.selectedAmendment || '',
       complexFertilizer: report.complexFertilizer,
       springFertilizerRate: report.springFertilizerRate ?? null,
+      fertigationRates: report.fertigationRates,
+      manualMode: report.manualMode,
       fertigationRatios: report.fertigationRatios,
     }),
   };
@@ -303,6 +305,8 @@ function docToSavedReport(data: Record<string, any>, fallbackId: string): SavedR
     complexFertilizer: sel.complexFertilizer as SavedReport['complexFertilizer'],
     springFertilizerRate:
       typeof sel.springFertilizerRate === 'number' ? sel.springFertilizerRate : null,
+    fertigationRates: sel.fertigationRates as SavedReport['fertigationRates'],
+    manualMode: typeof sel.manualMode === 'boolean' ? sel.manualMode : undefined,
     fertigationRatios: sel.fertigationRatios as SavedReport['fertigationRatios'],
   };
 }

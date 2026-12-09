@@ -1,5 +1,5 @@
 
-import type { FormData, CalculationResults, CultureParams, ComplexFertilizer, SpringFertilizer, BasicFertilizerSelections } from '../types';
+import type { FormData, CalculationResults, CultureParams, ComplexFertilizer, SpringFertilizer, BasicFertilizerSelections, FertigationManualRates } from '../types';
 import {
     calculateBasicCarryoverToStarter,
     calculateBasicSuppliedNutrients,
@@ -26,6 +26,8 @@ export interface ReportData {
     basicFertilizers: BasicFertilizerSelections;
     selectedAmendment: string;
     springFertilizerRate: number | null;
+    fertigationRates?: FertigationManualRates;
+    manualMode?: boolean;
     lang: Language;
 }
 
@@ -175,11 +177,19 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
             }
         });
 
+        const isManual = Boolean(report.manualMode);
         const isNonIrrigated = isNonIrrigatedTopdressingCrop(results.culture);
         if (isNonIrrigated && report.calculationType !== 'basic') {
-            const nPlan = calculateNonIrrigatedNitrogenPlan(nitrogenFertilizer);
+            const nPlan = calculateNonIrrigatedNitrogenPlan(
+                nitrogenFertilizer,
+                isManual || report.fertigationRates !== undefined
+                    ? (report.fertigationRates?.nitrogen ?? 0)
+                    : undefined
+            );
             const nFertName = nPlan.fertilizerId === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang);
-            addValueToProcurement(preSeasonTotals, nFertName, nPlan.physicalRateKgPerHa * area);
+            if (nPlan.physicalRateKgPerHa > 0) {
+                addValueToProcurement(preSeasonTotals, nFertName, nPlan.physicalRateKgPerHa * area);
+            }
         }
 
         const cKey = isNonIrrigated ? undefined : findScheduleKeyForCulture(results.culture);
@@ -193,10 +203,11 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
                         selectedAmendment,
                         complexFertilizer,
                         basicFertilizers,
+                        manualMode: isManual,
                     })
                 )
                 : results.fertigation;
-            const basicCarryover = report.calculationType === 'full'
+            const basicCarryover = !isManual && report.calculationType === 'full'
                 ? calculateBasicCarryoverToStarter({
                     basicNeeds: results.basic,
                     formData,
@@ -205,7 +216,18 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
                     basicFertilizers,
                 })
                 : undefined;
-            const { weeklyPlan } = calculateFertigationPlan({ initialNeeds: effectiveFertigationNeeds, cultureKey: cKey, cultureParams, springFertilizer, nitrogenFertilizer, potassiumFertilizer, manualRate: springFertilizerRate, basicCarryover });
+            const { weeklyPlan } = calculateFertigationPlan({
+                initialNeeds: effectiveFertigationNeeds,
+                cultureKey: cKey,
+                cultureParams,
+                springFertilizer,
+                nitrogenFertilizer,
+                potassiumFertilizer,
+                manualRate: springFertilizerRate,
+                basicCarryover,
+                manualFertigationRates: isManual ? (report.fertigationRates || {}) : report.fertigationRates,
+                manualMode: isManual,
+            });
             const kName = potassiumFertilizer === 'potassium-nitrate' ? t('potassiumNitrate', lang) : t('potassiumSulfate', lang);
             const fNames = [nitrogenFertilizer === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang), t('phosphoricAcid', lang), kName, t('calciumNitrate', lang), t('magnesiumSulfate', lang)];
             const baseDate = formData.sowingDate ? new Date(formData.sowingDate) : new Date();
@@ -361,17 +383,25 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
                 aoa.push([t('springFertilizer', lang), n, springFertilizerRate, springFertilizerRate * area]);
                 aoa.push([]);
             }
+            const isManualDetails = Boolean(report.manualMode);
             const isNonIrrigated = isNonIrrigatedTopdressingCrop(results.culture);
             if (isNonIrrigated) {
-                const nPlan = calculateNonIrrigatedNitrogenPlan(nitrogenFertilizer);
+                const nPlan = calculateNonIrrigatedNitrogenPlan(
+                    nitrogenFertilizer,
+                    isManualDetails || report.fertigationRates !== undefined
+                        ? (report.fertigationRates?.nitrogen ?? 0)
+                        : undefined
+                );
                 const nFertName = nPlan.fertilizerId === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang);
-                aoa.push([
-                    t('nonIrrigatedTopdressingHeader', lang),
-                    `${nFertName} (50 kg/ha N)`,
-                    nPlan.physicalRateKgPerHa,
-                    parseFloat((nPlan.physicalRateKgPerHa * area).toFixed(1)),
-                ]);
-                aoa.push([]);
+                if (nPlan.physicalRateKgPerHa > 0) {
+                    aoa.push([
+                        t('nonIrrigatedTopdressingHeader', lang),
+                        `${nFertName} (${nPlan.activeNitrogenKgPerHa} kg/ha N)`,
+                        nPlan.physicalRateKgPerHa,
+                        parseFloat((nPlan.physicalRateKgPerHa * area).toFixed(1)),
+                    ]);
+                    aoa.push([]);
+                }
             }
             const cK = isNonIrrigated ? undefined : findScheduleKeyForCulture(results.culture);
             if (cK) {
@@ -384,10 +414,11 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
                             selectedAmendment,
                             complexFertilizer,
                             basicFertilizers,
+                            manualMode: isManualDetails,
                         })
                     )
                     : results.fertigation;
-                const basicCarryover = report.calculationType === 'full'
+                const basicCarryover = !isManualDetails && report.calculationType === 'full'
                     ? calculateBasicCarryoverToStarter({
                         basicNeeds: results.basic,
                         formData,
@@ -396,7 +427,18 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
                         basicFertilizers,
                     })
                     : undefined;
-                const { weeklyPlan, totals } = calculateFertigationPlan({ initialNeeds: effectiveFertigationNeeds, cultureKey: cK, cultureParams, springFertilizer, nitrogenFertilizer, potassiumFertilizer, manualRate: springFertilizerRate, basicCarryover });
+                const { weeklyPlan, totals } = calculateFertigationPlan({
+                    initialNeeds: effectiveFertigationNeeds,
+                    cultureKey: cK,
+                    cultureParams,
+                    springFertilizer,
+                    nitrogenFertilizer,
+                    potassiumFertilizer,
+                    manualRate: springFertilizerRate,
+                    basicCarryover,
+                    manualFertigationRates: isManualDetails ? (report.fertigationRates || {}) : report.fertigationRates,
+                    manualMode: isManualDetails,
+                });
                 const kName = potassiumFertilizer === 'potassium-nitrate' ? t('potassiumNitrate', lang) : t('potassiumSulfate', lang);
                 const fNs = [nitrogenFertilizer === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang), t('phosphoricAcid', lang), kName, t('calciumNitrate', lang), t('magnesiumSulfate', lang)];
                 

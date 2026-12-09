@@ -3,6 +3,7 @@ import type {
   BasicFertilizerSelections,
   CalculationResults,
   ComplexFertilizer,
+  FertigationManualRates,
   FormData,
   SpringFertilizer,
 } from '../types';
@@ -35,6 +36,8 @@ interface LiveNutrientTrackerBarProps {
   nitrogenFertilizer: string;
   potassiumFertilizer: string;
   springFertilizerRate: number | null;
+  fertigationRates?: FertigationManualRates;
+  manualMode?: boolean;
 }
 
 const ELEMENTS = ['N', 'P2O5', 'K2O', 'CaO', 'MgO'] as const;
@@ -94,6 +97,8 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
   nitrogenFertilizer,
   potassiumFertilizer,
   springFertilizerRate,
+  fertigationRates,
+  manualMode = true,
 }) => {
   const loc: 'uk' | 'en' | 'es' = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -230,6 +235,8 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
       nitrogenFertilizer,
       potassiumFertilizer,
       springFertilizerRate,
+      fertigationRates,
+      manualMode,
     };
 
     const breakdown = extractSystemBreakdown(activeSystem, catalogNameById, lang, loc);
@@ -253,8 +260,9 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
             : 0
           : (breakdown.effectiveFertigationNeeds.find((f) => f.element === el)?.norm ?? 0)
         : 0;
-      const totalDemand =
-        showBasic && showFert
+      const totalDemand = manualMode
+        ? Math.round((basicNeed + rawFertNeed) * 10) / 10
+        : showBasic && showFert
           ? Math.round(Math.max(basicNeed + fertNeed, rawFertNeed) * 10) / 10
           : Math.round((basicNeed + fertNeed) * 10) / 10;
 
@@ -293,6 +301,8 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
     nitrogenFertilizer,
     potassiumFertilizer,
     springFertilizerRate,
+    fertigationRates,
+    manualMode,
     catalogNameById,
     lang,
     loc,
@@ -335,7 +345,6 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
         {/* Top compact header row */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0 overflow-hidden">
-            <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
             <span className="text-xs font-bold text-slate-800 truncate">
               {isCoverageMode
                 ? loc === 'uk'

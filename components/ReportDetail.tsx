@@ -48,6 +48,8 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
     const [potassFert, setPotassFert] = useState(potassiumFertilizer || 'potassium-sulfate');
     const [springFertRate, setSpringFertRate] = useState(report.springFertilizerRate ?? null);
 
+    const isManualReport = Boolean(report.manualMode);
+
     const basicSupplied = useMemo(() => {
         if (!showBasic) return undefined;
         return calculateBasicSuppliedNutrients({
@@ -56,11 +58,12 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
             selectedAmendment: report.selectedAmendment || '',
             complexFertilizer: complexFertilizer || defaultComplexFertilizer,
             basicFertilizers: report.basicFertilizers || {},
+            manualMode: isManualReport,
         });
-    }, [showBasic, results.basic, formData, report.selectedAmendment, complexFertilizer, report.basicFertilizers]);
+    }, [showBasic, results.basic, formData, report.selectedAmendment, complexFertilizer, report.basicFertilizers, isManualReport]);
 
     const basicCarryover = useMemo(() => {
-        if (!showBasic) return { K2O: 0, CaO: 0, MgO: 0 };
+        if (!showBasic || isManualReport) return { K2O: 0, CaO: 0, MgO: 0 };
         return calculateBasicCarryoverToStarter({
             basicNeeds: results.basic,
             formData,
@@ -68,7 +71,7 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
             complexFertilizer: complexFertilizer || defaultComplexFertilizer,
             basicFertilizers: report.basicFertilizers || {},
         });
-    }, [showBasic, results.basic, formData, report.selectedAmendment, complexFertilizer, report.basicFertilizers]);
+    }, [showBasic, isManualReport, results.basic, formData, report.selectedAmendment, complexFertilizer, report.basicFertilizers]);
 
     const showStarterOnlyCarryover =
         !showFertigation &&
@@ -150,6 +153,7 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
                            onAmendmentChange={() => {}}
                            complexFertilizer={complexFertilizer || defaultComplexFertilizer}
                            onComplexFertilizerChange={() => {}}
+                           manualMode={isManualReport}
                            readOnly={true}
                            lang={lang}
                        />
@@ -174,6 +178,8 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
                             setPotassiumFertilizer={setPotassFert}
                             springFertilizerRate={springFertRate}
                             setSpringFertilizerRate={setSpringFertRate}
+                            fertigationRates={report.fertigationRates}
+                            manualMode={isManualReport}
                             readOnly={true}
                             lang={lang}
                         />

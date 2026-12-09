@@ -55,3 +55,27 @@ export function inferFertilizerCategory(
   if (caMg && !p && !k) return 'calcium_magnesium';
   return 'complex';
 }
+
+export function findMatchingCatalogFertilizer(
+  comp: { n: number; p2o5: number; k2o: number; cao?: number; mgo?: number },
+  catalog: FertilizerCatalogItem[]
+): FertilizerCatalogItem | undefined {
+  const approx = (a: number, b: number) => Math.abs((a || 0) - (b || 0)) < 0.25;
+  if (
+    (comp.n || 0) <= 0 &&
+    (comp.p2o5 || 0) <= 0 &&
+    (comp.k2o || 0) <= 0 &&
+    (comp.cao || 0) <= 0 &&
+    (comp.mgo || 0) <= 0
+  ) {
+    return undefined;
+  }
+  return catalog.find(
+    (item) =>
+      approx(item.composition.n, comp.n) &&
+      approx(item.composition.p2o5, comp.p2o5) &&
+      approx(item.composition.k2o, comp.k2o) &&
+      (comp.cao === undefined || approx(item.composition.cao, comp.cao)) &&
+      (comp.mgo === undefined || approx(item.composition.mgo, comp.mgo))
+  );
+}

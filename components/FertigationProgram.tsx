@@ -1,78 +1,91 @@
-
-import React, { useEffect, useState, useMemo } from 'react';
-import { findScheduleKeyForCulture, getEffectiveSchedule } from '../utils/cropReferenceStorage';
-import type { NutrientNeeds, CultureParams, SpringFertilizer, FormData, FertilizerCatalogItem } from '../types';
-import { loadCatalogFromStorage } from '../data/fertilizerDatabases';
-import { CATALOG_UPDATED_EVENT } from '../utils/catalogStorage';
-import { CLOUD_SYNC_EVENT } from '../utils/cloudSync';
-import { AddCatalogFertilizerModal } from './AddCatalogFertilizerModal';
+import React, { useMemo, useState, useEffect } from 'react';
+import type {
+    NutrientNeeds,
+    CultureParams,
+    SpringFertilizer,
+    FormData,
+    FertilizerCatalogItem,
+    FertigationManualRates,
+} from '../types';
 import {
+    FERTILIZER_CONTENTS,
+    calculateAutoFertigationRates,
     calculateFertigationPlan,
+    calculateManualFertigationSupplied,
     calculateNonIrrigatedNitrogenPlan,
     calculateStarterFertilizerAutoRate,
+    calculateStarterSuppliedNutrients,
     isNonIrrigatedTopdressingCrop,
     type BasicCarryoverToStarter,
     type SuppliedNutrients,
 } from '../utils/fertigationCalculator';
-import { FertigationChart } from './FertigationChart';
-import { Tooltip } from './Tooltip';
-import { InfoIcon } from './InfoIcon';
-import { CompatibilityModal } from './CompatibilityModal';
+import { findScheduleKeyForCulture } from '../utils/cropReferenceStorage';
 import { Language, t } from '../i18n';
+import { FertigationChart } from './FertigationChart';
+import { CompatibilityModal } from './CompatibilityModal';
+import { loadCatalogFromStorage } from '../data/fertilizerDatabases';
+import {
+    CATALOG_UPDATED_EVENT,
+    findMatchingCatalogFertilizer,
+} from '../utils/catalogStorage';
+import { AddCatalogFertilizerModal } from './AddCatalogFertilizerModal';
 
 interface FertigationProgramProps {
     initialNeeds: NutrientNeeds[];
     baseFertigationNeeds?: NutrientNeeds[];
     basicSupplied?: SuppliedNutrients;
     basicCarryover?: BasicCarryoverToStarter;
+    remainingBeforeStarter?: SuppliedNutrients;
+    remainingBeforeFertigation?: SuppliedNutrients;
+    remainingFertigationK2O?: number;
     starterOnly?: boolean;
+    section?: 'all' | 'starter' | 'fertigation';
     culture: string;
     cultureParams: CultureParams;
-    formData: Partial<FormData>;
+    formData: FormData;
     springFertilizer: SpringFertilizer;
     setSpringFertilizer: React.Dispatch<React.SetStateAction<SpringFertilizer>>;
     nitrogenFertilizer: string;
     setNitrogenFertilizer: React.Dispatch<React.SetStateAction<string>>;
-    potassiumFertilizer?: string;
-    setPotassiumFertilizer?: React.Dispatch<React.SetStateAction<string>>;
+    potassiumFertilizer: string;
+    setPotassiumFertilizer: React.Dispatch<React.SetStateAction<string>>;
     springFertilizerRate: number | null;
     setSpringFertilizerRate: (rate: number | null) => void;
+    fertigationRates?: FertigationManualRates;
+    setFertigationRates?: React.Dispatch<React.SetStateAction<FertigationManualRates>>;
+    manualMode?: boolean;
     readOnly?: boolean;
     lang: Language;
-    isGroupMode?: boolean;
     onOpenSettings?: () => void;
 }
 
-const NutrientInput: React.FC<{ label: string; name: string; value: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void; disabled?: boolean; }> = ({ label, name, value, onChange, disabled }) => (
-    <div>
-        <label htmlFor={name} className="block text-xs font-semibold text-slate-700 text-center">{label}</label>
-        <div className="mt-1 relative">
-            <input
-                type="number"
-                name={name}
-                id={name}
-                value={value}
-                onChange={onChange}
-                className="w-full pl-3 pr-8 py-2 bg-white border border-slate-300 rounded-lg text-center text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600 disabled:bg-slate-100"
-                placeholder="0"
-                min="0"
-                step="0.1"
-                disabled={disabled}
-            />
-            <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-                <span className="text-slate-500 text-xs">%</span>
-            </div>
-        </div>
-    </div>
-);
+function formatNum(val: number, decimals = 1): string {
+    const r = Math.round(val * Math.pow(10, decimals)) / Math.pow(10, decimals);
+    return Number.isInteger(r) ? String(r) : r.toFixed(decimals);
+}
 
+const getWeekDateRange = (sowingDateStr: string, week: number, lang: Language): string => {
+    if (!sowingDateStr) return '';
+    const sowingDate = new Date(sowingDateStr);
+    if (isNaN(sowingDate.getTime())) return '';
+    const startDate = new Date(sowingDate);
+    startDate.setDate(startDate.getDate() + (week - 1) * 7);
+    const endDate = new Date(startDate);
+    endDate.setDate(endDate.getDate() + 6);
+    const locale = lang === 'uk' ? 'uk-UA' : lang === 'es' ? 'es-ES' : 'en-US';
+    const opts: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digit' };
+    return `${startDate.toLocaleDateString(locale, opts)} – ${endDate.toLocaleDateString(locale, opts)}`;
+};
 
-export const FertigationProgram: React.FC<FertigationProgramProps> = ({ 
-    initialNeeds, 
+export const FertigationProgram: React.FC<FertigationProgramProps> = ({
+    initialNeeds,
     baseFertigationNeeds,
-    basicSupplied,
     basicCarryover,
+    remainingBeforeStarter,
+    remainingBeforeFertigation,
+    remainingFertigationK2O,
     starterOnly = false,
+    section = 'all',
     culture,
     cultureParams,
     formData,
@@ -80,889 +93,1463 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
     setSpringFertilizer,
     nitrogenFertilizer,
     setNitrogenFertilizer,
-    potassiumFertilizer = 'potassium-sulfate',
+    potassiumFertilizer,
     setPotassiumFertilizer,
     springFertilizerRate,
     setSpringFertilizerRate,
+    fertigationRates,
+    setFertigationRates,
+    manualMode = true,
     readOnly = false,
     lang,
-    isGroupMode = false,
     onOpenSettings,
 }) => {
-    const loc = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
+    const loc: 'uk' | 'en' | 'es' = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
     const [isCompatibilityModalOpen, setIsCompatibilityModalOpen] = useState(false);
-    const [isAddStarterModalOpen, setIsAddStarterModalOpen] = useState(false);
-
     const [catalog, setCatalog] = useState<FertilizerCatalogItem[]>(() => loadCatalogFromStorage());
+    const [isAddStarterModalOpen, setIsAddStarterModalOpen] = useState(false);
+    const [addStarterModalReason, setAddStarterModalReason] = useState<string | undefined>(undefined);
+    const [scheduleTab, setScheduleTab] = useState<'table' | 'chart'>('table');
 
     useEffect(() => {
-        const reloadCatalog = () => setCatalog(loadCatalogFromStorage());
-        window.addEventListener(CATALOG_UPDATED_EVENT, reloadCatalog);
-        window.addEventListener(CLOUD_SYNC_EVENT, reloadCatalog);
-        return () => {
-            window.removeEventListener(CATALOG_UPDATED_EVENT, reloadCatalog);
-            window.removeEventListener(CLOUD_SYNC_EVENT, reloadCatalog);
-        };
+        const reload = () => setCatalog(loadCatalogFromStorage());
+        window.addEventListener(CATALOG_UPDATED_EVENT, reload);
+        return () => window.removeEventListener(CATALOG_UPDATED_EVENT, reload);
     }, []);
 
-    const starterDbOptions = useMemo(() => {
-        return catalog
-            .filter(item => {
-                if (item.category === 'amendment') return false;
-                const { n, p2o5, k2o, cao, mgo } = item.composition;
-                return n > 0 || p2o5 > 0 || k2o > 0 || cao > 0 || mgo > 0;
-            })
-            .sort((a, b) => {
-                const aScore = a.category === 'complex' ? 0 : a.category === 'water_soluble' ? 1 : 2;
-                const bScore = b.category === 'complex' ? 0 : b.category === 'water_soluble' ? 1 : 2;
-                if (aScore !== bScore) return aScore - bScore;
-                return a.name.localeCompare(b.name);
-            });
-    }, [catalog]);
-
-    const formatCatalogShort = (item: FertilizerCatalogItem): string => {
-        const { n, p2o5, k2o, cao, mgo } = item.composition;
-        const parts: string[] = [];
-        if (n > 0) parts.push(`N ${n}`);
-        if (p2o5 > 0) parts.push(`P ${p2o5}`);
-        if (k2o > 0) parts.push(`K ${k2o}`);
-        if (cao > 0) parts.push(`Ca ${cao}`);
-        if (mgo > 0) parts.push(`Mg ${mgo}`);
-        return parts.length > 0 ? `${item.name} (${parts.join(' · ')})` : item.name;
-    };
+    const fieldArea = useMemo(() => {
+        const parsed = parseFloat(formData.fieldArea);
+        return !isNaN(parsed) && parsed > 0 ? parsed : 1;
+    }, [formData.fieldArea]);
 
     const isNonIrrigated = isNonIrrigatedTopdressingCrop(culture);
-    const cultureKey = isNonIrrigated ? undefined : findScheduleKeyForCulture(culture);
-    const area = parseFloat(formData.fieldArea || '1') || 1;
-    
-    const starterRateCalc = useMemo(() => {
-        const remainingKNeed = initialNeeds.find(n => n.element === 'K2O')?.norm ?? 0;
-        const fallbackBaseK = isNonIrrigated
-            ? (baseFertigationNeeds?.find(n => n.element === 'K2O')?.norm ?? 0)
-            : 0;
-        return calculateStarterFertilizerAutoRate({
-            springFertilizer,
-            remainingFertigationK2O: remainingKNeed,
-            fallbackBaseFertigationK2O: fallbackBaseK,
+    const cultureKey = useMemo(
+        () => (isNonIrrigated ? undefined : findScheduleKeyForCulture(culture)),
+        [culture, isNonIrrigated]
+    );
+
+    const showStarterSection = section === 'all' || section === 'starter';
+    const showFertigationSection = !starterOnly && (section === 'all' || section === 'fertigation');
+
+    // Starter catalog filtering
+    const starterCatalogOptions = useMemo(
+        () =>
+            catalog.filter(
+                (item) =>
+                    item.applicationMethod !== 'fertigation' &&
+                    item.category !== 'amendment' &&
+                    (item.category === 'complex' ||
+                        item.composition.n > 0 ||
+                        item.composition.p2o5 > 0 ||
+                        item.composition.k2o > 0)
+            ),
+        [catalog]
+    );
+
+    const matchedStarterCatalog = useMemo(() => {
+        if (!springFertilizer.enabled) return undefined;
+        if (springFertilizer.catalogId) {
+            const byId = catalog.find((c) => c.id === springFertilizer.catalogId);
+            if (byId) return byId;
+        }
+        return findMatchingCatalogFertilizer(
+            {
+                n: parseFloat(springFertilizer.n || '0') || 0,
+                p2o5: parseFloat(springFertilizer.p || '0') || 0,
+                k2o: parseFloat(springFertilizer.k || '0') || 0,
+                cao: parseFloat(springFertilizer.ca || '0') || 0,
+                mgo: parseFloat(springFertilizer.mg || '0') || 0,
+            },
+            catalog
+        );
+    }, [
+        springFertilizer.enabled,
+        springFertilizer.catalogId,
+        springFertilizer.n,
+        springFertilizer.p,
+        springFertilizer.k,
+        springFertilizer.ca,
+        springFertilizer.mg,
+        catalog,
+    ]);
+
+    const hasNonZeroStarterFormula =
+        (parseFloat(springFertilizer.n || '0') || 0) > 0 ||
+        (parseFloat(springFertilizer.p || '0') || 0) > 0 ||
+        (parseFloat(springFertilizer.k || '0') || 0) > 0 ||
+        (parseFloat(springFertilizer.ca || '0') || 0) > 0 ||
+        (parseFloat(springFertilizer.mg || '0') || 0) > 0;
+
+    const fallbackBaseFertigationK2O = useMemo(
+        () => baseFertigationNeeds?.find((n) => n.element === 'K2O')?.norm ?? 0,
+        [baseFertigationNeeds]
+    );
+
+    const resolvedRemainingFertK2O = useMemo(() => {
+        if (remainingFertigationK2O !== undefined) return Math.max(0, remainingFertigationK2O);
+        const totalRemK =
+            remainingBeforeStarter?.K2O ??
+            (initialNeeds.find((n) => n.element === 'K2O')?.norm ?? 0);
+        return Math.max(0, totalRemK - (basicCarryover?.K2O ?? 0));
+    }, [remainingFertigationK2O, remainingBeforeStarter, initialNeeds, basicCarryover]);
+
+    const computeStarterAuto = (sf: SpringFertilizer) =>
+        calculateStarterFertilizerAutoRate({
+            springFertilizer: sf,
+            remainingFertigationK2O: resolvedRemainingFertK2O,
+            fallbackBaseFertigationK2O,
             isNonIrrigated,
             basicCarryover,
             includeFertigationCompensation: !starterOnly,
         });
-    }, [springFertilizer, initialNeeds, baseFertigationNeeds, isNonIrrigated, basicCarryover, starterOnly]);
 
-    const calculatedRate = starterRateCalc.rate;
+    const starterAutoResult = useMemo(
+        () =>
+            calculateStarterFertilizerAutoRate({
+                springFertilizer,
+                remainingFertigationK2O: resolvedRemainingFertK2O,
+                fallbackBaseFertigationK2O,
+                isNonIrrigated,
+                basicCarryover,
+                includeFertigationCompensation: !starterOnly,
+            }),
+        [
+            springFertilizer,
+            resolvedRemainingFertK2O,
+            fallbackBaseFertigationK2O,
+            isNonIrrigated,
+            basicCarryover,
+            starterOnly,
+        ]
+    );
+    const autoStarterRate = starterAutoResult.rate;
 
-    const fieldIdentity = `${isGroupMode ? 'group' : 'single'}::${formData.fieldName || ''}::${culture}`;
-    const prevFieldIdentityRef = React.useRef<string>(fieldIdentity);
-    const carryoverSig = `${starterRateCalc.carryoverK2O}`;
-    const prevCarryoverSigRef = React.useRef<string>(carryoverSig);
-
-    const [isRateManuallySet, setIsRateManuallySet] = useState<boolean>(() => {
-        if (!springFertilizer.enabled || springFertilizerRate === null) return false;
-        return calculatedRate !== springFertilizerRate;
-    });
-
+    // Keep non-overridden starter rate synced if basic stage / compensation changes
     useEffect(() => {
-        if (prevFieldIdentityRef.current !== fieldIdentity) {
-            prevFieldIdentityRef.current = fieldIdentity;
-            setIsRateManuallySet(
-                Boolean(springFertilizer.enabled && springFertilizerRate !== null && calculatedRate !== springFertilizerRate)
-            );
+        if (readOnly || !springFertilizer.enabled || springFertilizer.isManualRate !== false) return;
+        if (springFertilizerRate !== autoStarterRate) {
+            setSpringFertilizerRate(autoStarterRate);
         }
-    }, [fieldIdentity, springFertilizer.enabled, springFertilizerRate, calculatedRate]);
+    }, [
+        readOnly,
+        springFertilizer.enabled,
+        springFertilizer.isManualRate,
+        springFertilizerRate,
+        autoStarterRate,
+        setSpringFertilizerRate,
+    ]);
 
-    useEffect(() => {
-        if (prevCarryoverSigRef.current !== carryoverSig) {
-            prevCarryoverSigRef.current = carryoverSig;
-            if (!readOnly) {
-                setIsRateManuallySet(false);
+    const starterRateNum = springFertilizer.enabled && springFertilizerRate && springFertilizerRate > 0 ? springFertilizerRate : 0;
+    const starterSupplied = useMemo(
+        () => calculateStarterSuppliedNutrients(springFertilizer, starterRateNum),
+        [springFertilizer, starterRateNum]
+    );
+
+    // Starter handlers (auto-calculate on selection, manual override supported)
+    const handleStarterFieldChange = (field: keyof SpringFertilizer, value: string | boolean | number) => {
+        setSpringFertilizer((prev) => {
+            const next: SpringFertilizer = { ...prev, [field]: value };
+            if (field === 'enabled') {
+                if (value === true && (prev.isManualRate === false || springFertilizerRate === null)) {
+                    next.isManualRate = false;
+                    const calc = computeStarterAuto(next);
+                    setSpringFertilizerRate(calc.rate);
+                }
+                return next;
             }
-        }
-    }, [carryoverSig, readOnly]);
-    
-    useEffect(() => {
-        if (!readOnly && !isRateManuallySet) {
-            setSpringFertilizerRate(calculatedRate);
-        }
-    }, [calculatedRate, readOnly, isRateManuallySet, setSpringFertilizerRate]);
+            if (field === 'kCompensation') {
+                next.isManualRate = false;
+                if (next.enabled) {
+                    const calc = computeStarterAuto(next);
+                    setSpringFertilizerRate(calc.rate);
+                }
+                return next;
+            }
+            if (field === 'n' || field === 'p' || field === 'k' || field === 'ca' || field === 'mg') {
+                const matched = findMatchingCatalogFertilizer(
+                    {
+                        n: parseFloat(next.n || '0') || 0,
+                        p2o5: parseFloat(next.p || '0') || 0,
+                        k2o: parseFloat(next.k || '0') || 0,
+                        cao: parseFloat(next.ca || '0') || 0,
+                        mgo: parseFloat(next.mg || '0') || 0,
+                    },
+                    catalog
+                );
+                next.catalogId = matched?.id;
+                next.name = matched?.name;
+                if (next.enabled && (prev.isManualRate === false || springFertilizerRate === null)) {
+                    next.isManualRate = false;
+                    const calc = computeStarterAuto(next);
+                    setSpringFertilizerRate(calc.rate);
+                }
+            }
+            return next;
+        });
+    };
 
+    const handleManualStarterRateChange = (raw: string) => {
+        const v = raw.trim();
+        setSpringFertilizer((prev) => ({ ...prev, isManualRate: true }));
+        if (v === '') {
+            setSpringFertilizerRate(null);
+        } else {
+            const num = Math.max(0, parseFloat(v));
+            setSpringFertilizerRate(!isNaN(num) ? num : null);
+        }
+    };
 
-    const planData = useMemo(() => {
-        if (starterOnly || !cultureKey) {
+    const handleResetStarterAutoRate = () => {
+        setSpringFertilizer((prev) => ({ ...prev, isManualRate: false }));
+        setSpringFertilizerRate(autoStarterRate);
+    };
+
+    const handleSelectStarterFromCatalog = (catalogId: string) => {
+        if (catalogId === '__add_new__') {
+            setAddStarterModalReason(undefined);
+            setIsAddStarterModalOpen(true);
+            return;
+        }
+        if (!catalogId) {
+            setSpringFertilizer((prev) => ({
+                ...prev,
+                catalogId: undefined,
+                name: undefined,
+            }));
+            return;
+        }
+        const item = catalog.find((c) => c.id === catalogId);
+        if (!item) return;
+        const next: SpringFertilizer = {
+            ...springFertilizer,
+            enabled: true,
+            catalogId: item.id,
+            name: item.name,
+            n: String(item.composition.n || 0),
+            p: String(item.composition.p2o5 || 0),
+            k: String(item.composition.k2o || 0),
+            ca: String(item.composition.cao || 0),
+            mg: String(item.composition.mgo || 0),
+            isManualRate: false,
+        };
+        setSpringFertilizer(next);
+        setSpringFertilizerRate(computeStarterAuto(next).rate);
+    };
+
+    const applyStarterPreset = (
+        preset: { id: string; n: string; p: string; k: string; ca: string; mg: string }
+    ) => {
+        const cat = catalog.find((c) => c.id === preset.id);
+        const next: SpringFertilizer = {
+            ...springFertilizer,
+            enabled: true,
+            n: preset.n,
+            p: preset.p,
+            k: preset.k,
+            ca: preset.ca,
+            mg: preset.mg,
+            catalogId: cat?.id || preset.id,
+            name: cat?.name,
+            isManualRate: false,
+        };
+        setSpringFertilizer(next);
+        setSpringFertilizerRate(computeStarterAuto(next).rate);
+    };
+
+    const handleClearStarter = () => {
+        setSpringFertilizer({
+            n: '',
+            p: '',
+            k: '',
+            ca: '',
+            mg: '',
+            enabled: false,
+            kCompensation: 50,
+            isManualRate: false,
+        });
+        setSpringFertilizerRate(null);
+    };
+
+    // Fertigation calculations
+    const effectiveFertRates: FertigationManualRates = fertigationRates || {};
+    const fertPlan = useMemo(() => {
+        if (isNonIrrigated || !cultureKey || !cultureParams) {
             return {
                 weeklyPlan: [],
                 totals: { nitrogen: 0, phosphorus: 0, potassium: 0, calcium: 0, magnesium: 0 },
+                suppliedActive: { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 },
+                adjustedNeeds: initialNeeds,
             };
         }
-        
-        const rateToUse = springFertilizerRate ?? calculatedRate;
-
-        const newPlanData = calculateFertigationPlan({
+        return calculateFertigationPlan({
             initialNeeds,
             cultureKey,
             cultureParams,
             springFertilizer,
             nitrogenFertilizer,
             potassiumFertilizer,
-            manualRate: rateToUse,
+            manualRate: starterRateNum > 0 ? starterRateNum : null,
             basicCarryover,
+            manualFertigationRates: manualMode ? effectiveFertRates : fertigationRates,
+            manualMode,
         });
-        
-        return {
-            weeklyPlan: newPlanData.weeklyPlan,
-            totals: newPlanData.totals,
-        }
+    }, [
+        isNonIrrigated,
+        cultureKey,
+        cultureParams,
+        initialNeeds,
+        springFertilizer,
+        nitrogenFertilizer,
+        potassiumFertilizer,
+        starterRateNum,
+        basicCarryover,
+        effectiveFertRates,
+        fertigationRates,
+        manualMode,
+    ]);
 
-    }, [starterOnly, initialNeeds, cultureKey, cultureParams, springFertilizer, nitrogenFertilizer, potassiumFertilizer, springFertilizerRate, calculatedRate, basicCarryover]);
-    
-    const { weeklyPlan, totals } = planData;
-    
-    const handleToggleSpringFertilizer = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const isEnabled = e.target.checked;
-        setSpringFertilizer(prev => {
-             if (isEnabled) {
-                return { ...prev, enabled: true, kCompensation: prev.kCompensation || 50 };
+    const nonIrrigatedAutoRate = useMemo(() => {
+        if (!isNonIrrigated || !nitrogenFertilizer) return 0;
+        return calculateNonIrrigatedNitrogenPlan(nitrogenFertilizer).physicalRateKgPerHa;
+    }, [isNonIrrigated, nitrogenFertilizer]);
+
+    const nonIrrigatedPlan = useMemo(() => {
+        if (!isNonIrrigated) return null;
+        if (!nitrogenFertilizer) {
+            return {
+                activeNitrogenKgPerHa: 0,
+                contentPct: 0,
+                physicalRateKgPerHa: 0,
+                fertilizerId: '',
+            };
+        }
+        return calculateNonIrrigatedNitrogenPlan(
+            nitrogenFertilizer,
+            manualMode ? (effectiveFertRates.nitrogen ?? 0) : fertigationRates?.nitrogen
+        );
+    }, [isNonIrrigated, nitrogenFertilizer, manualMode, effectiveFertRates.nitrogen, fertigationRates?.nitrogen]);
+
+    const fertSupplied = useMemo(() => {
+        if (isNonIrrigated && nonIrrigatedPlan) {
+            return { N: nonIrrigatedPlan.activeNitrogenKgPerHa, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
+        }
+        return calculateManualFertigationSupplied(
+            fertPlan.totals,
+            nitrogenFertilizer,
+            potassiumFertilizer
+        );
+    }, [isNonIrrigated, nonIrrigatedPlan, fertPlan.totals, nitrogenFertilizer, potassiumFertilizer]);
+
+    const remFert = useMemo<SuppliedNutrients>(
+        () =>
+            remainingBeforeFertigation || {
+                N: fertPlan.adjustedNeeds.find((n) => n.element === 'N')?.norm ?? 0,
+                P2O5: fertPlan.adjustedNeeds.find((n) => n.element === 'P2O5')?.norm ?? 0,
+                K2O: fertPlan.adjustedNeeds.find((n) => n.element === 'K2O')?.norm ?? 0,
+                CaO: fertPlan.adjustedNeeds.find((n) => n.element === 'CaO')?.norm ?? 0,
+                MgO: fertPlan.adjustedNeeds.find((n) => n.element === 'MgO')?.norm ?? 0,
+            },
+        [remainingBeforeFertigation, fertPlan.adjustedNeeds]
+    );
+
+    const autoFert = useMemo(
+        () =>
+            calculateAutoFertigationRates({
+                remainingNeeds: remFert,
+                nitrogenFertilizer,
+                potassiumFertilizer,
+                currentRates: effectiveFertRates,
+            }),
+        [remFert, nitrogenFertilizer, potassiumFertilizer, effectiveFertRates]
+    );
+
+    // Keep non-overridden irrigated fertigation rates synced when N/K fertilizer or earlier stages change
+    useEffect(() => {
+        if (readOnly || isNonIrrigated || !manualMode || !setFertigationRates) return;
+        const next = autoFert.nextRates;
+        const keys = ['nitrogen', 'phosphorus', 'potassium', 'calcium', 'magnesium'] as const;
+        const isDifferent = keys.some((k) => {
+            const currVal = effectiveFertRates[k] ?? null;
+            const nextVal = next[k] ?? null;
+            if (currVal === null && nextVal === null) return false;
+            if (currVal === null || nextVal === null) return true;
+            return Math.abs(currVal - nextVal) > 0.05;
+        });
+        if (isDifferent) {
+            setFertigationRates((prev) => {
+                const recomputed = calculateAutoFertigationRates({
+                    remainingNeeds: remFert,
+                    nitrogenFertilizer,
+                    potassiumFertilizer,
+                    currentRates: prev,
+                }).nextRates;
+                return recomputed;
+            });
+        }
+    }, [
+        readOnly,
+        isNonIrrigated,
+        manualMode,
+        setFertigationRates,
+        autoFert.nextRates,
+        effectiveFertRates,
+        remFert,
+        nitrogenFertilizer,
+        potassiumFertilizer,
+    ]);
+
+    const handleNitrogenFertilizerChange = (val: string) => {
+        setNitrogenFertilizer(val);
+        if (!setFertigationRates || !manualMode) return;
+
+        if (isNonIrrigated) {
+            if (!val) {
+                setFertigationRates((prev) => ({
+                    ...prev,
+                    nitrogen: null,
+                    manualOverrides: prev.manualOverrides
+                        ? { ...prev.manualOverrides, nitrogen: false }
+                        : undefined,
+                }));
+            } else {
+                const autoRate = calculateNonIrrigatedNitrogenPlan(val).physicalRateKgPerHa;
+                setFertigationRates((prev) => ({
+                    ...prev,
+                    nitrogen: autoRate,
+                    manualOverrides: prev.manualOverrides
+                        ? { ...prev.manualOverrides, nitrogen: false }
+                        : undefined,
+                }));
             }
-            return { n: '', p: '', k: '', ca: '', mg: '', enabled: false, kCompensation: 50, catalogId: undefined, name: undefined };
-        });
-        if (!isEnabled) {
-            setSpringFertilizerRate(null);
-        }
-        setIsRateManuallySet(false);
-    };
-    
-    const handleFertilizerChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const { name, value } = e.target;
-        if (name === 'kCompensation') {
-            setSpringFertilizer(prev => ({ ...prev, kCompensation: parseFloat(value) || 0 }));
-            setIsRateManuallySet(false);
-        } else {
-            setSpringFertilizer(prev => ({ ...prev, [name]: value, catalogId: undefined, name: undefined }));
-        }
-    };
-
-    const handleSelectStarterFromDb = (e: React.ChangeEvent<HTMLSelectElement>) => {
-        const catalogId = e.target.value;
-        if (!catalogId) {
-            setSpringFertilizer(prev => ({ ...prev, catalogId: undefined, name: undefined }));
             return;
         }
-        const item = catalog.find(c => c.id === catalogId);
-        if (!item) return;
-        setSpringFertilizer(prev => ({
+
+        setFertigationRates((prev) => {
+            const nextOverrides = { ...(prev.manualOverrides || {}) };
+            delete nextOverrides.nitrogen;
+            return calculateAutoFertigationRates({
+                remainingNeeds: remFert,
+                nitrogenFertilizer: val,
+                potassiumFertilizer,
+                currentRates: { ...prev, manualOverrides: nextOverrides },
+            }).nextRates;
+        });
+    };
+
+    const handlePotassiumFertilizerChange = (val: string) => {
+        setPotassiumFertilizer(val);
+        if (!setFertigationRates || !manualMode || isNonIrrigated) return;
+
+        setFertigationRates((prev) => {
+            const nextOverrides = { ...(prev.manualOverrides || {}) };
+            delete nextOverrides.potassium;
+            return calculateAutoFertigationRates({
+                remainingNeeds: remFert,
+                nitrogenFertilizer,
+                potassiumFertilizer: val,
+                currentRates: { ...prev, manualOverrides: nextOverrides },
+            }).nextRates;
+        });
+    };
+
+    type FertRateKey = 'nitrogen' | 'phosphorus' | 'potassium' | 'calcium' | 'magnesium';
+
+    const updateFertRate = (key: FertRateKey, raw: string) => {
+        if (!setFertigationRates) return;
+        const trimmed = raw.trim();
+        const parsed = trimmed === '' ? null : Math.max(0, parseFloat(trimmed));
+        setFertigationRates((prev) => ({
             ...prev,
-            enabled: true,
-            n: item.composition.n ? String(item.composition.n) : '0',
-            p: item.composition.p2o5 ? String(item.composition.p2o5) : '0',
-            k: item.composition.k2o ? String(item.composition.k2o) : '0',
-            ca: item.composition.cao ? String(item.composition.cao) : '0',
-            mg: item.composition.mgo ? String(item.composition.mgo) : '0',
-            catalogId: item.id,
-            name: item.name,
-        }));
-        setIsRateManuallySet(false);
-    };
-
-    const handleNewStarterSavedToCatalog = (item: FertilizerCatalogItem) => {
-        setCatalog(loadCatalogFromStorage());
-        setIsAddStarterModalOpen(false);
-        setSpringFertilizer(prev => ({
-            ...prev,
-            enabled: true,
-            n: item.composition.n ? String(item.composition.n) : '0',
-            p: item.composition.p2o5 ? String(item.composition.p2o5) : '0',
-            k: item.composition.k2o ? String(item.composition.k2o) : '0',
-            ca: item.composition.cao ? String(item.composition.cao) : '0',
-            mg: item.composition.mgo ? String(item.composition.mgo) : '0',
-            catalogId: item.id,
-            name: item.name,
+            [key]: parsed !== null && !isNaN(parsed) ? parsed : null,
+            manualOverrides: {
+                ...(prev.manualOverrides || {}),
+                [key]: true,
+            },
         }));
     };
 
-    const hasCustomStarterComposition =
-        springFertilizer.enabled &&
-        !springFertilizer.catalogId &&
-        (parseFloat(springFertilizer.n || '0') > 0 ||
-            parseFloat(springFertilizer.p || '0') > 0 ||
-            parseFloat(springFertilizer.k || '0') > 0 ||
-            parseFloat(springFertilizer.ca || '0') > 0 ||
-            parseFloat(springFertilizer.mg || '0') > 0);
-
-    const handleYaraMilaClick = () => {
-        const cat = catalog.find(c => c.id === 'yaramila-cropcare');
-        setSpringFertilizer(prev => ({
-            ...prev,
-            enabled: true,
-            n: '11', p: '11', k: '21', ca: '0', mg: '2.6',
-            catalogId: 'yaramila-cropcare',
-            name: cat?.name,
-        }));
-        setIsRateManuallySet(false);
-    };
-    
-    const handleRosafertClick = () => {
-        const cat = catalog.find(c => c.id === 'rosafert-12');
-        setSpringFertilizer(prev => ({
-            ...prev,
-            enabled: true,
-            n: '12', p: '12', k: '17', ca: '4.3', mg: '2',
-            catalogId: 'rosafert-12',
-            name: cat?.name,
-        }));
-        setIsRateManuallySet(false);
+    const resetFertRateToAuto = (key: FertRateKey) => {
+        if (!setFertigationRates) return;
+        if (isNonIrrigated && key === 'nitrogen') {
+            setFertigationRates((prev) => {
+                const nextOverrides = { ...(prev.manualOverrides || {}) };
+                delete nextOverrides.nitrogen;
+                return {
+                    ...prev,
+                    nitrogen: nitrogenFertilizer ? nonIrrigatedAutoRate : null,
+                    manualOverrides: Object.keys(nextOverrides).length > 0 ? nextOverrides : undefined,
+                };
+            });
+            return;
+        }
+        setFertigationRates((prev) => {
+            const nextOverrides = { ...(prev.manualOverrides || {}) };
+            delete nextOverrides[key];
+            return calculateAutoFertigationRates({
+                remainingNeeds: remFert,
+                nitrogenFertilizer,
+                potassiumFertilizer,
+                currentRates: { ...prev, manualOverrides: nextOverrides },
+            }).nextRates;
+        });
     };
 
-    const handleDiammophoskaClick = () => {
-        const cat = catalog.find(c => c.id === 'diammophoska-9');
-        setSpringFertilizer(prev => ({
-            ...prev,
-            enabled: true,
-            n: '9', p: '25', k: '25', ca: '0', mg: '0',
-            catalogId: 'diammophoska-9',
-            name: cat?.name,
-        }));
-        setIsRateManuallySet(false);
+    const clearFertRates = () => {
+        setNitrogenFertilizer('');
+        setPotassiumFertilizer('');
+        if (setFertigationRates) {
+            setFertigationRates({});
+        }
     };
 
-    const handleRateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const value = e.target.value;
-        setSpringFertilizerRate(value === '' ? null : parseFloat(value));
-        setIsRateManuallySet(true);
-    };
+    const isUrea = nitrogenFertilizer === 'urea';
+    const isKNO3 = potassiumFertilizer === 'potassium-nitrate';
+    const nFertName = !nitrogenFertilizer
+        ? loc === 'uk'
+            ? 'Азотне добриво'
+            : 'Nitrogen Fertilizer'
+        : isUrea
+          ? t('urea', lang)
+          : t('ammoniumNitrate', lang);
+    const kFertName = !potassiumFertilizer
+        ? loc === 'uk'
+            ? 'Калійне добриво'
+            : 'Potassium Fertilizer'
+        : isKNO3
+          ? t('potassiumNitrate', lang)
+          : t('potassiumSulfate', lang);
 
-    const handleAutoCalculateRate = () => {
-        setSpringFertilizerRate(calculatedRate);
-        setIsRateManuallySet(false);
-    };
+    const nRatePhys = fertPlan.totals.nitrogen;
+    const pRatePhys = fertPlan.totals.phosphorus;
+    const kRatePhys = fertPlan.totals.potassium;
+    const caRatePhys = fertPlan.totals.calcium;
+    const mgRatePhys = fertPlan.totals.magnesium;
 
+    const nDirectActive =
+        nRatePhys *
+        ((isUrea
+            ? FERTILIZER_CONTENTS.NITROGEN_IN_UREA
+            : FERTILIZER_CONTENTS.NITROGEN_IN_AMMONIUM_NITRATE) /
+            100);
+    const nFromCaActive = caRatePhys * (FERTILIZER_CONTENTS.N_IN_CALCIUM_NITRATE / 100);
+    const nFromKActive = isKNO3 ? kRatePhys * (FERTILIZER_CONTENTS.N_IN_POTASSIUM_NITRATE / 100) : 0;
 
-    const hasBasicDeduction = Boolean(
-        basicSupplied &&
-        (basicSupplied.N > 0 ||
-            basicSupplied.P2O5 > 0 ||
-            basicSupplied.K2O > 0 ||
-            basicSupplied.CaO > 0 ||
-            basicSupplied.MgO > 0)
-    );
+    const totalFertPhysicalKgPerHa =
+        nRatePhys + pRatePhys + kRatePhys + caRatePhys + mgRatePhys;
 
-    const basicDeductionBlock = hasBasicDeduction && basicSupplied ? (
-        <div className="mb-5 p-4 border border-slate-200 rounded-xl bg-slate-50/70 space-y-2.5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                <h4 className="text-xs font-bold text-slate-800">{t('basicDeductedFromFertigationHeader', lang)}</h4>
-                <span className="text-xs text-slate-500">{t('basicDeductedFromFertigationSub', lang)}</span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 tabular-nums">
-                {(['N', 'P2O5', 'K2O', 'CaO', 'MgO'] as const).map((el) => {
-                    const remaining = initialNeeds.find(n => n.element === el)?.norm ?? 0;
-                    const base = baseFertigationNeeds?.find(n => n.element === el)?.norm ?? remaining;
-                    const deducted = basicSupplied[el] || 0;
-                    const displayLabel = el === 'P2O5' ? 'P₂O₅' : el === 'K2O' ? 'K₂O' : el;
-                    return (
-                        <div key={el} className="bg-white border border-slate-200 rounded-lg px-3 py-2">
-                            <div className="text-[11px] font-semibold text-slate-500">{displayLabel}</div>
-                            <div className="text-sm font-bold text-slate-900 mt-0.5">{remaining}</div>
-                            {deducted > 0 && (
-                                <div className="text-[11px] text-emerald-700 font-medium">
-                                    {base} − {Number(deducted.toFixed(1))}
-                                </div>
+    const fertRows = [
+        {
+            key: 'nitrogen' as const,
+            element: 'N' as const,
+            elementLabel: 'N',
+            color: 'text-indigo-700',
+            remaining: remFert.N,
+            physRate: nRatePhys,
+            inputValue: manualMode ? (effectiveFertRates.nitrogen ?? '') : (nRatePhys ? Math.round(nRatePhys * 10) / 10 : ''),
+            activePrimary: nDirectActive,
+            secondaryNote:
+                nFromCaActive > 0.05 || nFromKActive > 0.05
+                    ? [
+                          nFromCaActive > 0.05 ? `+${formatNum(nFromCaActive)} з Ca(NO₃)₂` : '',
+                          nFromKActive > 0.05 ? `+${formatNum(nFromKActive)} з KNO₃` : '',
+                      ]
+                          .filter(Boolean)
+                          .join(' · ')
+                    : '',
+            totalActive: fertSupplied.N,
+        },
+        {
+            key: 'phosphorus' as const,
+            element: 'P2O5' as const,
+            elementLabel: 'P₂O₅',
+            color: 'text-amber-700',
+            remaining: remFert.P2O5,
+            physRate: pRatePhys,
+            inputValue: manualMode ? (effectiveFertRates.phosphorus ?? '') : (pRatePhys ? Math.round(pRatePhys * 10) / 10 : ''),
+            activePrimary: fertSupplied.P2O5,
+            secondaryNote: '',
+            totalActive: fertSupplied.P2O5,
+        },
+        {
+            key: 'potassium' as const,
+            element: 'K2O' as const,
+            elementLabel: 'K₂O',
+            color: 'text-purple-700',
+            remaining: remFert.K2O,
+            physRate: kRatePhys,
+            inputValue: manualMode ? (effectiveFertRates.potassium ?? '') : (kRatePhys ? Math.round(kRatePhys * 10) / 10 : ''),
+            activePrimary: fertSupplied.K2O,
+            secondaryNote: nFromKActive > 0.05 ? `+N ${formatNum(nFromKActive)}` : '',
+            totalActive: fertSupplied.K2O,
+        },
+        {
+            key: 'calcium' as const,
+            element: 'CaO' as const,
+            elementLabel: 'CaO',
+            color: 'text-sky-700',
+            remaining: remFert.CaO,
+            physRate: caRatePhys,
+            inputValue: manualMode ? (effectiveFertRates.calcium ?? '') : (caRatePhys ? Math.round(caRatePhys * 10) / 10 : ''),
+            activePrimary: fertSupplied.CaO,
+            secondaryNote: nFromCaActive > 0.05 ? `+N ${formatNum(nFromCaActive)}` : '',
+            totalActive: fertSupplied.CaO,
+        },
+        {
+            key: 'magnesium' as const,
+            element: 'MgO' as const,
+            elementLabel: 'MgO',
+            color: 'text-teal-700',
+            remaining: remFert.MgO,
+            physRate: mgRatePhys,
+            inputValue: manualMode ? (effectiveFertRates.magnesium ?? '') : (mgRatePhys ? Math.round(mgRatePhys * 10) / 10 : ''),
+            activePrimary: fertSupplied.MgO,
+            secondaryNote: '',
+            totalActive: fertSupplied.MgO,
+        },
+    ];
+
+    const chartLabels = [
+        nFertName,
+        t('phosphoricAcid', lang),
+        kFertName,
+        t('calciumNitrate', lang),
+        t('magnesiumSulfate', lang),
+    ];
+
+    return (
+        <div className="space-y-6">
+            {/* ==================== STAGE 2: STARTER APPLICATION ==================== */}
+            {showStarterSection && (
+                <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 className="text-lg font-bold text-slate-900">
+                                {loc === 'uk'
+                                    ? 'Стартове (весняне) внесення'
+                                    : loc === 'es'
+                                      ? 'Fertilizante de arranque'
+                                      : 'Starter (Spring) Application'}
+                            </h3>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                                {loc === 'uk'
+                                    ? 'Оберіть стартове добриво — норма розрахується автоматично за потребою K₂O з можливістю зміни вручну (кг/га).'
+                                    : 'Select a starter fertilizer — the rate auto-calculates by K₂O target with manual override (kg/ha).'}
+                            </p>
+                        </div>
+                        {!readOnly && (springFertilizer.enabled || starterRateNum > 0) && (
+                            <button
+                                type="button"
+                                onClick={handleClearStarter}
+                                className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-rose-700 hover:bg-rose-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                            >
+                                {loc === 'uk' ? 'Очистити етап' : 'Clear stage'}
+                            </button>
+                        )}
+                    </div>
+
+                    {/* Compact inline remaining need before starter */}
+                    {remainingBeforeStarter && (
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs tabular-nums">
+                            <span className="font-semibold text-slate-600">
+                                {loc === 'uk' ? 'Непокритий залишок перед стартовим (д.р.):' : 'Uncovered before starter (a.i.):'}
+                            </span>
+                            <span>N: <strong className="text-slate-900">{formatNum(remainingBeforeStarter.N)}</strong></span>
+                            <span>P₂O₅: <strong className="text-slate-900">{formatNum(remainingBeforeStarter.P2O5)}</strong></span>
+                            <span>K₂O: <strong className="text-slate-900">{formatNum(remainingBeforeStarter.K2O)}</strong></span>
+                            <span>CaO: <strong className="text-slate-900">{formatNum(remainingBeforeStarter.CaO)}</strong></span>
+                            <span>MgO: <strong className="text-slate-900">{formatNum(remainingBeforeStarter.MgO)}</strong></span>
+                        </div>
+                    )}
+
+                    <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-slate-50/70 border-b border-slate-200">
+                            <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                                <input
+                                    type="checkbox"
+                                    checked={springFertilizer.enabled}
+                                    onChange={(e) => handleStarterFieldChange('enabled', e.target.checked)}
+                                    disabled={readOnly}
+                                    className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                />
+                                <span className="text-sm font-bold text-slate-900">
+                                    {loc === 'uk'
+                                        ? 'Застосувати стартове добриво'
+                                        : loc === 'es'
+                                          ? 'Aplicar fertilizante de arranque'
+                                          : 'Enable starter fertilizer'}
+                                </span>
+                            </label>
+                            {springFertilizer.enabled && starterRateNum > 0 && (
+                                <span className="text-xs font-semibold text-emerald-700 tabular-nums">
+                                    {formatNum(starterRateNum, 0)} кг/га · {formatNum(starterRateNum * fieldArea, 0)} кг на поле
+                                </span>
                             )}
                         </div>
-                    );
-                })}
-            </div>
-        </div>
-    ) : null;
 
-    const hasCarryover =
-        starterRateCalc.carryoverK2O > 0 ||
-        starterRateCalc.carryoverCaO > 0 ||
-        starterRateCalc.carryoverMgO > 0;
-    const activeStarterRateForDisplay = springFertilizer.enabled
-        ? (springFertilizerRate ?? calculatedRate ?? 0)
-        : 0;
-    const starterSuppliedK = Number(
-        ((activeStarterRateForDisplay * (parseFloat(springFertilizer.k || '0') || 0)) / 100).toFixed(1)
-    );
-    const starterSuppliedCa = Number(
-        ((activeStarterRateForDisplay * (parseFloat(springFertilizer.ca || '0') || 0)) / 100).toFixed(1)
-    );
-    const starterSuppliedMg = Number(
-        ((activeStarterRateForDisplay * (parseFloat(springFertilizer.mg || '0') || 0)) / 100).toFixed(1)
-    );
-    const kCarryoverCovered = Math.min(starterSuppliedK, starterRateCalc.carryoverK2O);
-    const kCarryoverToFert = Math.max(
-        0,
-        Number((starterRateCalc.carryoverK2O - starterSuppliedK).toFixed(1))
-    );
-    const caCarryoverCovered = Math.min(starterSuppliedCa, starterRateCalc.carryoverCaO);
-    const caCarryoverToFert = Math.max(
-        0,
-        Number((starterRateCalc.carryoverCaO - starterSuppliedCa).toFixed(1))
-    );
-    const mgCarryoverCovered = Math.min(starterSuppliedMg, starterRateCalc.carryoverMgO);
-    const mgCarryoverToFert = Math.max(
-        0,
-        Number((starterRateCalc.carryoverMgO - starterSuppliedMg).toFixed(1))
-    );
+                        {springFertilizer.enabled ? (
+                            <div className="p-4 space-y-4">
+                                {!readOnly && (
+                                    <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
+                                        <div className="flex items-center gap-2 flex-1 min-w-0">
+                                            <select
+                                                value={matchedStarterCatalog?.id || ''}
+                                                onChange={(e) => handleSelectStarterFromCatalog(e.target.value)}
+                                                className="flex-1 min-w-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                            >
+                                                <option value="">
+                                                    {loc === 'uk'
+                                                        ? '— Обрати з бази добрив або ввести NPK вручну —'
+                                                        : '— Select from database or enter NPK manually —'}
+                                                </option>
+                                                {starterCatalogOptions.map((item) => (
+                                                    <option key={item.id} value={item.id}>
+                                                        {item.name} ({item.composition.n}-{item.composition.p2o5}-{item.composition.k2o}
+                                                        {item.composition.cao ? ` +${item.composition.cao}Ca` : ''}
+                                                        {item.composition.mgo ? ` +${item.composition.mgo}Mg` : ''})
+                                                    </option>
+                                                ))}
+                                                <option value="__add_new__">
+                                                    + {loc === 'uk' ? 'Додати нове добриво в базу...' : 'Add new fertilizer to DB...'}
+                                                </option>
+                                            </select>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setAddStarterModalReason(undefined);
+                                                    setIsAddStarterModalOpen(true);
+                                                }}
+                                                className="px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                            >
+                                                + {loc === 'uk' ? 'В базу' : 'Add'}
+                                            </button>
+                                        </div>
 
-    const carryoverNoticeBlock = hasCarryover ? (
-        <div className="mb-4 p-4 rounded-xl border border-amber-300 bg-amber-50/80 space-y-2.5 text-xs">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="font-bold text-amber-950">
-                    {loc === 'uk'
-                        ? 'Перенесено з основного внесення (стартове за K₂O → залишок CaO/MgO у фертигацію)'
-                        : loc === 'es'
-                          ? 'Transferido de aplicación de fondo (arrancador por K₂O → resto CaO/MgO a fertirriego)'
-                          : 'Transferred from Basic Application (starter by K₂O → uncovered CaO/MgO to fertigation)'}
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
-                    {starterRateCalc.carryoverK2O > 0 && (
-                        <span className="px-2 py-0.5 rounded-md bg-white border border-amber-300 font-bold text-amber-950">
-                            K₂O +{starterRateCalc.carryoverK2O} kg/ha {t('activeIngredientShort', lang)}
-                        </span>
-                    )}
-                    {starterRateCalc.carryoverCaO > 0 && (
-                        <span className="px-2 py-0.5 rounded-md bg-white border border-amber-300 font-bold text-amber-950">
-                            CaO +{starterRateCalc.carryoverCaO} kg/ha {t('activeIngredientShort', lang)}
-                        </span>
-                    )}
-                    {starterRateCalc.carryoverMgO > 0 && (
-                        <span className="px-2 py-0.5 rounded-md bg-white border border-amber-300 font-bold text-amber-950">
-                            MgO +{starterRateCalc.carryoverMgO} kg/ha {t('activeIngredientShort', lang)}
-                        </span>
-                    )}
-                </div>
-            </div>
-
-            {!springFertilizer.enabled ? (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-amber-200/80">
-                    <p className="text-amber-900">
-                        {starterOnly
-                            ? loc === 'uk'
-                                ? 'Увімкніть стартове добриво, щоб компенсувати перенесений брак (норма розраховується за K₂O).'
-                                : loc === 'es'
-                                  ? 'Active el fertilizante arrancador para cubrir el déficit (dosis calculada por K₂O).'
-                                  : 'Enable starter fertilizer to cover the transferred deficit (rate calculated by K₂O).'
-                            : loc === 'uk'
-                              ? 'Стартове добриво вимкнено — весь непокритий дефіцит автоматично перенесено на фертигацію (або увімкніть стартове добриво).'
-                              : loc === 'es'
-                                ? 'Arrancador desactivado: todo el déficit se transfirió automáticamente al fertirriego.'
-                                : 'Starter fertilizer is off — all uncovered deficit has been automatically transferred to fertigation.'}
-                    </p>
-                    {!readOnly && (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setSpringFertilizer(prev => ({
-                                    ...prev,
-                                    enabled: true,
-                                    kCompensation: prev.kCompensation ?? 50,
-                                }));
-                                setIsRateManuallySet(false);
-                            }}
-                            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold transition-colors whitespace-nowrap shrink-0"
-                        >
-                            {loc === 'uk'
-                                ? 'Увімкнути стартове добриво'
-                                : loc === 'es'
-                                  ? 'Activar arrancador'
-                                  : 'Enable Starter Fertilizer'}
-                        </button>
-                    )}
-                </div>
-            ) : (
-                <div className="space-y-2 pt-1.5 border-t border-amber-200/80 tabular-nums">
-                    <div className="flex flex-col gap-1.5">
-                        {starterRateCalc.carryoverK2O > 0 && (
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-semibold text-slate-700">K₂O:</span>
-                                {kCarryoverToFert <= 0.4 ? (
-                                    <span className="text-emerald-700 font-bold">
-                                        ✓ {loc === 'uk' ? 'Покрито стартовим' : loc === 'es' ? 'Cubierto por arrancador' : 'Covered by starter'} ({kCarryoverCovered} / {starterRateCalc.carryoverK2O} kg/ha)
-                                    </span>
-                                ) : (
-                                    <span className="text-amber-900 font-semibold">
-                                        {loc === 'uk' ? 'Стартове:' : loc === 'es' ? 'Arrancador:' : 'Starter:'} {kCarryoverCovered} / {starterRateCalc.carryoverK2O} kg/ha
-                                        {' → '}
-                                        <span className="text-emerald-800 font-bold">
-                                            {starterOnly
-                                                ? `${loc === 'uk' ? 'непокритий залишок' : 'uncovered'} ${kCarryoverToFert} kg/ha`
-                                                : `${loc === 'uk' ? 'перенесено на фертигацію' : loc === 'es' ? 'transferido a fertirriego' : 'transferred to fertigation'}: +${kCarryoverToFert} kg/ha`}
-                                        </span>
-                                    </span>
+                                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                            {[
+                                                { id: 'nitroammophoska-16', label: '16-16-16', n: '16', p: '16', k: '16', ca: '0', mg: '0' },
+                                                { id: 'diammophoska-9', label: '9-25-25', n: '9', p: '25', k: '25', ca: '0', mg: '0' },
+                                                { id: 'yaramila-cropcare', label: 'YaraMila 11-11-21', n: '11', p: '11', k: '21', ca: '0', mg: '2.6' },
+                                                { id: 'rosafert-12', label: 'ROSAFERT 12-12-17', n: '12', p: '12', k: '17', ca: '0', mg: '2' },
+                                            ].map((p) => (
+                                                <button
+                                                    key={p.id}
+                                                    type="button"
+                                                    onClick={() => applyStarterPreset(p)}
+                                                    className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0 tabular-nums"
+                                                >
+                                                    {p.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
                                 )}
+
+                                {/* Starter K2O compensation control */}
+                                {!starterOnly && (
+                                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs tabular-nums">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span className="font-semibold text-slate-700">
+                                                {loc === 'uk'
+                                                    ? 'Компенсація K₂O з фертигації:'
+                                                    : 'Fertigation K₂O compensation:'}
+                                            </span>
+                                            <div className="inline-flex items-center gap-1">
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    max="100"
+                                                    step="5"
+                                                    disabled={readOnly}
+                                                    value={springFertilizer.kCompensation ?? 50}
+                                                    onChange={(e) => {
+                                                        const num = Math.max(
+                                                            0,
+                                                            Math.min(100, parseFloat(e.target.value) || 0)
+                                                        );
+                                                        handleStarterFieldChange('kCompensation', num);
+                                                    }}
+                                                    className="w-16 px-2 py-1 text-xs font-bold text-right bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100"
+                                                />
+                                                <span className="text-slate-500 font-semibold">%</span>
+                                            </div>
+                                            {!readOnly && (
+                                                <div className="inline-flex items-center gap-1">
+                                                    {[30, 50, 70, 100].map((pct) => (
+                                                        <button
+                                                            key={pct}
+                                                            type="button"
+                                                            onClick={() => handleStarterFieldChange('kCompensation', pct)}
+                                                            className={`px-2 py-0.5 text-[11px] font-semibold rounded transition-colors ${
+                                                                (springFertilizer.kCompensation ?? 50) === pct
+                                                                    ? 'bg-emerald-600 text-white'
+                                                                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                                                            }`}
+                                                        >
+                                                            {pct}%
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                        <div className="text-slate-600">
+                                            {loc === 'uk' ? 'Ціль K₂O:' : 'Target K₂O:'}{' '}
+                                            <strong className="text-slate-900">
+                                                {formatNum(starterAutoResult.targetK2O)} кг/га
+                                            </strong>
+                                            {starterAutoResult.carryoverK2O > 0 && (
+                                                <span className="text-slate-500">
+                                                    {' '}
+                                                    ({loc === 'uk' ? 'у т.ч. з осн.:' : 'incl. basic:'}{' '}
+                                                    {formatNum(starterAutoResult.carryoverK2O)})
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Formula + Rate Grid */}
+                                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 items-end">
+                                    {(
+                                        [
+                                            ['n', 'N %'],
+                                            ['p', 'P₂O₅ %'],
+                                            ['k', 'K₂O %'],
+                                            ['ca', 'CaO %'],
+                                            ['mg', 'MgO %'],
+                                        ] as const
+                                    ).map(([field, label]) => (
+                                        <div key={field}>
+                                            <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                                                {label}
+                                            </label>
+                                            <input
+                                                type="number"
+                                                step="0.1"
+                                                min="0"
+                                                max="100"
+                                                value={springFertilizer[field] || ''}
+                                                onChange={(e) => handleStarterFieldChange(field, e.target.value)}
+                                                disabled={readOnly}
+                                                placeholder="0"
+                                                className="w-full px-2.5 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50"
+                                            />
+                                        </div>
+                                    ))}
+                                    <div>
+                                        <div className="flex items-center justify-between gap-1 mb-1">
+                                            <label className="block text-[11px] font-bold text-emerald-700">
+                                                {loc === 'uk' ? 'Норма (кг/га)' : 'Rate (kg/ha)'}
+                                            </label>
+                                            {!readOnly &&
+                                                springFertilizer.isManualRate &&
+                                                autoStarterRate !== null &&
+                                                Math.abs(starterRateNum - autoStarterRate) >= 1 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleResetStarterAutoRate}
+                                                        className="text-[10px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline whitespace-nowrap tabular-nums"
+                                                        title={loc === 'uk' ? 'Повернути автоматичну норму' : 'Reset to auto rate'}
+                                                    >
+                                                        ↺ {loc === 'uk' ? 'Авто' : 'Auto'} ({autoStarterRate})
+                                                    </button>
+                                                )}
+                                        </div>
+                                        <input
+                                            type="number"
+                                            step="1"
+                                            min="0"
+                                            value={springFertilizerRate ?? ''}
+                                            onChange={(e) => handleManualStarterRateChange(e.target.value)}
+                                            disabled={readOnly}
+                                            placeholder="0"
+                                            className="w-full px-2.5 py-2 text-sm font-bold bg-emerald-50/50 border border-emerald-300 rounded-lg text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50"
+                                        />
+                                    </div>
+                                </div>
+
+                                {starterAutoResult.missingKInStarter && (
+                                    <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                                        {loc === 'uk'
+                                            ? 'У вибраному стартовому добриві 0% K₂O — непокритий дефіцит калію буде перенесено на фертигацію.'
+                                            : 'Selected starter has 0% K₂O — uncovered potassium deficit will transfer to fertigation.'}
+                                    </div>
+                                )}
+
+                                {!readOnly && hasNonZeroStarterFormula && !matchedStarterCatalog && (
+                                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                                        <span>
+                                            {loc === 'uk'
+                                                ? 'Введеної формули немає в базі добрив — додайте її для обліку цін та складу.'
+                                                : 'Formula not found in catalog — add it for pricing and stock.'}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setAddStarterModalReason(
+                                                    loc === 'uk'
+                                                        ? 'Додайте стартове добриво в каталог для збереження.'
+                                                        : 'Add starter fertilizer to catalog.'
+                                                );
+                                                setIsAddStarterModalOpen(true);
+                                            }}
+                                            className="px-2.5 py-1 text-xs font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+                                        >
+                                            + {loc === 'uk' ? 'Додати в базу' : 'Add to DB'}
+                                        </button>
+                                    </div>
+                                )}
+
+                                {/* Supplied summary */}
+                                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 text-xs tabular-nums text-slate-600">
+                                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                                        <span className="font-bold text-slate-800">
+                                            {loc === 'uk' ? 'Вносить стартове (д.р., кг/га):' : 'Starter supplies (a.i., kg/ha):'}
+                                        </span>
+                                        <span>N: <strong className="text-slate-900">{formatNum(starterSupplied.N)}</strong></span>
+                                        <span>P₂O₅: <strong className="text-slate-900">{formatNum(starterSupplied.P2O5)}</strong></span>
+                                        <span>K₂O: <strong className="text-slate-900">{formatNum(starterSupplied.K2O)}</strong></span>
+                                        <span>CaO: <strong className="text-slate-900">{formatNum(starterSupplied.CaO)}</strong></span>
+                                        <span>MgO: <strong className="text-slate-900">{formatNum(starterSupplied.MgO)}</strong></span>
+                                    </div>
+                                    <span className="font-semibold text-slate-700">
+                                        {loc === 'uk' ? 'На поле:' : 'Field total:'}{' '}
+                                        <strong className="text-slate-900">{formatNum(starterRateNum * fieldArea, 0)} кг</strong>
+                                    </span>
+                                </div>
                             </div>
-                        )}
-                        {starterRateCalc.carryoverCaO > 0 && (
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-semibold text-slate-700">CaO:</span>
-                                {caCarryoverToFert <= 0.4 ? (
-                                    <span className="text-emerald-700 font-bold">
-                                        ✓ {loc === 'uk' ? 'Покрито стартовим' : loc === 'es' ? 'Cubierto por arrancador' : 'Covered by starter'} ({caCarryoverCovered} / {starterRateCalc.carryoverCaO} kg/ha)
-                                    </span>
-                                ) : (
-                                    <span className="text-amber-900 font-semibold">
-                                        {loc === 'uk' ? 'Стартове:' : loc === 'es' ? 'Arrancador:' : 'Starter:'} {caCarryoverCovered} / {starterRateCalc.carryoverCaO} kg/ha
-                                        {' → '}
-                                        <span className="text-emerald-800 font-bold">
-                                            {starterOnly
-                                                ? `${loc === 'uk' ? 'потрібна фертигація CaO' : 'needs CaO fertigation'}: +${caCarryoverToFert} kg/ha`
-                                                : `${loc === 'uk' ? 'перенесено на фертигацію' : loc === 'es' ? 'transferido a fertirriego' : 'transferred to fertigation'}: +${caCarryoverToFert} kg/ha`}
-                                        </span>
-                                    </span>
-                                )}
-                            </div>
-                        )}
-                        {starterRateCalc.carryoverMgO > 0 && (
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-semibold text-slate-700">MgO:</span>
-                                {mgCarryoverToFert <= 0.4 ? (
-                                    <span className="text-emerald-700 font-bold">
-                                        ✓ {loc === 'uk' ? 'Покрито стартовим' : loc === 'es' ? 'Cubierto por arrancador' : 'Covered by starter'} ({mgCarryoverCovered} / {starterRateCalc.carryoverMgO} kg/ha)
-                                    </span>
-                                ) : (
-                                    <span className="text-amber-900 font-semibold">
-                                        {loc === 'uk' ? 'Стартове:' : loc === 'es' ? 'Arrancador:' : 'Starter:'} {mgCarryoverCovered} / {starterRateCalc.carryoverMgO} kg/ha
-                                        {' → '}
-                                        <span className="text-emerald-800 font-bold">
-                                            {starterOnly
-                                                ? `${loc === 'uk' ? 'потрібна фертигація MgO' : 'needs MgO fertigation'}: +${mgCarryoverToFert} kg/ha`
-                                                : `${loc === 'uk' ? 'перенесено на фертигацію' : loc === 'es' ? 'transferido a fertirriego' : 'transferred to fertigation'}: +${mgCarryoverToFert} kg/ha`}
-                                        </span>
-                                    </span>
-                                )}
+                        ) : (
+                            <div className="px-4 py-6 text-center text-xs text-slate-500">
+                                {loc === 'uk'
+                                    ? 'Стартове внесення вимкнено. Поставте галочку вище, якщо плануєте вносити стартове добриво.'
+                                    : 'Starter application is disabled. Enable the checkbox above to configure a starter fertilizer.'}
                             </div>
                         )}
                     </div>
-
-                    {starterRateCalc.missingKInStarter && (
-                        <p className="text-amber-900 font-medium">
-                            {loc === 'uk'
-                                ? 'Обране стартове добриво містить 0% K₂O — оберіть добриво з калієм для розрахунку норми за K₂O або залиште покриття у фертигації.'
-                                : loc === 'es'
-                                  ? 'El arrancador seleccionado tiene 0% K₂O: elija un fertilizante con potasio para calcular la dosis por K₂O.'
-                                  : 'Selected starter fertilizer has 0% K₂O — choose a potassium-containing starter to calculate rate by K₂O.'}
-                        </p>
-                    )}
                 </div>
             )}
-        </div>
-    ) : null;
 
-    const starterToggleAndEditorBlock = (
-        <>
-             {carryoverNoticeBlock}
-             <div className="mb-5 p-4 border border-emerald-200 rounded-xl bg-emerald-50/50">
-                <div className="relative flex items-start">
-                    <div className="flex h-6 items-center">
-                        <input id="spring-fert-toggle" aria-describedby="spring-fert-description" name="spring-fert-toggle" type="checkbox" checked={springFertilizer.enabled} onChange={handleToggleSpringFertilizer} className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600" disabled={readOnly} />
-                    </div>
-                    <div className="ml-3 text-sm leading-6">
-                        <label htmlFor="spring-fert-toggle" className="font-semibold text-slate-900 cursor-pointer">
-                            {t('addSpringFertilizer', lang)}
-                        </label>
-                        <p id="spring-fert-description" className="text-slate-600 text-xs mt-0.5">
-                            {t('addSpringFertilizerDesc', lang)}
-                        </p>
-                    </div>
-                </div>
-            </div>
+            {showStarterSection && showFertigationSection && (
+                <hr className="border-slate-200" />
+            )}
 
-            {springFertilizer.enabled && (
-                <div className="mb-6 p-4 border border-slate-200 rounded-xl bg-slate-50/70 space-y-4">
-                     <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
-                        <h4 className="text-sm font-bold text-slate-900">{t('springFertilizerHeader', lang)}</h4>
-                        {!readOnly && (
-                            <div className="flex flex-wrap gap-2">
-                                <button type="button" onClick={handleYaraMilaClick} className="bg-white border border-slate-200 text-slate-700 hover:border-emerald-400 hover:text-emerald-700 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors flex-shrink-0" title="Заповнити поля даними YaraMila CROPCARE 11-11-21">
-                                    {t('yaraMilaButton', lang)}
+            {/* ==================== STAGE 3: FERTIGATION / TOPDRESSING ==================== */}
+            {showFertigationSection && (
+                <div className="space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 className="text-lg font-bold text-slate-900">
+                                {isNonIrrigated
+                                    ? loc === 'uk'
+                                        ? 'Азотне підживлення (без поливу)'
+                                        : 'Nitrogen Topdressing (Rainfed)'
+                                    : loc === 'uk'
+                                      ? 'Програма фертигації'
+                                      : loc === 'es'
+                                        ? 'Programa de fertirrigación'
+                                        : 'Fertigation Program'}
+                            </h3>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                                {isNonIrrigated
+                                    ? loc === 'uk'
+                                        ? 'Оберіть азотне добриво — норма розрахується автоматично на 50 кг/га д.р. N з можливістю зміни вручну.'
+                                        : 'Select a nitrogen fertilizer — rate auto-calculates for 50 kg/ha active N with manual override.'
+                                    : loc === 'uk'
+                                      ? 'Оберіть азотне та/або калійне добриво — сезонні норми розрахуються автоматично з можливістю ручної корекції.'
+                                      : 'Select nitrogen and/or potassium fertilizers — seasonal rates auto-calculate with manual override.'}
+                            </p>
+                        </div>
+
+                        {!isNonIrrigated && (
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsCompatibilityModalOpen(true)}
+                                    className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                >
+                                    {t('compatibilityTableButton', lang)}
                                 </button>
-                                <button type="button" onClick={handleRosafertClick} className="bg-white border border-slate-200 text-slate-700 hover:border-emerald-400 hover:text-emerald-700 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors flex-shrink-0" title="Заповнити поля даними ROSAFERT 12-12-17">
-                                    {t('rosafertButton', lang)}
-                                </button>
-                                <button type="button" onClick={handleDiammophoskaClick} className="bg-white border border-slate-200 text-slate-700 hover:border-emerald-400 hover:text-emerald-700 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors flex-shrink-0" title="Заповнити поля даними Діамофоска 9-25-25">
-                                    {t('diammophoskaButton', lang)}
-                                </button>
+                                {!readOnly && onOpenSettings && (
+                                    <button
+                                        type="button"
+                                        onClick={onOpenSettings}
+                                        className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                    >
+                                        {loc === 'uk' ? 'Коефіцієнти' : 'Ratios'}
+                                    </button>
+                                )}
+                                {!readOnly &&
+                                    (totalFertPhysicalKgPerHa > 0 || nitrogenFertilizer || potassiumFertilizer) &&
+                                    setFertigationRates && (
+                                        <button
+                                            type="button"
+                                            onClick={clearFertRates}
+                                            className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-rose-700 hover:bg-rose-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                        >
+                                            {loc === 'uk' ? 'Очистити етап' : 'Clear stage'}
+                                        </button>
+                                    )}
                             </div>
                         )}
-                     </div>
-                     {!readOnly && (
-                         <div>
-                             <label htmlFor="starter-db-select" className="block text-xs font-medium text-slate-600 mb-1">
-                                 {t('selectFromDb', lang)}
-                             </label>
-                             <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
-                                 <select
-                                     id="starter-db-select"
-                                     value={springFertilizer.catalogId || ''}
-                                     onChange={handleSelectStarterFromDb}
-                                     className="w-full sm:max-w-lg px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-800 focus:outline-none focus:border-emerald-600"
-                                 >
-                                     <option value="">{t('selectFromDbPlaceholder', lang)}</option>
-                                     {starterDbOptions.map(item => (
-                                         <option key={item.id} value={item.id}>
-                                             {formatCatalogShort(item)}
-                                         </option>
-                                     ))}
-                                 </select>
-                                 <button
-                                     type="button"
-                                     onClick={() => setIsAddStarterModalOpen(true)}
-                                     className="px-3.5 py-2 text-xs font-semibold text-emerald-700 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg transition-colors whitespace-nowrap shrink-0"
-                                 >
-                                     {loc === 'uk'
-                                         ? '+ Додати нове добриво в базу'
-                                         : loc === 'es'
-                                           ? '+ Nuevo fertilizante al catálogo'
-                                           : '+ Add New Fertilizer to DB'}
-                                 </button>
-                             </div>
-                         </div>
-                     )}
+                    </div>
 
-                     <div className={`grid grid-cols-2 sm:grid-cols-3 ${starterOnly ? 'lg:grid-cols-5' : 'lg:grid-cols-6'} gap-3`}>
-                         <NutrientInput label={t('nitrogenAnalysisLabel', lang)} name="n" value={springFertilizer.n} onChange={handleFertilizerChange} disabled={readOnly} />
-                         <NutrientInput label={t('phosphorusLabel', lang)} name="p" value={springFertilizer.p} onChange={handleFertilizerChange} disabled={readOnly} />
-                         <NutrientInput label={t('potassiumLabel', lang)} name="k" value={springFertilizer.k} onChange={handleFertilizerChange} disabled={readOnly} />
-                         <NutrientInput label={t('calciumLabel', lang)} name="ca" value={springFertilizer.ca} onChange={handleFertilizerChange} disabled={readOnly} />
-                         <NutrientInput label={t('magnesiumLabel', lang)} name="mg" value={springFertilizer.mg} onChange={handleFertilizerChange} disabled={readOnly} />
-                         {!starterOnly && (
-                             <div className="relative group">
-                                <label htmlFor="kCompensation" className="block text-xs font-semibold text-slate-700 text-center flex items-center justify-center gap-1">
-                                    {t('kCompensationLabel', lang)}
-                                    <Tooltip text={t('kCompensationTooltip', lang)}><InfoIcon className="h-3.5 w-3.5" /></Tooltip>
-                                </label>
-                                <div className="mt-1 relative">
+                    {isNonIrrigated && nonIrrigatedPlan ? (
+                        /* Rainfed Carrot Step-by-step Topdressing */
+                        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                                <div className="sm:col-span-2">
+                                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                                        {loc === 'uk' ? 'Азотне добриво' : 'Nitrogen Fertilizer'}
+                                    </label>
+                                    <select
+                                        value={nitrogenFertilizer}
+                                        onChange={(e) => handleNitrogenFertilizerChange(e.target.value)}
+                                        disabled={readOnly}
+                                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50"
+                                    >
+                                        <option value="">
+                                            {loc === 'uk'
+                                                ? '— Оберіть азотне добриво —'
+                                                : '— Select nitrogen fertilizer —'}
+                                        </option>
+                                        <option value="ammonium-nitrate">
+                                            {t('ammoniumNitrate', lang)} (34% N)
+                                        </option>
+                                        <option value="urea">
+                                            {t('urea', lang)} (46% N)
+                                        </option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <div className="flex items-center justify-between gap-1 mb-1">
+                                        <label className="block text-xs font-bold text-emerald-700">
+                                            {loc === 'uk' ? 'Норма (кг/га)' : 'Rate (kg/ha)'}
+                                        </label>
+                                        {!readOnly &&
+                                            nitrogenFertilizer &&
+                                            effectiveFertRates.manualOverrides?.nitrogen &&
+                                            Math.abs((effectiveFertRates.nitrogen ?? 0) - nonIrrigatedAutoRate) > 0.05 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => resetFertRateToAuto('nitrogen')}
+                                                    className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline whitespace-nowrap tabular-nums"
+                                                >
+                                                    ↺ {loc === 'uk' ? 'Авто' : 'Auto'} ({formatNum(nonIrrigatedAutoRate)})
+                                                </button>
+                                            )}
+                                    </div>
                                     <input
                                         type="number"
-                                        name="kCompensation"
-                                        id="kCompensation"
-                                        value={springFertilizer.kCompensation ?? 50}
-                                        onChange={handleFertilizerChange}
-                                        className="w-full pl-3 pr-8 py-2 border border-emerald-300 bg-emerald-50/40 rounded-lg text-center text-sm font-semibold tabular-nums text-emerald-800 focus:outline-none focus:border-emerald-600 disabled:bg-slate-100"
-                                        placeholder="50"
                                         min="0"
-                                        max="100"
-                                        step="1"
-                                        disabled={readOnly}
+                                        step="0.1"
+                                        disabled={readOnly || !nitrogenFertilizer}
+                                        value={
+                                            !nitrogenFertilizer
+                                                ? ''
+                                                : manualMode
+                                                  ? effectiveFertRates.nitrogen ?? ''
+                                                  : nonIrrigatedPlan.physicalRateKgPerHa || ''
+                                        }
+                                        onChange={(e) => updateFertRate('nitrogen', e.target.value)}
+                                        placeholder={nitrogenFertilizer ? '0' : '—'}
+                                        className="w-full px-3 py-2 text-sm font-bold bg-emerald-50/50 border border-emerald-300 rounded-lg text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100 disabled:border-slate-200 disabled:text-slate-400"
                                     />
-                                    <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-                                        <span className="text-emerald-600 text-xs">%</span>
+                                </div>
+                                <div className="text-sm tabular-nums bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                                    <div className="text-[11px] text-slate-500">
+                                        {loc === 'uk' ? 'Внесено N / Ціль' : 'Supplied N / Target'}
+                                    </div>
+                                    <div className="font-bold text-slate-900">
+                                        {formatNum(nonIrrigatedPlan.activeNitrogenKgPerHa)} / 50 кг/га
                                     </div>
                                 </div>
                             </div>
-                         )}
-                     </div>
-                     {!readOnly && hasCustomStarterComposition && (
-                         <div className="p-3.5 rounded-xl border border-amber-300 bg-amber-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                             <div className="text-xs text-amber-950 space-y-0.5">
-                                 <div className="font-bold">
-                                     {loc === 'uk'
-                                         ? 'Нове стартове добриво ще не внесено в базу'
-                                         : loc === 'es'
-                                           ? 'El nuevo fertilizante arrancador aún no está en el catálogo'
-                                           : 'New starter fertilizer is not saved in the database yet'}
-                                 </div>
-                                 <div className="text-amber-800">
-                                     {loc === 'uk'
-                                         ? 'Обовʼязково вкажіть назву, фірму-виробника та інші характеристики для внесення в базу добрив.'
-                                         : loc === 'es'
-                                           ? 'Debe ingresar nombre, fabricante y características para guardarlo en el catálogo.'
-                                           : 'Please enter name, manufacturer, and full characteristics to save it to the database.'}
-                                 </div>
-                             </div>
-                             <button
-                                 type="button"
-                                 onClick={() => setIsAddStarterModalOpen(true)}
-                                 className="px-4 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
-                             >
-                                 {loc === 'uk'
-                                     ? 'Внести характеристики в базу'
-                                     : loc === 'es'
-                                       ? 'Completar datos'
-                                       : 'Enter Characteristics'}
-                             </button>
-                         </div>
-                     )}
-                     <AddCatalogFertilizerModal
-                         isOpen={isAddStarterModalOpen}
-                         onClose={() => setIsAddStarterModalOpen(false)}
-                         onSaved={handleNewStarterSavedToCatalog}
-                         role="starter"
-                         initialName={springFertilizer.name || ''}
-                         initialComposition={{
-                             n: parseFloat(springFertilizer.n || '0') || 0,
-                             p2o5: parseFloat(springFertilizer.p || '0') || 0,
-                             k2o: parseFloat(springFertilizer.k || '0') || 0,
-                             cao: parseFloat(springFertilizer.ca || '0') || 0,
-                             mgo: parseFloat(springFertilizer.mg || '0') || 0,
-                             s: 0,
-                         }}
-                         lang={lang}
-                     />
-                     <div className="pt-1">
-                         <div className="bg-emerald-50/70 border border-emerald-200 p-3 rounded-xl">
-                            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2">
-                                 <label htmlFor="manual-rate" className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
-                                     {t('applicationRate', lang)}
-                                     <Tooltip text={t('springFertilizerRateTooltip', lang, { percent: springFertilizer.kCompensation || 50 })}><InfoIcon className="h-4 w-4" /></Tooltip>
-                                 </label>
-                                 <div className="flex items-center gap-2">
-                                     {!readOnly && (
-                                         <button 
-                                             type="button" 
-                                             onClick={handleAutoCalculateRate} 
-                                             className="bg-white border border-emerald-300 text-emerald-700 text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-emerald-100 transition-colors"
-                                             title={t('autoCalculateTooltip', lang)}
-                                         >
-                                             {t('autoCalculateButton', lang)}
-                                         </button>
-                                     )}
-                                     <div className="relative">
-                                         <input
-                                            type="number"
-                                            id="manual-rate"
-                                            value={springFertilizerRate ?? ''}
-                                            onChange={handleRateChange}
-                                            disabled={readOnly}
-                                            className="w-32 text-right font-bold text-base tabular-nums text-emerald-800 bg-white border border-emerald-300 rounded-lg py-1.5 pl-3 pr-14 focus:outline-none focus:border-emerald-600 disabled:bg-slate-100 disabled:text-slate-500"
-                                            placeholder={calculatedRate?.toString() || '0'}
-                                            min="0"
-                                            step="1"
-                                         />
-                                         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500 pointer-events-none">kg/ha</span>
-                                     </div>
-                                 </div>
+                            <div className="text-xs text-slate-600 tabular-nums">
+                                {loc === 'uk' ? 'Загальна потреба на поле' : 'Total for field'} ({fieldArea}{' '}
+                                {loc === 'uk' ? 'га' : 'ha'}):{' '}
+                                <strong className="text-slate-900">
+                                    {formatNum(nonIrrigatedPlan.physicalRateKgPerHa * fieldArea, 0)} кг
+                                </strong>
                             </div>
-                             {(springFertilizerRate ?? 0) > 0 && <p className="text-sm text-slate-600 mt-2 text-right font-medium tabular-nums">{t('totalForArea', lang)} <span className="font-bold text-emerald-700">{(springFertilizerRate! * area).toFixed(1)} kg</span></p>}
-                             {springFertilizer.enabled && (parseFloat(springFertilizer.k || '0') <= 0) && (
-                                 <p className="text-xs text-amber-700 mt-1.5">{t('starterNoKHint', lang)}</p>
-                             )}
-                         </div>
-                     </div>
-                </div>
-            )}
-        </>
-    );
-
-    if (starterOnly) {
-        return (
-            <div>
-                <h3 className="text-lg font-bold mb-4 text-slate-900 border-b border-slate-200 pb-2">
-                    {loc === 'uk'
-                        ? 'Стартове добриво (компенсація перенесеного браку)'
-                        : loc === 'es'
-                          ? 'Fertilizante arrancador (compensación del déficit)'
-                          : 'Starter Fertilizer (Transferred Deficit Compensation)'}
-                </h3>
-                {starterToggleAndEditorBlock}
-            </div>
-        );
-    }
-
-    if (isNonIrrigated) {
-        const nPlan = calculateNonIrrigatedNitrogenPlan(nitrogenFertilizer);
-        const nFertLabel = nitrogenFertilizer === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang);
-        const activeStarterRate = springFertilizer.enabled ? (springFertilizerRate ?? calculatedRate ?? 0) : 0;
-        const starterNSupplied = activeStarterRate > 0
-            ? Number(((activeStarterRate * (parseFloat(springFertilizer.n || '0') || 0)) / 100).toFixed(1))
-            : 0;
-
-        return (
-            <div className="space-y-6">
-                <div className="border-b border-slate-200 pb-2">
-                    <h3 className="text-lg font-bold text-slate-900">{t('nonIrrigatedHeader', lang)}</h3>
-                </div>
-
-                {starterToggleAndEditorBlock}
-
-                <div className="p-4 md:p-5 border border-slate-200 rounded-xl bg-slate-50/70 space-y-4">
-                    <div>
-                        <h4 className="text-sm font-bold text-slate-900">{t('nonIrrigatedTopdressingHeader', lang)}</h4>
-                        <p className="text-xs text-slate-600 mt-0.5">{t('nonIrrigatedTopdressingDesc', lang)}</p>
-                    </div>
-
-                    <div className="max-w-md">
-                        <label htmlFor="nitrogen-fertilizer-rainfed" className="block text-xs font-medium text-slate-600">
-                            {t('nitrogenFertilizerLabel', lang)}
-                        </label>
-                        <select
-                            id="nitrogen-fertilizer-rainfed"
-                            value={nitrogenFertilizer}
-                            onChange={(e) => setNitrogenFertilizer(e.target.value)}
-                            className="mt-1.5 block w-full px-3 py-2 bg-white text-sm font-medium border border-slate-300 focus:outline-none focus:border-emerald-600 rounded-lg disabled:bg-slate-100"
-                            disabled={readOnly}
-                        >
-                            <option value="ammonium-nitrate">{t('ammoniumNitrate', lang)} (34% N)</option>
-                            <option value="urea">{t('urea', lang)} (46% N)</option>
-                        </select>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 tabular-nums">
-                        <div className="bg-white p-4 rounded-xl border border-slate-200">
-                            <p className="text-xs text-slate-500">{t('nonIrrigatedActiveNormLabel', lang)}</p>
-                            <p className="text-xl font-bold text-slate-900 mt-1">
-                                {nPlan.activeNitrogenKgPerHa} <span className="text-xs font-medium text-slate-500">kg/ha</span>
-                            </p>
-                            <p className="text-xs font-semibold text-emerald-700 mt-0.5">
-                                {t('totalLabel', lang)} {(nPlan.activeNitrogenKgPerHa * area).toFixed(1)} kg
-                            </p>
                         </div>
+                    ) : (
+                        /* Irrigated Fertigation Manual Dosing Workbench */
+                        <>
+                            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-sm text-left border-collapse">
+                                        <thead>
+                                            <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                                                <th className="py-2.5 px-4">{loc === 'uk' ? 'Елемент' : 'Element'}</th>
+                                                <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                                                    {loc === 'uk' ? 'Залишок до ферт.' : 'Remaining Need'}
+                                                </th>
+                                                <th className="py-2.5 px-3">{loc === 'uk' ? 'Добриво' : 'Fertilizer'}</th>
+                                                <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                                                    {loc === 'uk' ? 'Норма за сезон (кг/га)' : 'Season Rate (kg/ha)'}
+                                                </th>
+                                                <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                                                    {loc === 'uk' ? 'Вноситься д.р.' : 'Active (kg/ha)'}
+                                                </th>
+                                                <th className="py-2.5 px-4 text-right whitespace-nowrap">
+                                                    {loc === 'uk' ? 'На поле (кг)' : 'Field Total (kg)'}
+                                                </th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100 tabular-nums">
+                                            {fertRows.map((row) => {
+                                                const postDiff = row.totalActive - row.remaining;
+                                                const isCovered = row.remaining <= 0.5 || postDiff >= -Math.max(5, row.remaining * 0.05);
+                                                return (
+                                                    <tr
+                                                        key={row.key}
+                                                        className={row.physRate > 0 ? 'bg-emerald-50/20' : 'bg-white'}
+                                                    >
+                                                        <td className="py-3 px-4 font-bold whitespace-nowrap">
+                                                            <span className={row.color}>{row.elementLabel}</span>
+                                                        </td>
+                                                        <td className="py-3 px-3 text-right whitespace-nowrap">
+                                                            <span
+                                                                className={`font-semibold ${
+                                                                    row.remaining > 0.5 && !isCovered
+                                                                        ? 'text-rose-700'
+                                                                        : 'text-slate-700'
+                                                                }`}
+                                                            >
+                                                                {formatNum(row.remaining)}
+                                                            </span>
+                                                            <span className="text-xs text-slate-400"> кг/га</span>
+                                                        </td>
+                                                        <td className="py-3 px-3 min-w-[230px]">
+                                                            {row.key === 'nitrogen' ? (
+                                                                <select
+                                                                    value={nitrogenFertilizer}
+                                                                    onChange={(e) => handleNitrogenFertilizerChange(e.target.value)}
+                                                                    disabled={readOnly}
+                                                                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50"
+                                                                >
+                                                                    <option value="">
+                                                                        {loc === 'uk'
+                                                                            ? '— Оберіть азотне добриво —'
+                                                                            : '— Select nitrogen fertilizer —'}
+                                                                    </option>
+                                                                    <option value="ammonium-nitrate">
+                                                                        {t('ammoniumNitrate', lang)} (34% N)
+                                                                    </option>
+                                                                    <option value="urea">
+                                                                        {t('urea', lang)} (46% N)
+                                                                    </option>
+                                                                </select>
+                                                            ) : row.key === 'potassium' ? (
+                                                                <select
+                                                                    value={potassiumFertilizer}
+                                                                    onChange={(e) => handlePotassiumFertilizerChange(e.target.value)}
+                                                                    disabled={readOnly}
+                                                                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50"
+                                                                >
+                                                                    <option value="">
+                                                                        {loc === 'uk'
+                                                                            ? '— Оберіть калійне добриво —'
+                                                                            : '— Select potassium fertilizer —'}
+                                                                    </option>
+                                                                    <option value="potassium-sulfate">
+                                                                        {t('potassiumSulfate', lang)} (52% K₂O)
+                                                                    </option>
+                                                                    <option value="potassium-nitrate">
+                                                                        {t('potassiumNitrate', lang)} (46% K₂O · 13.5% N)
+                                                                    </option>
+                                                                </select>
+                                                            ) : row.key === 'phosphorus' ? (
+                                                                <span className="text-sm font-medium text-slate-800">
+                                                                    {t('phosphoricAcid', lang)}{' '}
+                                                                    <span className="text-xs text-slate-400">(68% P₂O₅)</span>
+                                                                </span>
+                                                            ) : row.key === 'calcium' ? (
+                                                                <span className="text-sm font-medium text-slate-800">
+                                                                    {t('calciumNitrate', lang)}{' '}
+                                                                    <span className="text-xs text-slate-400">(26% CaO · 15.5% N)</span>
+                                                                </span>
+                                                            ) : (
+                                                                <span className="text-sm font-medium text-slate-800">
+                                                                    {t('magnesiumSulfate', lang)}{' '}
+                                                                    <span className="text-xs text-slate-400">(16% MgO)</span>
+                                                                </span>
+                                                            )}
+                                                        </td>
+                                                        <td className="py-3 px-3 text-right w-40">
+                                                            {(() => {
+                                                                const isRowDisabled =
+                                                                    readOnly ||
+                                                                    !setFertigationRates ||
+                                                                    (row.key === 'nitrogen' && !nitrogenFertilizer) ||
+                                                                    (row.key === 'potassium' && !potassiumFertilizer);
+                                                                const suggestedVal = autoFert.suggested[row.key];
+                                                                const isOverridden = Boolean(
+                                                                    effectiveFertRates.manualOverrides?.[row.key]
+                                                                );
+                                                                const canResetAuto =
+                                                                    !readOnly &&
+                                                                    manualMode &&
+                                                                    isOverridden &&
+                                                                    (row.key === 'nitrogen'
+                                                                        ? Boolean(nitrogenFertilizer)
+                                                                        : row.key === 'potassium'
+                                                                          ? Boolean(potassiumFertilizer)
+                                                                          : Boolean(
+                                                                                nitrogenFertilizer ||
+                                                                                    potassiumFertilizer
+                                                                            )) &&
+                                                                    Math.abs(suggestedVal - row.physRate) > 0.05;
+                                                                return (
+                                                                    <>
+                                                                        <input
+                                                                            type="number"
+                                                                            min="0"
+                                                                            step="0.1"
+                                                                            disabled={isRowDisabled}
+                                                                            value={
+                                                                                (row.key === 'nitrogen' &&
+                                                                                    !nitrogenFertilizer) ||
+                                                                                (row.key === 'potassium' &&
+                                                                                    !potassiumFertilizer)
+                                                                                    ? ''
+                                                                                    : row.inputValue
+                                                                            }
+                                                                            onChange={(e) =>
+                                                                                updateFertRate(row.key, e.target.value)
+                                                                            }
+                                                                            placeholder={isRowDisabled ? '—' : '0'}
+                                                                            className="w-28 ml-auto block text-right px-2.5 py-1.5 text-sm font-semibold bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-400"
+                                                                        />
+                                                                        {canResetAuto && (
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() =>
+                                                                                    resetFertRateToAuto(row.key)
+                                                                                }
+                                                                                className="mt-1 ml-auto block text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline whitespace-nowrap tabular-nums"
+                                                                            >
+                                                                                ↺ {loc === 'uk' ? 'Авто' : 'Auto'} (
+                                                                                {formatNum(suggestedVal)})
+                                                                            </button>
+                                                                        )}
+                                                                    </>
+                                                                );
+                                                            })()}
+                                                        </td>
+                                                        <td className="py-3 px-3 text-right whitespace-nowrap">
+                                                            {row.totalActive > 0.05 ? (
+                                                                <div>
+                                                                    <span className="font-bold text-emerald-700">
+                                                                        {formatNum(row.totalActive)}
+                                                                    </span>
+                                                                    <span className="text-xs text-slate-400"> кг/га</span>
+                                                                    {row.secondaryNote && (
+                                                                        <div className="text-[11px] text-slate-500">
+                                                                            {row.secondaryNote}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            ) : (
+                                                                <span className="text-slate-300">—</span>
+                                                            )}
+                                                        </td>
+                                                        <td className="py-3 px-4 text-right whitespace-nowrap font-semibold text-slate-800">
+                                                            {row.physRate > 0 ? (
+                                                                formatNum(row.physRate * fieldArea, 0)
+                                                            ) : (
+                                                                <span className="text-slate-300 font-normal">—</span>
+                                                            )}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
 
-                        <div className="bg-white p-4 rounded-xl border border-emerald-200">
-                            <p className="text-xs text-slate-500">
-                                {t('nonIrrigatedPhysicalRateLabel', lang)} · {nFertLabel} ({nPlan.contentPct}%)
-                            </p>
-                            <p className="text-xl font-bold text-emerald-800 mt-1">
-                                {nPlan.physicalRateKgPerHa.toFixed(1)} <span className="text-xs font-medium text-slate-500">kg/ha</span>
-                            </p>
-                            <p className="text-xs font-semibold text-emerald-700 mt-0.5">
-                                {t('totalLabel', lang)} {(nPlan.physicalRateKgPerHa * area).toFixed(1)} kg
-                            </p>
-                        </div>
-
-                        {starterNSupplied > 0 && (
-                            <div className="bg-white p-4 rounded-xl border border-slate-200">
-                                <p className="text-xs text-slate-500">{t('nonIrrigatedStarterPlusNTotal', lang)}</p>
-                                <p className="text-xl font-bold text-slate-900 mt-1">
-                                    {(starterNSupplied + nPlan.activeNitrogenKgPerHa).toFixed(1)}{' '}
-                                    <span className="text-xs font-medium text-slate-500">kg/ha</span>
-                                </p>
-                                <p className="text-xs text-slate-500 mt-0.5">
-                                    {starterNSupplied} + {nPlan.activeNitrogenKgPerHa} kg/ha N
-                                </p>
+                                {/* Stage Summary Footer */}
+                                <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-600">
+                                        <span className="font-bold text-slate-800">
+                                            {loc === 'uk' ? 'Разом фертигація (д.р., кг/га):' : 'Fertigation total (a.i., kg/ha):'}
+                                        </span>
+                                        <span>N: <strong className="text-slate-900">{formatNum(fertSupplied.N)}</strong></span>
+                                        <span>P₂O₅: <strong className="text-slate-900">{formatNum(fertSupplied.P2O5)}</strong></span>
+                                        <span>K₂O: <strong className="text-slate-900">{formatNum(fertSupplied.K2O)}</strong></span>
+                                        <span>CaO: <strong className="text-slate-900">{formatNum(fertSupplied.CaO)}</strong></span>
+                                        <span>MgO: <strong className="text-slate-900">{formatNum(fertSupplied.MgO)}</strong></span>
+                                    </div>
+                                    <div className="font-semibold text-slate-700">
+                                        {loc === 'uk' ? 'Фіз. вага:' : 'Physical:'}{' '}
+                                        <strong className="text-slate-900">
+                                            {formatNum(totalFertPhysicalKgPerHa, 0)} кг/га
+                                        </strong>
+                                    </div>
+                                </div>
                             </div>
-                        )}
-                    </div>
-                </div>
-            </div>
-        );
-    }
 
-    if (!cultureKey || !getEffectiveSchedule(cultureKey)) {
-        return (
-            <div>
-                <h3 className="text-lg font-bold mb-4 text-slate-900 border-b border-slate-200 pb-2">{t('fertigationProgramHeader', lang)}</h3>
-                <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-4" role="alert">
-                    <p className="font-bold text-sm">{t('noScheduleWarningTitle', lang)}</p>
-                    <p className="text-sm mt-0.5">{t('noScheduleWarningText', lang, { culture: culture })}</p>
-                </div>
-            </div>
-        );
-    }
+                            {/* Weekly Schedule & Chart */}
+                            {fertPlan.weeklyPlan.length > 0 ? (
+                                <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                                    <div className="px-4 py-3 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                                        <h4 className="text-sm font-bold text-slate-900">
+                                            {loc === 'uk'
+                                                ? 'Тижневий розподіл фертигації (кг/га фіз. ваги)'
+                                                : 'Weekly Fertigation Schedule (kg/ha physical)'}
+                                        </h4>
+                                        <div className="inline-flex items-center p-0.5 bg-slate-200/70 rounded-lg text-xs font-semibold">
+                                            <button
+                                                type="button"
+                                                onClick={() => setScheduleTab('table')}
+                                                className={`px-3 py-1 rounded-md transition-colors ${
+                                                    scheduleTab === 'table'
+                                                        ? 'bg-white text-slate-900 shadow-xs'
+                                                        : 'text-slate-600 hover:text-slate-900'
+                                                }`}
+                                            >
+                                                {loc === 'uk' ? 'Таблиця' : 'Table'}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setScheduleTab('chart')}
+                                                className={`px-3 py-1 rounded-md transition-colors ${
+                                                    scheduleTab === 'chart'
+                                                        ? 'bg-white text-slate-900 shadow-xs'
+                                                        : 'text-slate-600 hover:text-slate-900'
+                                                }`}
+                                            >
+                                                {loc === 'uk' ? 'Графік' : 'Chart'}
+                                            </button>
+                                        </div>
+                                    </div>
 
-    if (initialNeeds.every(need => need.norm === 0) && !hasCarryover) {
-         return (
-            <div>
-                <h3 className="text-lg font-bold mb-4 text-slate-900 border-b border-slate-200 pb-2">{t('fertigationProgramHeader', lang)}</h3>
-                {basicDeductionBlock}
-                {springFertilizer.enabled && starterToggleAndEditorBlock}
-                <p className="text-sm text-slate-600">{t('fertigationNotNeeded', lang)}</p>
-            </div>
-        );
-    }
-
-    const nitrogenFertilizerName = nitrogenFertilizer === 'ammonium-nitrate' ? t('ammoniumNitrate', lang) : t('urea', lang);
-    const potassiumFertilizerName = potassiumFertilizer === 'potassium-nitrate' ? t('potassiumNitrate', lang) : t('potassiumSulfate', lang);
-    const chartLabels = [nitrogenFertilizerName, 'Ортофосфорна к-та', potassiumFertilizerName, 'Нітрат кальцію', 'Сульфат магнію'];
-    if (lang === 'en') {
-        chartLabels[1] = 'Orthophosphoric acid';
-        chartLabels[2] = potassiumFertilizerName;
-        chartLabels[3] = 'Calcium nitrate';
-        chartLabels[4] = 'Magnesium sulfate';
-    }
-
-    const rateTooltipText = t('springFertilizerRateTooltip', lang, { percent: springFertilizer.kCompensation || 50 });
-
-    return (
-        <div>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 border-b border-slate-200 pb-2">
-                <h3 className="text-lg font-bold text-slate-900">{t('fertigationProgramHeader', lang)}</h3>
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="text-slate-600 tabular-nums">
-                        {t('settingsActiveRatioLabel', lang)}: <strong className="text-slate-900">1 : {cultureParams.calciumFactor} : {cultureParams.magnesiumFactor}</strong>
-                    </span>
-                    {!readOnly && onOpenSettings && (
-                        <button
-                            type="button"
-                            onClick={onOpenSettings}
-                            className="text-emerald-700 hover:text-emerald-800 font-semibold underline underline-offset-2"
-                        >
-                            {t('settingsConfigureLink', lang)}
-                        </button>
+                                    {scheduleTab === 'table' ? (
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full text-xs text-left border-collapse tabular-nums">
+                                                <thead>
+                                                    <tr className="border-b border-slate-200 bg-slate-50/40 text-slate-500 font-semibold">
+                                                        <th className="py-2.5 px-4 whitespace-nowrap">
+                                                            {loc === 'uk' ? 'Тиждень' : 'Week'}
+                                                        </th>
+                                                        {formData.sowingDate && (
+                                                            <th className="py-2.5 px-3 whitespace-nowrap">
+                                                                {loc === 'uk' ? 'Дати' : 'Dates'}
+                                                            </th>
+                                                        )}
+                                                        <th className="py-2.5 px-3 text-right">{nFertName}</th>
+                                                        <th className="py-2.5 px-3 text-right">{t('phosphoricAcid', lang)}</th>
+                                                        <th className="py-2.5 px-3 text-right">{kFertName}</th>
+                                                        <th className="py-2.5 px-3 text-right">{t('calciumNitrate', lang)}</th>
+                                                        <th className="py-2.5 px-4 text-right">{t('magnesiumSulfate', lang)}</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-slate-100">
+                                                    {fertPlan.weeklyPlan.map((w: any) => (
+                                                        <tr key={w.week} className="hover:bg-slate-50/60">
+                                                            <td className="py-2 px-4 font-bold text-slate-800 whitespace-nowrap">
+                                                                {loc === 'uk' ? `Тиждень ${w.week}` : `Week ${w.week}`}
+                                                            </td>
+                                                            {formData.sowingDate && (
+                                                                <td className="py-2 px-3 text-slate-500 whitespace-nowrap">
+                                                                    {getWeekDateRange(formData.sowingDate, w.week, lang)}
+                                                                </td>
+                                                            )}
+                                                            <td className="py-2 px-3 text-right text-slate-800">
+                                                                {w.nitrogen > 0.05 ? formatNum(w.nitrogen) : '—'}
+                                                            </td>
+                                                            <td className="py-2 px-3 text-right text-slate-800">
+                                                                {w.phosphorus > 0.05 ? formatNum(w.phosphorus) : '—'}
+                                                            </td>
+                                                            <td className="py-2 px-3 text-right text-slate-800">
+                                                                {w.potassium > 0.05 ? formatNum(w.potassium) : '—'}
+                                                            </td>
+                                                            <td className="py-2 px-3 text-right text-slate-800">
+                                                                {w.calcium > 0.05 ? formatNum(w.calcium) : '—'}
+                                                            </td>
+                                                            <td className="py-2 px-4 text-right text-slate-800">
+                                                                {w.magnesium > 0.05 ? formatNum(w.magnesium) : '—'}
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                                <tfoot>
+                                                    <tr className="border-t border-slate-200 bg-slate-50 font-bold text-slate-900">
+                                                        <td className="py-2.5 px-4" colSpan={formData.sowingDate ? 2 : 1}>
+                                                            {loc === 'uk' ? 'Всього (кг/га)' : 'Total (kg/ha)'}
+                                                        </td>
+                                                        <td className="py-2.5 px-3 text-right">{formatNum(nRatePhys)}</td>
+                                                        <td className="py-2.5 px-3 text-right">{formatNum(pRatePhys)}</td>
+                                                        <td className="py-2.5 px-3 text-right">{formatNum(kRatePhys)}</td>
+                                                        <td className="py-2.5 px-3 text-right">{formatNum(caRatePhys)}</td>
+                                                        <td className="py-2.5 px-4 text-right">{formatNum(mgRatePhys)}</td>
+                                                    </tr>
+                                                </tfoot>
+                                            </table>
+                                        </div>
+                                    ) : (
+                                        <div className="p-4">
+                                            <FertigationChart
+                                                data={fertPlan.weeklyPlan as any}
+                                                labels={chartLabels}
+                                                fieldArea={fieldArea}
+                                                lang={lang}
+                                                sowingDate={formData.sowingDate}
+                                            />
+                                        </div>
+                                    )}
+                                </div>
+                            ) : (
+                                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/50 px-4 py-6 text-center text-xs text-slate-500">
+                                    {loc === 'uk'
+                                        ? 'Оберіть азотне та/або калійне добриво у таблиці вище, щоб автоматично розрахувати сезонні норми та сформувати тижневий графік.'
+                                        : 'Select nitrogen and/or potassium fertilizers above to auto-calculate seasonal rates and generate the weekly schedule.'}
+                                </div>
+                            )}
+                        </>
                     )}
                 </div>
-            </div>
-            
-            {basicDeductionBlock}
-
-            {starterToggleAndEditorBlock}
-
-            <div className="mb-6 p-4 border border-slate-200 rounded-xl bg-slate-50/70 space-y-3">
-                <h4 className="text-sm font-bold text-slate-900">{t('fertigationFertilizersChoiceHeader', lang)}</h4>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                        <label htmlFor="nitrogen-fertilizer" className="block text-xs font-medium text-slate-600">{t('nitrogenFertilizerLabel', lang)}</label>
-                        <select id="nitrogen-fertilizer" value={nitrogenFertilizer} onChange={(e) => setNitrogenFertilizer(e.target.value)} className="mt-1.5 block w-full px-3 py-2 bg-white text-sm border border-slate-300 focus:outline-none focus:border-emerald-600 rounded-lg disabled:bg-slate-100" disabled={readOnly}>
-                            <option value="ammonium-nitrate">{t('ammoniumNitrate', lang)}</option>
-                            <option value="urea">{t('urea', lang)}</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label htmlFor="potassium-fertilizer" className="block text-xs font-medium text-slate-600">{t('potassiumFertilizerLabel', lang)}</label>
-                        <select
-                            id="potassium-fertilizer"
-                            value={potassiumFertilizer}
-                            onChange={(e) => setPotassiumFertilizer?.(e.target.value)}
-                            className="mt-1.5 block w-full px-3 py-2 bg-white text-sm border border-slate-300 focus:outline-none focus:border-emerald-600 rounded-lg disabled:bg-slate-100"
-                            disabled={readOnly || !setPotassiumFertilizer}
-                        >
-                            <option value="potassium-sulfate">{t('potassiumSulfate', lang)} (52% K₂O)</option>
-                            <option value="potassium-nitrate">{t('potassiumNitrate', lang)} (46% K₂O · 13.5% N)</option>
-                        </select>
-                    </div>
-                </div>
-                {potassiumFertilizer === 'potassium-nitrate' && (
-                    <p className="text-xs text-emerald-700 font-medium">{t('potassiumNitrateNote', lang)}</p>
-                )}
-            </div>
-
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-3">
-                 <h4 className="text-base font-bold text-slate-900">{t('weeklyPlanHeader', lang)}</h4>
-                 <button type="button" onClick={() => setIsCompatibilityModalOpen(true)} className="flex-shrink-0 inline-flex items-center gap-2 bg-white text-emerald-700 border border-emerald-200 font-semibold py-2 px-3.5 rounded-lg hover:bg-emerald-50 transition-colors text-xs whitespace-nowrap">
-                     <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" /></svg>
-                     <span>{t('compatibilityTableButton', lang)}</span>
-                 </button>
-            </div>
-
-
-            {weeklyPlan && weeklyPlan.length > 0 ? (
-                <FertigationChart data={weeklyPlan} labels={chartLabels} fieldArea={area} lang={lang} sowingDate={formData.sowingDate} />
-            ) : (
-                <div className="text-center py-8 bg-slate-50 rounded-xl border border-slate-200">
-                    <p className="text-slate-600 text-sm">Немає даних для побудови графіка.</p>
-                </div>
             )}
 
-            <div className="mt-6">
-                 <h4 className="text-sm font-bold mb-3 text-slate-900">{t('totalForSeasonHeader', lang)}</h4>
-                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 tabular-nums">
-                     {[
-                         { label: chartLabels[0], value: totals.nitrogen },
-                         { label: chartLabels[1], value: totals.phosphorus },
-                         { label: chartLabels[2], value: totals.potassium },
-                         { label: chartLabels[3], value: totals.calcium },
-                         { label: chartLabels[4], value: totals.magnesium },
-                     ].map(item => (
-                        <div key={item.label} className="bg-slate-50/70 p-3.5 rounded-xl border border-slate-200">
-                            <p className="text-xs text-slate-500 truncate" title={item.label}>{item.label}</p>
-                            <p className="text-xl font-bold text-slate-900 mt-1">{item.value.toFixed(1)} <span className="text-xs font-medium text-slate-500">kg/ha</span></p>
-                            <p className="text-xs font-semibold text-emerald-700 mt-0.5">{t('totalLabel', lang)} {(item.value * area).toFixed(1)} kg</p>
-                        </div>
-                     ))}
-                 </div>
-            </div>
-            <CompatibilityModal isOpen={isCompatibilityModalOpen} onClose={() => setIsCompatibilityModalOpen(false)} nitrogenFertilizerName={nitrogenFertilizerName} potassiumFertilizerName={potassiumFertilizerName} lang={lang} />
+            <CompatibilityModal
+                isOpen={isCompatibilityModalOpen}
+                onClose={() => setIsCompatibilityModalOpen(false)}
+                nitrogenFertilizerName={nFertName}
+                potassiumFertilizerName={kFertName}
+                lang={lang}
+            />
+
+            <AddCatalogFertilizerModal
+                isOpen={isAddStarterModalOpen}
+                onClose={() => setIsAddStarterModalOpen(false)}
+                onSaved={(newItem) => {
+                    setCatalog(loadCatalogFromStorage());
+                    const next: SpringFertilizer = {
+                        ...springFertilizer,
+                        enabled: true,
+                        catalogId: newItem.id,
+                        name: newItem.name,
+                        n: String(newItem.composition.n || 0),
+                        p: String(newItem.composition.p2o5 || 0),
+                        k: String(newItem.composition.k2o || 0),
+                        ca: String(newItem.composition.cao || 0),
+                        mg: String(newItem.composition.mgo || 0),
+                        isManualRate: false,
+                    };
+                    setSpringFertilizer(next);
+                    setSpringFertilizerRate(computeStarterAuto(next).rate);
+                    setIsAddStarterModalOpen(false);
+                }}
+                role="starter"
+                initialComposition={{
+                    n: parseFloat(springFertilizer.n || '0') || 0,
+                    p2o5: parseFloat(springFertilizer.p || '0') || 0,
+                    k2o: parseFloat(springFertilizer.k || '0') || 0,
+                    cao: parseFloat(springFertilizer.ca || '0') || 0,
+                    mgo: parseFloat(springFertilizer.mg || '0') || 0,
+                }}
+                mandatoryReason={addStarterModalReason}
+                lang={lang}
+            />
         </div>
     );
 };

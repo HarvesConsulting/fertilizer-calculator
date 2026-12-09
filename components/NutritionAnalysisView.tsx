@@ -9,6 +9,7 @@ import type {
   FertilizerCatalogItem,
   FertilizerPriceItem,
   FertilizerStockItem,
+  FertigationManualRates,
   FormData,
   NutrientNeeds,
   PriceParseTarget,
@@ -67,6 +68,8 @@ export interface ActiveAnalysisSystem {
   nitrogenFertilizer: string;
   potassiumFertilizer?: string;
   springFertilizerRate: number | null;
+  fertigationRates?: FertigationManualRates;
+  manualMode?: boolean;
   fertigationRatios?: {
     calciumFactor: number;
     magnesiumFactor: number;
@@ -207,11 +210,12 @@ function getComplexDisplayName(
 
 function computeEffectiveComplexRate(
   complex: ComplexFertilizer | undefined,
-  displayNeeds: NutrientNeeds[]
+  displayNeeds: NutrientNeeds[],
+  manualMode = false
 ): number {
   if (!complex?.enabled) return 0;
   const savedRate = parseFloat(complex.rate || '0');
-  if (complex.isManualRate) return savedRate > 0 ? savedRate : 0;
+  if (manualMode || complex.isManualRate) return savedRate > 0 ? savedRate : 0;
   if (savedRate > 0) return savedRate;
   return calculateBasicComplexAutoRate(complex, displayNeeds);
 }
@@ -360,9 +364,11 @@ export function extractSystemBreakdown(
     }
   }
 
+  const isManualMode = Boolean(sys.manualMode);
+
   if (showBasic) {
     let finalNeeds = displayNeeds;
-    const complexRate = computeEffectiveComplexRate(sys.complexFertilizer, displayNeeds);
+    const complexRate = computeEffectiveComplexRate(sys.complexFertilizer, displayNeeds, isManualMode);
     if (sys.complexFertilizer?.enabled && complexRate > 0) {
       const { n, p2o5, k2o, cao, mg, catalogId, name } = sys.complexFertilizer;
       const complexId = catalogId || matchComplexCatalogId(n, p2o5, k2o);
@@ -405,25 +411,44 @@ export function extractSystemBreakdown(
       });
     }
 
-    finalNeeds.forEach((need) => {
-      if (need.element === 'Меліорант' || need.norm <= 0) return;
+    const simpleElements: ('P2O5' | 'K2O' | 'CaO' | 'MgO')[] = ['P2O5', 'K2O', 'CaO', 'MgO'];
+    simpleElements.forEach((element) => {
+      const needObj = finalNeeds.find((n) => n.element === element);
+      const needNorm = needObj?.norm ?? 0;
       const hasExplicitSelection =
-        sys.basicFertilizers && Object.prototype.hasOwnProperty.call(sys.basicFertilizers, need.element);
-      const selectionObj = hasExplicitSelection ? sys.basicFertilizers[need.element] : undefined;
+        sys.basicFertilizers && Object.prototype.hasOwnProperty.call(sys.basicFertilizers, element);
+      const selectionObj = hasExplicitSelection ? sys.basicFertilizers[element] : undefined;
       if (selectionObj?.skipBasic) return;
-      const selectedPct = hasExplicitSelection
-        ? selectionObj?.selectedFertilizer || ''
-        : DEFAULT_SIMPLE_FERTILIZERS[need.element] || '';
-      const pctNum = parseFloat(selectedPct);
-      if (!pctNum || pctNum <= 0) return;
-      const hasManualRate = Boolean(selectionObj && selectionObj.manualRate !== undefined);
-      const fertRate = hasManualRate
-        ? Math.max(0, selectionObj?.manualRate ?? 0)
-        : Math.round((need.norm / pctNum) * 100);
-      if (fertRate <= 0) return;
-      const targetSupplied = hasManualRate ? fertRate * (pctNum / 100) : need.norm;
-      const fertId = selectionObj?.catalogId || mapSimpleFertilizerId(need.element, selectedPct);
-      const simpleObj = (SIMPLE_FERTILIZERS[need.element] || []).find(
+
+      let selectedPct = '';
+      let fertRate = 0;
+      let targetSupplied = 0;
+      let isDefaultUsed = false;
+
+      if (isManualMode) {
+        selectedPct = selectionObj?.selectedFertilizer || '';
+        const pctNum = parseFloat(selectedPct);
+        fertRate = Math.max(0, selectionObj?.manualRate ?? 0);
+        if (!pctNum || pctNum <= 0 || fertRate <= 0) return;
+        targetSupplied = fertRate * (pctNum / 100);
+      } else {
+        if (needNorm <= 0) return;
+        selectedPct = hasExplicitSelection
+          ? selectionObj?.selectedFertilizer || ''
+          : DEFAULT_SIMPLE_FERTILIZERS[element] || '';
+        const pctNum = parseFloat(selectedPct);
+        if (!pctNum || pctNum <= 0) return;
+        const hasManualRate = Boolean(selectionObj && selectionObj.manualRate !== undefined);
+        fertRate = hasManualRate
+          ? Math.max(0, selectionObj?.manualRate ?? 0)
+          : Math.round((needNorm / pctNum) * 100);
+        if (fertRate <= 0) return;
+        targetSupplied = hasManualRate ? fertRate * (pctNum / 100) : needNorm;
+        isDefaultUsed = !hasExplicitSelection;
+      }
+
+      const fertId = selectionObj?.catalogId || mapSimpleFertilizerId(element, selectedPct);
+      const simpleObj = (SIMPLE_FERTILIZERS[element] || []).find(
         (f) => String(f.value) === selectedPct
       );
       const catalogMatchedName = fertId ? catalogNameById.get(fertId) : undefined;
@@ -432,32 +457,31 @@ export function extractSystemBreakdown(
         (selectionObj?.fertilizerName ? `${selectionObj.fertilizerName} (${selectedPct}%)` : undefined) ||
         (simpleObj
           ? `${simpleObj.label[lang]} (${selectedPct}%)`
-          : `${need.element} (${selectedPct}%)`);
-      const isDefaultUsed = !hasExplicitSelection;
+          : `${element} (${selectedPct}%)`);
       entries.push({
-        key: `basic-${need.element}`,
+        key: `basic-${element}`,
         fertilizerId: fertId,
         fallbackName: fallbackLabel,
         stage: 'basic',
         stageLabel: loc === 'uk' ? 'Основне внесення' : 'Basic Application',
         rateKgPerHa: fertRate,
         note: isDefaultUsed
-          ? `${need.element} · автовибір за замовчуванням`
-          : `${need.element} (${Math.round(targetSupplied * 10) / 10} кг д.р./га)`,
+          ? `${element} · автовибір за замовчуванням`
+          : `${element} (${Math.round(targetSupplied * 10) / 10} кг д.р./га)`,
       });
-      if (need.element === 'P2O5') {
+      if (element === 'P2O5') {
         suppliedActive.P2O5 += targetSupplied;
         basicSuppliedActive.P2O5 += targetSupplied;
       }
-      if (need.element === 'K2O') {
+      if (element === 'K2O') {
         suppliedActive.K2O += targetSupplied;
         basicSuppliedActive.K2O += targetSupplied;
       }
-      if (need.element === 'CaO') {
+      if (element === 'CaO') {
         suppliedActive.CaO += targetSupplied;
         basicSuppliedActive.CaO += targetSupplied;
       }
-      if (need.element === 'MgO') {
+      if (element === 'MgO') {
         suppliedActive.MgO += targetSupplied;
         basicSuppliedActive.MgO += targetSupplied;
       }
@@ -470,32 +494,32 @@ export function extractSystemBreakdown(
             suppliedActive.N += addN;
             basicSuppliedActive.N += addN;
           }
-          if (need.element !== 'P2O5' && catItem.composition.p2o5 > 0) {
+          if (element !== 'P2O5' && catItem.composition.p2o5 > 0) {
             const addP = fertRate * (catItem.composition.p2o5 / 100);
             suppliedActive.P2O5 += addP;
             basicSuppliedActive.P2O5 += addP;
           }
-          if (need.element !== 'K2O' && catItem.composition.k2o > 0) {
+          if (element !== 'K2O' && catItem.composition.k2o > 0) {
             const addK = fertRate * (catItem.composition.k2o / 100);
             suppliedActive.K2O += addK;
             basicSuppliedActive.K2O += addK;
           }
-          if (need.element !== 'CaO' && catItem.composition.cao > 0) {
+          if (element !== 'CaO' && catItem.composition.cao > 0) {
             const addCa = fertRate * (catItem.composition.cao / 100);
             suppliedActive.CaO += addCa;
             basicSuppliedActive.CaO += addCa;
           }
-          if (need.element !== 'MgO' && catItem.composition.mgo > 0) {
+          if (element !== 'MgO' && catItem.composition.mgo > 0) {
             const addMg = fertRate * (catItem.composition.mgo / 100);
             suppliedActive.MgO += addMg;
             basicSuppliedActive.MgO += addMg;
           }
         }
-      } else if (need.element === 'P2O5' && selectedPct === '52') {
+      } else if (element === 'P2O5' && selectedPct === '52') {
         const addN = fertRate * 0.12;
         suppliedActive.N += addN;
         basicSuppliedActive.N += addN;
-      } else if (need.element === 'CaO' && selectedPct === '26') {
+      } else if (element === 'CaO' && selectedPct === '26') {
         const addN = fertRate * 0.155;
         suppliedActive.N += addN;
         basicSuppliedActive.N += addN;
@@ -520,13 +544,15 @@ export function extractSystemBreakdown(
   const hasBasicCarryover = basicCarryover.K2O > 0 || basicCarryover.CaO > 0 || basicCarryover.MgO > 0;
   const isNonIrrigated = isNonIrrigatedTopdressingCrop(formData.culture);
 
-  // 2a. Starter Fertilizer (for full/fertigation modes, or basic-only mode with carryover)
+  // 2a. Starter Fertilizer (for full/fertigation modes, or basic-only mode)
   let effectiveStarterRate = sys.springFertilizerRate;
   const shouldProcessStarter =
     Boolean(sys.springFertilizer?.enabled) &&
-    (showFertigation || hasBasicCarryover || (sys.springFertilizerRate ?? 0) > 0);
+    (isManualMode
+      ? (sys.springFertilizerRate ?? 0) > 0
+      : showFertigation || hasBasicCarryover || (sys.springFertilizerRate ?? 0) > 0);
 
-  if (shouldProcessStarter && !effectiveStarterRate) {
+  if (!isManualMode && shouldProcessStarter && !effectiveStarterRate) {
     const remK = effectiveFertigationNeeds.find((n) => n.element === 'K2O')?.norm ?? 0;
     const fallbackK = isNonIrrigated
       ? (results.fertigation.find((n) => n.element === 'K2O')?.norm ?? 0)
@@ -549,19 +575,7 @@ export function extractSystemBreakdown(
       (starterId ? catalogNameById.get(starterId) : undefined) ||
       name ||
       getComplexDisplayName(n, p, k, 'starter', starterId, catalogNameById, loc);
-    const hasK = (parseFloat(k || '0') || 0) > 0;
-    const carryoverParts: string[] = [];
-    if (basicCarryover.K2O > 0) carryoverParts.push(`K₂O +${basicCarryover.K2O}`);
-    if (basicCarryover.CaO > 0) carryoverParts.push(`CaO +${basicCarryover.CaO}`);
-    if (basicCarryover.MgO > 0) carryoverParts.push(`MgO +${basicCarryover.MgO}`);
-    const baseNote =
-      showFertigation && hasK
-        ? `Компенсація K₂O ${sys.springFertilizer.kCompensation ?? 50}%`
-        : `NPK ${n || 0}-${p || 0}-${k || 0}`;
-    const note =
-      carryoverParts.length > 0
-        ? `${baseNote} · перенесено з основного: ${carryoverParts.join(', ')} кг/га`
-        : baseNote;
+    const baseNote = `NPK ${n || 0}-${p || 0}-${k || 0}`;
     entries.push({
       key: 'starter-spring',
       fertilizerId: starterId,
@@ -569,7 +583,7 @@ export function extractSystemBreakdown(
       stage: 'starter',
       stageLabel: loc === 'uk' ? 'Стартове внесення' : 'Starter Application',
       rateKgPerHa: effectiveStarterRate,
-      note,
+      note: baseNote,
     });
     suppliedActive.N += effectiveStarterRate * (parseFloat(n || '0') / 100);
     suppliedActive.P2O5 += effectiveStarterRate * (parseFloat(p || '0') / 100);
@@ -583,22 +597,28 @@ export function extractSystemBreakdown(
     const cultureKey = isNonIrrigated ? undefined : findScheduleKeyForCulture(formData.culture);
 
     if (isNonIrrigated) {
-      const nPlan = calculateNonIrrigatedNitrogenPlan(sys.nitrogenFertilizer);
-      entries.push({
-        key: 'topdress-n',
-        fertilizerId: nPlan.fertilizerId,
-        fallbackName: nPlan.fertilizerId === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang),
-        stage: 'fertigation',
-        stageLabel:
-          loc === 'uk'
-            ? 'Азотне підживлення'
-            : loc === 'es'
-              ? 'Cobertera de nitrógeno'
-              : 'Nitrogen Topdressing',
-        rateKgPerHa: nPlan.physicalRateKgPerHa,
-        note: `50 кг/га д.р. N (${nPlan.contentPct}%)`,
-      });
-      suppliedActive.N += nPlan.activeNitrogenKgPerHa;
+      const useManualTopdress = isManualMode || sys.fertigationRates !== undefined;
+      const nPlan = calculateNonIrrigatedNitrogenPlan(
+        sys.nitrogenFertilizer,
+        useManualTopdress ? (sys.fertigationRates?.nitrogen ?? 0) : undefined
+      );
+      if (nPlan.physicalRateKgPerHa > 0.05) {
+        entries.push({
+          key: 'topdress-n',
+          fertilizerId: nPlan.fertilizerId,
+          fallbackName: nPlan.fertilizerId === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang),
+          stage: 'fertigation',
+          stageLabel:
+            loc === 'uk'
+              ? 'Азотне підживлення'
+              : loc === 'es'
+                ? 'Cobertera de nitrógeno'
+                : 'Nitrogen Topdressing',
+          rateKgPerHa: nPlan.physicalRateKgPerHa,
+          note: `${nPlan.activeNitrogenKgPerHa} кг/га д.р. N (${nPlan.contentPct}%)`,
+        });
+        suppliedActive.N += nPlan.activeNitrogenKgPerHa;
+      }
     } else if (cultureParams && cultureKey) {
       const kId = sys.potassiumFertilizer === 'potassium-nitrate' ? 'potassium-nitrate' : 'potassium-sulfate';
       const kFallback = kId === 'potassium-nitrate' ? t('potassiumNitrate', lang) : t('potassiumSulfate', lang);
@@ -612,6 +632,8 @@ export function extractSystemBreakdown(
         potassiumFertilizer: kId,
         manualRate: effectiveStarterRate ?? null,
         basicCarryover,
+        manualFertigationRates: isManualMode ? (sys.fertigationRates || {}) : sys.fertigationRates,
+        manualMode: isManualMode,
       });
 
       const nId = sys.nitrogenFertilizer === 'urea' ? 'urea' : 'ammonium-nitrate';
@@ -662,13 +684,21 @@ export function extractSystemBreakdown(
         }
       });
 
-      plan.adjustedNeeds.forEach((n) => {
-        if (n.element === 'N') suppliedActive.N += n.norm;
-        if (n.element === 'P2O5') suppliedActive.P2O5 += n.norm;
-        if (n.element === 'K2O') suppliedActive.K2O += n.norm;
-        if (n.element === 'CaO') suppliedActive.CaO += n.norm;
-        if (n.element === 'MgO') suppliedActive.MgO += n.norm;
-      });
+      if (isManualMode || sys.fertigationRates !== undefined) {
+        suppliedActive.N += plan.suppliedActive.N;
+        suppliedActive.P2O5 += plan.suppliedActive.P2O5;
+        suppliedActive.K2O += plan.suppliedActive.K2O;
+        suppliedActive.CaO += plan.suppliedActive.CaO;
+        suppliedActive.MgO += plan.suppliedActive.MgO;
+      } else {
+        plan.adjustedNeeds.forEach((n) => {
+          if (n.element === 'N') suppliedActive.N += n.norm;
+          if (n.element === 'P2O5') suppliedActive.P2O5 += n.norm;
+          if (n.element === 'K2O') suppliedActive.K2O += n.norm;
+          if (n.element === 'CaO') suppliedActive.CaO += n.norm;
+          if (n.element === 'MgO') suppliedActive.MgO += n.norm;
+        });
+      }
 
       plan.weeklyPlan.forEach((w: any) => {
         if (!w) return;
@@ -798,9 +828,11 @@ export function savedReportToAnalysisSystem(
       enabled: false,
       kCompensation: 50,
     },
-    nitrogenFertilizer: rep.nitrogenFertilizer || 'ammonium-nitrate',
-    potassiumFertilizer: rep.potassiumFertilizer || 'potassium-sulfate',
+    nitrogenFertilizer: rep.manualMode ? (rep.nitrogenFertilizer ?? '') : (rep.nitrogenFertilizer || 'ammonium-nitrate'),
+    potassiumFertilizer: rep.manualMode ? (rep.potassiumFertilizer ?? '') : (rep.potassiumFertilizer || 'potassium-sulfate'),
     springFertilizerRate: rep.springFertilizerRate ?? null,
+    fertigationRates: rep.fertigationRates,
+    manualMode: rep.manualMode,
     fertigationRatios: rep.fertigationRatios,
   };
 }
@@ -1115,8 +1147,9 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
               : 0
             : (effectiveFertigationNeeds.find((f) => f.element === el)?.norm ?? 0)
           : 0;
-        const totalDemand =
-          showBasicForSys && showFertForSys
+        const totalDemand = sys.manualMode
+          ? Math.round((basicNeed + rawFertNeed) * 10) / 10
+          : showBasicForSys && showFertForSys
             ? Math.round(Math.max(basicNeed + fertNeed, rawFertNeed) * 10) / 10
             : Math.round((basicNeed + fertNeed) * 10) / 10;
         const supplied =

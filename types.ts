@@ -53,6 +53,7 @@ export type BasicFertilizerSelections = {
         catalogId?: string;
         fertilizerName?: string;
         manualRate?: number | null;
+        isManualRate?: boolean;
         skipBasic?: boolean;
     };
 };
@@ -80,6 +81,22 @@ export interface SpringFertilizer {
     kCompensation?: number;
     catalogId?: string;
     name?: string;
+    isManualRate?: boolean;
+}
+
+export interface FertigationManualRates {
+    nitrogen?: number | null;
+    phosphorus?: number | null;
+    potassium?: number | null;
+    calcium?: number | null;
+    magnesium?: number | null;
+    manualOverrides?: {
+        nitrogen?: boolean;
+        phosphorus?: boolean;
+        potassium?: boolean;
+        calcium?: boolean;
+        magnesium?: boolean;
+    };
 }
 
 export interface SavedReport {
@@ -95,6 +112,8 @@ export interface SavedReport {
   selectedAmendment: string;
   complexFertilizer?: ComplexFertilizer;
   springFertilizerRate?: number | null;
+  fertigationRates?: FertigationManualRates;
+  manualMode?: boolean;
   fertigationRatios?: {
     calciumFactor: number;
     magnesiumFactor: number;

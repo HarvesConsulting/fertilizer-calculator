@@ -9,6 +9,7 @@ import type {
     ComplexFertilizer,
     BasicFertilizerSelections,
     FertilizerCatalogItem,
+    FertigationManualRates,
     FormData,
 } from '../types';
 
@@ -88,6 +89,7 @@ export const calculateBasicSuppliedNutrients = ({
     complexFertilizer,
     basicFertilizers = {},
     catalog,
+    manualMode = false,
 }: {
     basicNeeds: NutrientNeeds[];
     formData: Partial<FormData>;
@@ -95,6 +97,7 @@ export const calculateBasicSuppliedNutrients = ({
     complexFertilizer?: ComplexFertilizer;
     basicFertilizers?: BasicFertilizerSelections;
     catalog?: FertilizerCatalogItem[];
+    manualMode?: boolean;
 }): SuppliedNutrients => {
     const supplied: SuppliedNutrients = { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
     const phVal = parseFloat(formData.ph || '7.0');
@@ -107,6 +110,10 @@ export const calculateBasicSuppliedNutrients = ({
             const amendRateTons = Math.round((7 - phVal) * 5);
             const caFromAmend = effect.calcium * amendRateTons;
             const mgFromAmend = effect.magnesium * amendRateTons;
+            if (manualMode) {
+                supplied.CaO += caFromAmend;
+                supplied.MgO += mgFromAmend;
+            }
             displayNeeds = displayNeeds.map(need => {
                 if (need.element === 'CaO') return { ...need, norm: Math.round(Math.max(0, need.norm - caFromAmend)) };
                 if (need.element === 'MgO') return { ...need, norm: Math.round(Math.max(0, need.norm - mgFromAmend)) };
@@ -120,7 +127,7 @@ export const calculateBasicSuppliedNutrients = ({
     if (complexFertilizer?.enabled) {
         const parsedManual = parseFloat(complexFertilizer.rate || '0');
         let rate = !isNaN(parsedManual) && parsedManual > 0 ? parsedManual : 0;
-        if (!complexFertilizer.isManualRate && rate <= 0) {
+        if (!manualMode && !complexFertilizer.isManualRate && rate <= 0) {
             rate = calculateBasicComplexAutoRate(complexFertilizer, displayNeeds);
         }
 
@@ -148,44 +155,71 @@ export const calculateBasicSuppliedNutrients = ({
     }
 
     let resolvedCatalog: FertilizerCatalogItem[] | null = catalog || null;
+    const simpleElements: ('P2O5' | 'K2O' | 'CaO' | 'MgO')[] = ['P2O5', 'K2O', 'CaO', 'MgO'];
 
-    finalNeeds.forEach(need => {
-        if (need.element === 'Меліорант' || need.norm <= 0) return;
-        const hasExplicitSelection = Object.prototype.hasOwnProperty.call(basicFertilizers, need.element);
-        const sel = hasExplicitSelection ? basicFertilizers[need.element] : undefined;
+    simpleElements.forEach(element => {
+        const need = finalNeeds.find(n => n.element === element);
+        const needNorm = need?.norm ?? 0;
+        const hasExplicitSelection = Object.prototype.hasOwnProperty.call(basicFertilizers, element);
+        const sel = hasExplicitSelection ? basicFertilizers[element] : undefined;
         if (sel?.skipBasic) return;
+
+        if (manualMode) {
+            const selectedPct = sel?.selectedFertilizer || '';
+            const pctNum = parseFloat(selectedPct);
+            const fertRate = Math.max(0, sel?.manualRate ?? 0);
+            if (!pctNum || pctNum <= 0 || fertRate <= 0) return;
+
+            const targetSupplied = fertRate * (pctNum / 100);
+            supplied[element] += targetSupplied;
+
+            if (sel?.catalogId) {
+                if (!resolvedCatalog) resolvedCatalog = loadCatalogFromStorage();
+                const catItem = resolvedCatalog.find(c => c.id === sel.catalogId);
+                if (catItem) {
+                    if (catItem.composition.n > 0) supplied.N += fertRate * (catItem.composition.n / 100);
+                    if (element !== 'P2O5' && catItem.composition.p2o5 > 0) supplied.P2O5 += fertRate * (catItem.composition.p2o5 / 100);
+                    if (element !== 'K2O' && catItem.composition.k2o > 0) supplied.K2O += fertRate * (catItem.composition.k2o / 100);
+                    if (element !== 'CaO' && catItem.composition.cao > 0) supplied.CaO += fertRate * (catItem.composition.cao / 100);
+                    if (element !== 'MgO' && catItem.composition.mgo > 0) supplied.MgO += fertRate * (catItem.composition.mgo / 100);
+                }
+            } else if (element === 'P2O5' && selectedPct === '52') {
+                supplied.N += fertRate * 0.12;
+            } else if (element === 'CaO' && selectedPct === '26') {
+                supplied.N += fertRate * 0.155;
+            }
+            return;
+        }
+
+        if (needNorm <= 0) return;
         const selectedPct = hasExplicitSelection
             ? (sel?.selectedFertilizer || '')
-            : (DEFAULT_SIMPLE_BASIC_FERTILIZERS[need.element] || '');
+            : (DEFAULT_SIMPLE_BASIC_FERTILIZERS[element] || '');
         const pctNum = parseFloat(selectedPct);
         if (!pctNum || pctNum <= 0) return;
 
         const hasManualRate = sel && sel.manualRate !== undefined;
         const fertRate = hasManualRate
             ? Math.max(0, sel.manualRate ?? 0)
-            : Math.round((need.norm / pctNum) * 100);
+            : Math.round((needNorm / pctNum) * 100);
         if (fertRate <= 0) return;
 
-        const targetSupplied = hasManualRate ? fertRate * (pctNum / 100) : need.norm;
-
-        if (need.element === 'P2O5') supplied.P2O5 += targetSupplied;
-        if (need.element === 'K2O') supplied.K2O += targetSupplied;
-        if (need.element === 'CaO') supplied.CaO += targetSupplied;
-        if (need.element === 'MgO') supplied.MgO += targetSupplied;
+        const targetSupplied = hasManualRate ? fertRate * (pctNum / 100) : needNorm;
+        supplied[element] += targetSupplied;
 
         if (sel?.catalogId) {
             if (!resolvedCatalog) resolvedCatalog = loadCatalogFromStorage();
             const catItem = resolvedCatalog.find(c => c.id === sel.catalogId);
             if (catItem) {
                 if (catItem.composition.n > 0) supplied.N += fertRate * (catItem.composition.n / 100);
-                if (need.element !== 'P2O5' && catItem.composition.p2o5 > 0) supplied.P2O5 += fertRate * (catItem.composition.p2o5 / 100);
-                if (need.element !== 'K2O' && catItem.composition.k2o > 0) supplied.K2O += fertRate * (catItem.composition.k2o / 100);
-                if (need.element !== 'CaO' && catItem.composition.cao > 0) supplied.CaO += fertRate * (catItem.composition.cao / 100);
-                if (need.element !== 'MgO' && catItem.composition.mgo > 0) supplied.MgO += fertRate * (catItem.composition.mgo / 100);
+                if (element !== 'P2O5' && catItem.composition.p2o5 > 0) supplied.P2O5 += fertRate * (catItem.composition.p2o5 / 100);
+                if (element !== 'K2O' && catItem.composition.k2o > 0) supplied.K2O += fertRate * (catItem.composition.k2o / 100);
+                if (element !== 'CaO' && catItem.composition.cao > 0) supplied.CaO += fertRate * (catItem.composition.cao / 100);
+                if (element !== 'MgO' && catItem.composition.mgo > 0) supplied.MgO += fertRate * (catItem.composition.mgo / 100);
             }
-        } else if (need.element === 'P2O5' && selectedPct === '52') {
+        } else if (element === 'P2O5' && selectedPct === '52') {
             supplied.N += fertRate * 0.12;
-        } else if (need.element === 'CaO' && selectedPct === '26') {
+        } else if (element === 'CaO' && selectedPct === '26') {
             supplied.N += fertRate * 0.155;
         }
     });
@@ -364,15 +398,182 @@ export const subtractBasicSuppliedFromFertigationNeeds = (
 };
 
 // Fertilizer content percentages for fertigation
-const FERTILIZER_CONTENTS = {
+export const FERTILIZER_CONTENTS = {
     NITROGEN_IN_AMMONIUM_NITRATE: 34, // N
     NITROGEN_IN_UREA: 46,             // N
     P2O5_IN_PHOSPHORIC_ACID: 68,      // P2O5 (approximate for commercial grade)
     K2O_IN_POTASSIUM_SULFATE: 52,     // K2O
     K2O_IN_POTASSIUM_NITRATE: 46,     // K2O (13.5% N)
+    N_IN_POTASSIUM_NITRATE: 13.5,     // N
     CAO_IN_CALCIUM_NITRATE: 26,       // CaO
+    N_IN_CALCIUM_NITRATE: 15.5,       // N
     MGO_IN_MAGNESIUM_SULFATE: 16,     // MgO
-    NITROGEN_IN_CALCIUM_NITRATE_PERCENT: 0.15 // 15.5% N typically, using 0.15 for calculation ratio relative to CaO weight if needed, but here logic is different
+    NITROGEN_IN_CALCIUM_NITRATE_PERCENT: 0.15,
+};
+
+export const calculateStarterSuppliedNutrients = (
+    springFertilizer: SpringFertilizer | undefined,
+    rateKgPerHa: number | null | undefined
+): SuppliedNutrients => {
+    const rate = springFertilizer?.enabled && typeof rateKgPerHa === 'number' && rateKgPerHa > 0 ? rateKgPerHa : 0;
+    if (rate <= 0 || !springFertilizer) {
+        return { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
+    }
+    return {
+        N: rate * ((parseFloat(springFertilizer.n || '0') || 0) / 100),
+        P2O5: rate * ((parseFloat(springFertilizer.p || '0') || 0) / 100),
+        K2O: rate * ((parseFloat(springFertilizer.k || '0') || 0) / 100),
+        CaO: rate * ((parseFloat(springFertilizer.ca || '0') || 0) / 100),
+        MgO: rate * ((parseFloat(springFertilizer.mg || '0') || 0) / 100),
+    };
+};
+
+export const calculateManualFertigationSupplied = (
+    rates: FertigationManualRates | undefined,
+    nitrogenFertilizer: string,
+    potassiumFertilizer: string = 'potassium-sulfate'
+): SuppliedNutrients => {
+    const nPhys = Math.max(0, Number(rates?.nitrogen ?? 0) || 0);
+    const pPhys = Math.max(0, Number(rates?.phosphorus ?? 0) || 0);
+    const kPhys = Math.max(0, Number(rates?.potassium ?? 0) || 0);
+    const caPhys = Math.max(0, Number(rates?.calcium ?? 0) || 0);
+    const mgPhys = Math.max(0, Number(rates?.magnesium ?? 0) || 0);
+
+    const isUrea = nitrogenFertilizer === 'urea';
+    const isKNO3 = potassiumFertilizer === 'potassium-nitrate';
+
+    const nContent = isUrea
+        ? FERTILIZER_CONTENTS.NITROGEN_IN_UREA
+        : FERTILIZER_CONTENTS.NITROGEN_IN_AMMONIUM_NITRATE;
+    const kContent = isKNO3
+        ? FERTILIZER_CONTENTS.K2O_IN_POTASSIUM_NITRATE
+        : FERTILIZER_CONTENTS.K2O_IN_POTASSIUM_SULFATE;
+
+    const nDirect = nPhys * (nContent / 100);
+    const nFromCa = caPhys * (FERTILIZER_CONTENTS.N_IN_CALCIUM_NITRATE / 100);
+    const nFromK = isKNO3 ? kPhys * (FERTILIZER_CONTENTS.N_IN_POTASSIUM_NITRATE / 100) : 0;
+
+    return {
+        N: nDirect + nFromCa + nFromK,
+        P2O5: pPhys * (FERTILIZER_CONTENTS.P2O5_IN_PHOSPHORIC_ACID / 100),
+        K2O: kPhys * (kContent / 100),
+        CaO: caPhys * (FERTILIZER_CONTENTS.CAO_IN_CALCIUM_NITRATE / 100),
+        MgO: mgPhys * (FERTILIZER_CONTENTS.MGO_IN_MAGNESIUM_SULFATE / 100),
+    };
+};
+
+/**
+ * Step-by-step fertigation auto-rate calculator.
+ * Nothing is pre-filled until the user selects a Nitrogen and/or Potassium fertilizer.
+ * Once selected, auto-calculates seasonal physical rates (kg/ha) from remaining active needs,
+ * honoring any per-element manual overrides entered by the user.
+ */
+export const calculateAutoFertigationRates = ({
+    remainingNeeds,
+    nitrogenFertilizer,
+    potassiumFertilizer,
+    currentRates,
+}: {
+    remainingNeeds: SuppliedNutrients;
+    nitrogenFertilizer: string;
+    potassiumFertilizer: string;
+    currentRates?: FertigationManualRates;
+}): {
+    suggested: {
+        nitrogen: number;
+        phosphorus: number;
+        potassium: number;
+        calcium: number;
+        magnesium: number;
+    };
+    nextRates: FertigationManualRates;
+} => {
+    const hasN = Boolean(nitrogenFertilizer);
+    const hasK = Boolean(potassiumFertilizer);
+    const isFertigationActive = hasN || hasK;
+    const overrides = currentRates?.manualOverrides || {};
+
+    const round1 = (v: number) => (v > 0.05 ? Math.round(v * 10) / 10 : 0);
+
+    const isUrea = nitrogenFertilizer === 'urea';
+    const isKNO3 = potassiumFertilizer === 'potassium-nitrate';
+
+    const nContent = isUrea
+        ? FERTILIZER_CONTENTS.NITROGEN_IN_UREA
+        : FERTILIZER_CONTENTS.NITROGEN_IN_AMMONIUM_NITRATE;
+    const kContent = isKNO3
+        ? FERTILIZER_CONTENTS.K2O_IN_POTASSIUM_NITRATE
+        : FERTILIZER_CONTENTS.K2O_IN_POTASSIUM_SULFATE;
+
+    // 1. Auto suggestions for P, Ca, Mg, K
+    const sugP = remainingNeeds.P2O5 > 0
+        ? round1((remainingNeeds.P2O5 / FERTILIZER_CONTENTS.P2O5_IN_PHOSPHORIC_ACID) * 100)
+        : 0;
+    const sugCa = remainingNeeds.CaO > 0
+        ? round1((remainingNeeds.CaO / FERTILIZER_CONTENTS.CAO_IN_CALCIUM_NITRATE) * 100)
+        : 0;
+    const sugMg = remainingNeeds.MgO > 0
+        ? round1((remainingNeeds.MgO / FERTILIZER_CONTENTS.MGO_IN_MAGNESIUM_SULFATE) * 100)
+        : 0;
+    const sugK = hasK && remainingNeeds.K2O > 0
+        ? round1((remainingNeeds.K2O / kContent) * 100)
+        : 0;
+
+    // Effective P, Ca, Mg, K (respecting manual overrides)
+    const effP = overrides.phosphorus
+        ? Math.max(0, Number(currentRates?.phosphorus ?? 0) || 0)
+        : isFertigationActive
+          ? sugP
+          : 0;
+    const effCa = overrides.calcium
+        ? Math.max(0, Number(currentRates?.calcium ?? 0) || 0)
+        : isFertigationActive
+          ? sugCa
+          : 0;
+    const effMg = overrides.magnesium
+        ? Math.max(0, Number(currentRates?.magnesium ?? 0) || 0)
+        : isFertigationActive
+          ? sugMg
+          : 0;
+    const effK = overrides.potassium
+        ? Math.max(0, Number(currentRates?.potassium ?? 0) || 0)
+        : hasK
+          ? sugK
+          : 0;
+
+    // 2. Nitrogen auto suggestion accounts for secondary N from effective Ca(NO3)2 & KNO3
+    const nFromCa = effCa * (FERTILIZER_CONTENTS.N_IN_CALCIUM_NITRATE / 100);
+    const nFromK = isKNO3 ? effK * (FERTILIZER_CONTENTS.N_IN_POTASSIUM_NITRATE / 100) : 0;
+    const remNForNFert = Math.max(0, remainingNeeds.N - nFromCa - nFromK);
+    const sugN = hasN && remNForNFert > 0
+        ? round1((remNForNFert / nContent) * 100)
+        : 0;
+
+    const effN = overrides.nitrogen
+        ? Math.max(0, Number(currentRates?.nitrogen ?? 0) || 0)
+        : hasN
+          ? sugN
+          : 0;
+
+    const nextRates: FertigationManualRates = {
+        nitrogen: hasN || overrides.nitrogen ? effN : null,
+        phosphorus: isFertigationActive || overrides.phosphorus ? effP : null,
+        potassium: hasK || overrides.potassium ? effK : null,
+        calcium: isFertigationActive || overrides.calcium ? effCa : null,
+        magnesium: isFertigationActive || overrides.magnesium ? effMg : null,
+        manualOverrides: Object.keys(overrides).length > 0 ? { ...overrides } : undefined,
+    };
+
+    return {
+        suggested: {
+            nitrogen: sugN,
+            phosphorus: sugP,
+            potassium: sugK,
+            calcium: sugCa,
+            magnesium: sugMg,
+        },
+        nextRates,
+    };
 };
 
 export const NON_IRRIGATED_CARROT_KEY = 'Морква (без поливу)';
@@ -382,11 +583,26 @@ export function isNonIrrigatedTopdressingCrop(cultureKey: string): boolean {
     return cultureKey === NON_IRRIGATED_CARROT_KEY;
 }
 
-export function calculateNonIrrigatedNitrogenPlan(nitrogenFertilizer: string) {
+export function calculateNonIrrigatedNitrogenPlan(
+    nitrogenFertilizer: string,
+    manualPhysicalRate?: number | null
+) {
     const isUrea = nitrogenFertilizer === 'urea';
     const contentPct = isUrea
         ? FERTILIZER_CONTENTS.NITROGEN_IN_UREA
         : FERTILIZER_CONTENTS.NITROGEN_IN_AMMONIUM_NITRATE;
+
+    if (manualPhysicalRate !== undefined) {
+        const phys = Math.max(0, Number(manualPhysicalRate ?? 0) || 0);
+        const active = Number((phys * (contentPct / 100)).toFixed(1));
+        return {
+            activeNitrogenKgPerHa: active,
+            contentPct,
+            physicalRateKgPerHa: Number(phys.toFixed(1)),
+            fertilizerId: isUrea ? 'urea' : 'ammonium-nitrate',
+        };
+    }
+
     const physicalRateKgPerHa = Number(
         ((NON_IRRIGATED_NITROGEN_ACTIVE_RATE / contentPct) * 100).toFixed(1)
     );
@@ -398,15 +614,6 @@ export function calculateNonIrrigatedNitrogenPlan(nitrogenFertilizer: string) {
     };
 }
 
-// Nitrogen content in Calcium Nitrate relative to total weight is approx 15.5%
-// But in our logic we calculate N supplied based on Calcium Nitrate amount determined by CaO need.
-// Calcium Nitrate (15.5-0-0 + 26.5 CaO).
-// Ratio N/CaO = 15.5 / 26.5 ≈ 0.58. 
-// The previous code used `totalCalciumNitrate * 0.15`. Let's verify.
-// If we have 100kg Calcium Nitrate -> 26kg CaO and 15.5kg N.
-// Code was: `const nitrogenFromCalciumNitrate = totalCalciumNitrate * 0.15;` 
-// This assumes 15% Nitrogen in Calcium Nitrate.
-
 interface FertigationPlanInputs {
     initialNeeds: NutrientNeeds[];
     cultureKey: string;
@@ -416,6 +623,8 @@ interface FertigationPlanInputs {
     potassiumFertilizer?: string;
     manualRate: number | null;
     basicCarryover?: BasicCarryoverToStarter;
+    manualFertigationRates?: FertigationManualRates;
+    manualMode?: boolean;
 }
 
 export const calculateFertigationPlan = ({
@@ -427,6 +636,8 @@ export const calculateFertigationPlan = ({
     potassiumFertilizer = 'potassium-sulfate',
     manualRate,
     basicCarryover,
+    manualFertigationRates,
+    manualMode = false,
 }: FertigationPlanInputs) => {
 
     const { calciumFactor, magnesiumFactor } = cultureParams;
@@ -442,15 +653,12 @@ export const calculateFertigationPlan = ({
     const hasCarryover = carryoverK > 0 || carryoverCa > 0 || carryoverMg > 0;
     const transferredToFertigation: BasicCarryoverToStarter = { K2O: 0, CaO: 0, MgO: 0 };
 
-    if ((springFertilizer.enabled && rateToUse > 0) || hasCarryover) {
+    if (!manualMode && ((springFertilizer.enabled && rateToUse > 0) || hasCarryover)) {
         const starterActive = springFertilizer.enabled && rateToUse > 0;
         const kSupplied = starterActive ? rateToUse * (parseFloat(springFertilizer.k || '0') / 100) : 0;
         const caSupplied = starterActive ? rateToUse * (parseFloat(springFertilizer.ca || '0') / 100) : 0;
         const mgSupplied = starterActive ? rateToUse * (parseFloat(springFertilizer.mg || '0') / 100) : 0;
 
-        // Starter nutrients first cover any basic deficit carried over from basic application.
-        // Surplus reduces fertigation; any remaining uncovered deficit (especially CaO & MgO, or K2O)
-        // is transferred directly into the fertigation program.
         const kSurplusForFert = Math.max(0, kSupplied - carryoverK);
         const kUnmetToFert = Math.max(0, carryoverK - kSupplied);
         const caSurplusForFert = Math.max(0, caSupplied - carryoverCa);
@@ -475,62 +683,103 @@ export const calculateFertigationPlan = ({
             if (need.element === 'MgO') return { ...need, norm: Number(Math.max(0, finalMgNorm).toFixed(1)) };
             return need;
         });
+    } else if (manualMode) {
+        // In manual mode, starter subtracts directly from remaining needs for all 5 elements
+        const starterSupplied = calculateStarterSuppliedNutrients(springFertilizer, rateToUse);
+        adjustedNeeds = initialNeeds.map(need => {
+            const sub =
+                need.element === 'N' ? starterSupplied.N
+                : need.element === 'P2O5' ? starterSupplied.P2O5
+                : need.element === 'K2O' ? starterSupplied.K2O
+                : need.element === 'CaO' ? starterSupplied.CaO
+                : need.element === 'MgO' ? starterSupplied.MgO
+                : 0;
+            return { ...need, norm: Number(Math.max(0, need.norm - sub).toFixed(1)) };
+        });
     }
 
     const schedule = getEffectiveSchedule(cultureKey);
+    const useManualRates = manualMode || manualFertigationRates !== undefined;
+
     if (!schedule) {
-         return {
-             weeklyPlan: [],
-             totals: { nitrogen: 0, phosphorus: 0, potassium: 0, calcium: 0, magnesium: 0 },
-             adjustedNeeds,
-             transferredToFertigation,
-         };
+        const totals = useManualRates
+            ? {
+                nitrogen: Math.max(0, Number(manualFertigationRates?.nitrogen ?? 0) || 0),
+                phosphorus: Math.max(0, Number(manualFertigationRates?.phosphorus ?? 0) || 0),
+                potassium: Math.max(0, Number(manualFertigationRates?.potassium ?? 0) || 0),
+                calcium: Math.max(0, Number(manualFertigationRates?.calcium ?? 0) || 0),
+                magnesium: Math.max(0, Number(manualFertigationRates?.magnesium ?? 0) || 0),
+            }
+            : { nitrogen: 0, phosphorus: 0, potassium: 0, calcium: 0, magnesium: 0 };
+        const suppliedActive = calculateManualFertigationSupplied(
+            totals,
+            nitrogenFertilizer,
+            potassiumFertilizer
+        );
+        return {
+            weeklyPlan: [],
+            totals,
+            suppliedActive,
+            adjustedNeeds,
+            transferredToFertigation,
+        };
     }
-
-    const adjustedTotalsActive = adjustedNeeds.reduce((acc, curr) => {
-        if (curr.element === 'N') acc.N = curr.norm;
-        if (curr.element === 'P2O5') acc.P = curr.norm;
-        if (curr.element === 'K2O') acc.K = curr.norm;
-        if (curr.element === 'CaO') acc.Ca = curr.norm;
-        if (curr.element === 'MgO') acc.Mg = curr.norm;
-        return acc;
-    }, { N: 0, P: 0, K: 0, Ca: 0, Mg: 0 });
-
-    const isPotassiumNitrate = potassiumFertilizer === 'potassium-nitrate';
-    const potassiumK2oContent = isPotassiumNitrate
-        ? FERTILIZER_CONTENTS.K2O_IN_POTASSIUM_NITRATE
-        : FERTILIZER_CONTENTS.K2O_IN_POTASSIUM_SULFATE;
-
-    const totalPotassiumFertilizer = adjustedTotalsActive.K > 0 
-        ? (adjustedTotalsActive.K / potassiumK2oContent) * 100 
-        : 0;
-        
-    const totalCalciumNitrate = adjustedTotalsActive.Ca > 0 
-        ? (adjustedTotalsActive.Ca / FERTILIZER_CONTENTS.CAO_IN_CALCIUM_NITRATE) * 100 
-        : 0;
-        
-    const totalMagnesiumSulfate = adjustedTotalsActive.Mg > 0 
-        ? (adjustedTotalsActive.Mg / FERTILIZER_CONTENTS.MGO_IN_MAGNESIUM_SULFATE) * 100 
-        : 0;
-        
-    const totalPhosphoricAcid = adjustedTotalsActive.P > 0 
-        ? (adjustedTotalsActive.P / FERTILIZER_CONTENTS.P2O5_IN_PHOSPHORIC_ACID) * 100 
-        : 0;
-
-    // Calculate Nitrogen supplied by Calcium Nitrate (typically ~15.5% N) and Potassium Nitrate (13.5% N)
-    const nitrogenFromCalciumNitrate = totalCalciumNitrate * 0.155;
-    const nitrogenFromPotassiumNitrate = isPotassiumNitrate ? totalPotassiumFertilizer * 0.135 : 0;
-    
-    const remainingNitrogenNeed = adjustedTotalsActive.N - nitrogenFromCalciumNitrate - nitrogenFromPotassiumNitrate;
 
     let totalNitrogenFertilizer = 0;
-    if (remainingNitrogenNeed > 0) {
-        const nitrogenContent = nitrogenFertilizer === 'ammonium-nitrate' 
-            ? FERTILIZER_CONTENTS.NITROGEN_IN_AMMONIUM_NITRATE 
-            : FERTILIZER_CONTENTS.NITROGEN_IN_UREA;
-        totalNitrogenFertilizer = (remainingNitrogenNeed / nitrogenContent) * 100;
+    let totalPhosphoricAcid = 0;
+    let totalPotassiumFertilizer = 0;
+    let totalCalciumNitrate = 0;
+    let totalMagnesiumSulfate = 0;
+
+    if (useManualRates) {
+        totalNitrogenFertilizer = Math.max(0, Number(manualFertigationRates?.nitrogen ?? 0) || 0);
+        totalPhosphoricAcid = Math.max(0, Number(manualFertigationRates?.phosphorus ?? 0) || 0);
+        totalPotassiumFertilizer = Math.max(0, Number(manualFertigationRates?.potassium ?? 0) || 0);
+        totalCalciumNitrate = Math.max(0, Number(manualFertigationRates?.calcium ?? 0) || 0);
+        totalMagnesiumSulfate = Math.max(0, Number(manualFertigationRates?.magnesium ?? 0) || 0);
+    } else {
+        const adjustedTotalsActive = adjustedNeeds.reduce((acc, curr) => {
+            if (curr.element === 'N') acc.N = curr.norm;
+            if (curr.element === 'P2O5') acc.P = curr.norm;
+            if (curr.element === 'K2O') acc.K = curr.norm;
+            if (curr.element === 'CaO') acc.Ca = curr.norm;
+            if (curr.element === 'MgO') acc.Mg = curr.norm;
+            return acc;
+        }, { N: 0, P: 0, K: 0, Ca: 0, Mg: 0 });
+
+        const isPotassiumNitrate = potassiumFertilizer === 'potassium-nitrate';
+        const potassiumK2oContent = isPotassiumNitrate
+            ? FERTILIZER_CONTENTS.K2O_IN_POTASSIUM_NITRATE
+            : FERTILIZER_CONTENTS.K2O_IN_POTASSIUM_SULFATE;
+
+        totalPotassiumFertilizer = adjustedTotalsActive.K > 0 
+            ? (adjustedTotalsActive.K / potassiumK2oContent) * 100 
+            : 0;
+            
+        totalCalciumNitrate = adjustedTotalsActive.Ca > 0 
+            ? (adjustedTotalsActive.Ca / FERTILIZER_CONTENTS.CAO_IN_CALCIUM_NITRATE) * 100 
+            : 0;
+            
+        totalMagnesiumSulfate = adjustedTotalsActive.Mg > 0 
+            ? (adjustedTotalsActive.Mg / FERTILIZER_CONTENTS.MGO_IN_MAGNESIUM_SULFATE) * 100 
+            : 0;
+            
+        totalPhosphoricAcid = adjustedTotalsActive.P > 0 
+            ? (adjustedTotalsActive.P / FERTILIZER_CONTENTS.P2O5_IN_PHOSPHORIC_ACID) * 100 
+            : 0;
+
+        const nitrogenFromCalciumNitrate = totalCalciumNitrate * 0.155;
+        const nitrogenFromPotassiumNitrate = isPotassiumNitrate ? totalPotassiumFertilizer * 0.135 : 0;
+        const remainingNitrogenNeed = adjustedTotalsActive.N - nitrogenFromCalciumNitrate - nitrogenFromPotassiumNitrate;
+
+        if (remainingNitrogenNeed > 0) {
+            const nitrogenContent = nitrogenFertilizer === 'ammonium-nitrate' 
+                ? FERTILIZER_CONTENTS.NITROGEN_IN_AMMONIUM_NITRATE 
+                : FERTILIZER_CONTENTS.NITROGEN_IN_UREA;
+            totalNitrogenFertilizer = (remainingNitrogenNeed / nitrogenContent) * 100;
+        }
     }
-    
+
     const weeklyPlan = schedule.distribution.map((dist, index) => {
         if (index >= schedule.weeks.length) return null;
         const weekData = {
@@ -553,5 +802,11 @@ export const calculateFertigationPlan = ({
         magnesium: totalMagnesiumSulfate,
     };
 
-    return { weeklyPlan, totals, adjustedNeeds, transferredToFertigation };
+    const suppliedActive = calculateManualFertigationSupplied(
+        totals,
+        nitrogenFertilizer,
+        potassiumFertilizer
+    );
+
+    return { weeklyPlan, totals, suppliedActive, adjustedNeeds, transferredToFertigation };
 };
