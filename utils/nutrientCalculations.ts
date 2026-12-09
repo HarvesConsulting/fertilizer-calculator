@@ -1,6 +1,7 @@
 
 import type { FormData, CalculationResults, NutrientNeeds } from '../types';
 import { getEffectiveCultureParams, type FertigationRatioSettings } from './fertigationSettings';
+import { DEFAULT_NITROGEN_MINERALIZATION } from './cropReferenceStorage';
 
 export const calculateNutrientNeeds = (
     formData: FormData,
@@ -38,8 +39,12 @@ export const calculateNutrientNeeds = (
 
     // --- 2. Fertigation Logic (Фертигація) ---
 
-    // Nitrogen: Based on yield factor minus soil nitrogen reserve
-    const nitrogenRate = (params.nitrogenFactor * numericData.plannedYield) - (numericData.nitrogenAnalysis * 3);
+    // Nitrogen: Based on yield factor minus soil mineral N reserve and seasonal soil nitrogen mineralization
+    const nitrogenMineralization = params.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION;
+    const nitrogenRate =
+        (params.nitrogenFactor * numericData.plannedYield) -
+        (numericData.nitrogenAnalysis * 3) -
+        nitrogenMineralization;
     
     // Water soluble Phosphorus: Fixed rate of 30 kg/ha of Orthophosphoric acid (68% P2O5)
     // 30 kg * 0.68 = 20.4 kg a.i./ha

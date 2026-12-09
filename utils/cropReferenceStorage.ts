@@ -4,6 +4,7 @@ import type { Language } from '../i18n';
 import type { CultureParams } from '../types';
 
 export const CROP_REFERENCE_STORAGE_KEY = 'agro-crop-reference-v1';
+export const DEFAULT_NITROGEN_MINERALIZATION = 50;
 
 export interface CropScheduleDistributionRow {
     N: number;
@@ -33,6 +34,7 @@ export interface SerializedPotassiumRange {
 export interface CropReferenceOverride {
     name?: Partial<Record<Language, string>>;
     nitrogenFactor?: number;
+    nitrogenMineralization?: number;
     calciumFactor?: number;
     magnesiumFactor?: number;
     potassiumRanges?: SerializedPotassiumRange[];
@@ -42,6 +44,7 @@ export interface CustomCropEntry {
     key: string;
     name: Record<Language, string>;
     nitrogenFactor: number;
+    nitrogenMineralization?: number;
     calciumFactor: number;
     magnesiumFactor: number;
     potassiumRanges: SerializedPotassiumRange[];
@@ -160,6 +163,13 @@ export function loadCropReferenceStorage(): CropReferenceStorageData {
                 if (ov.nitrogenFactor !== undefined) {
                     clean.nitrogenFactor = sanitizeNumber(ov.nitrogenFactor, 2.5, 0);
                 }
+                if (ov.nitrogenMineralization !== undefined) {
+                    clean.nitrogenMineralization = sanitizeNumber(
+                        ov.nitrogenMineralization,
+                        DEFAULT_NITROGEN_MINERALIZATION,
+                        0
+                    );
+                }
                 if (ov.calciumFactor !== undefined) {
                     clean.calciumFactor = sanitizeNumber(ov.calciumFactor, 0.5, 0);
                 }
@@ -190,6 +200,11 @@ export function loadCropReferenceStorage(): CropReferenceStorageData {
                     key: c.key,
                     name: buildLocalizedName(fallbackName, c.name),
                     nitrogenFactor: sanitizeNumber(c.nitrogenFactor, 2.5, 0),
+                    nitrogenMineralization: sanitizeNumber(
+                        c.nitrogenMineralization,
+                        DEFAULT_NITROGEN_MINERALIZATION,
+                        0
+                    ),
                     calciumFactor: sanitizeNumber(c.calciumFactor, 0.5, 0),
                     magnesiumFactor: sanitizeNumber(c.magnesiumFactor, 0.2, 0),
                     potassiumRanges: ranges,
@@ -319,6 +334,7 @@ export function getEffectiveBaseCultureParams(cultureKey: string): CultureParams
     if (builtIn) {
         base = {
             nitrogenFactor: builtIn.nitrogenFactor,
+            nitrogenMineralization: builtIn.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION,
             calciumFactor: builtIn.calciumFactor,
             magnesiumFactor: builtIn.magnesiumFactor,
             potassiumRanges: builtIn.potassiumRanges.map((r) => ({ ...r })),
@@ -326,6 +342,7 @@ export function getEffectiveBaseCultureParams(cultureKey: string): CultureParams
     } else if (custom) {
         base = {
             nitrogenFactor: custom.nitrogenFactor,
+            nitrogenMineralization: custom.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION,
             calciumFactor: custom.calciumFactor,
             magnesiumFactor: custom.magnesiumFactor,
             potassiumRanges: deserializePotassiumRanges(custom.potassiumRanges),
@@ -339,6 +356,7 @@ export function getEffectiveBaseCultureParams(cultureKey: string): CultureParams
 
     return {
         nitrogenFactor: ov.nitrogenFactor ?? base.nitrogenFactor,
+        nitrogenMineralization: ov.nitrogenMineralization ?? base.nitrogenMineralization,
         calciumFactor: ov.calciumFactor ?? base.calciumFactor,
         magnesiumFactor: ov.magnesiumFactor ?? base.magnesiumFactor,
         potassiumRanges:
@@ -480,6 +498,11 @@ export function saveCropReferenceChanges(input: {
                 ? { ...existing.name, [input.lang]: trimmedName }
                 : existing.name,
             nitrogenFactor: sanitizeNumber(input.params.nitrogenFactor, existing.nitrogenFactor, 0),
+            nitrogenMineralization: sanitizeNumber(
+                input.params.nitrogenMineralization,
+                existing.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION,
+                0
+            ),
             calciumFactor: sanitizeNumber(input.params.calciumFactor, existing.calciumFactor, 0),
             magnesiumFactor: sanitizeNumber(input.params.magnesiumFactor, existing.magnesiumFactor, 0),
             potassiumRanges: serializedRanges,
@@ -501,11 +524,19 @@ export function saveCropReferenceChanges(input: {
             }
         }
 
+        const builtInMineralization =
+            builtInParams.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION;
         const nFactor = sanitizeNumber(input.params.nitrogenFactor, builtInParams.nitrogenFactor, 0);
+        const nMineralization = sanitizeNumber(
+            input.params.nitrogenMineralization,
+            builtInMineralization,
+            0
+        );
         const caFactor = sanitizeNumber(input.params.calciumFactor, builtInParams.calciumFactor, 0);
         const mgFactor = sanitizeNumber(input.params.magnesiumFactor, builtInParams.magnesiumFactor, 0);
 
         if (nFactor !== builtInParams.nitrogenFactor) nextOv.nitrogenFactor = nFactor;
+        if (nMineralization !== builtInMineralization) nextOv.nitrogenMineralization = nMineralization;
         if (caFactor !== builtInParams.calciumFactor) nextOv.calciumFactor = caFactor;
         if (mgFactor !== builtInParams.magnesiumFactor) nextOv.magnesiumFactor = mgFactor;
 
@@ -554,6 +585,7 @@ export function addCustomCrop(input: {
     name: string;
     lang: Language;
     nitrogenFactor: number;
+    nitrogenMineralization?: number;
     calciumFactor: number;
     magnesiumFactor: number;
     potassiumRanges?: { min: number; max: number; value: number }[];
@@ -590,6 +622,11 @@ export function addCustomCrop(input: {
         key: cropKey,
         name: localized,
         nitrogenFactor: sanitizeNumber(input.nitrogenFactor, 2.5, 0),
+        nitrogenMineralization: sanitizeNumber(
+            input.nitrogenMineralization,
+            DEFAULT_NITROGEN_MINERALIZATION,
+            0
+        ),
         calciumFactor: sanitizeNumber(input.calciumFactor, 0.5, 0),
         magnesiumFactor: sanitizeNumber(input.magnesiumFactor, 0.2, 0),
         potassiumRanges: ranges,

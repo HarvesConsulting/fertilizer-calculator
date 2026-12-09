@@ -12,6 +12,7 @@ export interface CalculationResults {
 
 export interface CultureParams {
     nitrogenFactor: number;
+    nitrogenMineralization?: number;
     potassiumRanges: { min: number; max: number; value: number }[];
     calciumFactor: number;
     magnesiumFactor: number;

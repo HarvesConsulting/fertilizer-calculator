@@ -11,6 +11,7 @@ import { getEffectiveCultureParams, type FertigationRatioSettings } from '../uti
 import {
     addCustomCrop,
     createDefaultSchedule,
+    DEFAULT_NITROGEN_MINERALIZATION,
     DEFAULT_POTASSIUM_RANGES,
     deleteCustomCrop,
     getEffectiveBaseCultureParams,
@@ -114,6 +115,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
     const [isEditing, setIsEditing] = useState(false);
     const [editName, setEditName] = useState('');
     const [editNitrogenFactor, setEditNitrogenFactor] = useState('');
+    const [editNitrogenMineralization, setEditNitrogenMineralization] = useState(String(DEFAULT_NITROGEN_MINERALIZATION));
     const [editCalciumFactor, setEditCalciumFactor] = useState('');
     const [editMagnesiumFactor, setEditMagnesiumFactor] = useState('');
     const [editKRanges, setEditKRanges] = useState<EditableKRange[]>([]);
@@ -125,6 +127,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
     const [isAddCropOpen, setIsAddCropOpen] = useState(false);
     const [newCropName, setNewCropName] = useState('');
     const [newCropN, setNewCropN] = useState('2.5');
+    const [newCropNMin, setNewCropNMin] = useState(String(DEFAULT_NITROGEN_MINERALIZATION));
     const [newCropCa, setNewCropCa] = useState('0.5');
     const [newCropMg, setNewCropMg] = useState('0.2');
     const [newCropWithSchedule, setNewCropWithSchedule] = useState(true);
@@ -262,6 +265,9 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
 
         setEditName(activeCrop.name[lang]);
         setEditNitrogenFactor(String(activeBaseParams.nitrogenFactor));
+        setEditNitrogenMineralization(
+            String(activeBaseParams.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION)
+        );
         setEditCalciumFactor(String(activeBaseParams.calciumFactor));
         setEditMagnesiumFactor(String(activeBaseParams.magnesiumFactor));
         setEditKRanges(
@@ -325,6 +331,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
         }
 
         const nFactor = parseLocaleNum(editNitrogenFactor, activeBaseParams.nitrogenFactor);
+        const nMineralization = parseLocaleNum(
+            editNitrogenMineralization,
+            activeBaseParams.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION
+        );
         const caFactor = parseLocaleNum(editCalciumFactor, activeBaseParams.calciumFactor);
         const mgFactor = parseLocaleNum(editMagnesiumFactor, activeBaseParams.magnesiumFactor);
 
@@ -360,6 +370,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
             lang,
             params: {
                 nitrogenFactor: nFactor,
+                nitrogenMineralization: nMineralization,
                 calciumFactor: caFactor,
                 magnesiumFactor: mgFactor,
                 potassiumRanges: parsedRanges.length > 0 ? parsedRanges : DEFAULT_POTASSIUM_RANGES,
@@ -438,6 +449,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
             name: trimmed,
             lang,
             nitrogenFactor: parseLocaleNum(newCropN, 2.5),
+            nitrogenMineralization: parseLocaleNum(newCropNMin, DEFAULT_NITROGEN_MINERALIZATION),
             calciumFactor: parseLocaleNum(newCropCa, 0.5),
             magnesiumFactor: parseLocaleNum(newCropMg, 0.2),
             createSchedule: newCropWithSchedule,
@@ -446,6 +458,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
 
         setIsAddCropOpen(false);
         setNewCropName('');
+        setNewCropNMin(String(DEFAULT_NITROGEN_MINERALIZATION));
         setNewCropError(null);
         setSelectedCropKey(created.key);
         setSelectedScheduleVariant('');
@@ -738,7 +751,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                 <p className="text-xs font-semibold text-rose-700">{newCropError}</p>
                             )}
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                                 <label className="block text-xs text-slate-700 sm:col-span-2 lg:col-span-1">
                                     <span className="block mb-1 font-semibold">{t('refCropNameLabel', lang)}</span>
                                     <input
@@ -757,6 +770,19 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                         step="any"
                                         value={newCropN}
                                         onChange={(e) => setNewCropN(e.target.value)}
+                                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                    />
+                                </label>
+                                <label className="block text-xs text-slate-700">
+                                    <span className="block mb-1 font-semibold">
+                                        {t('refNitrogenMineralizationLabel', lang)} ({t('refNitrogenMineralizationUnit', lang)})
+                                    </span>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        step="any"
+                                        value={newCropNMin}
+                                        onChange={(e) => setNewCropNMin(e.target.value)}
                                         className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                     />
                                 </label>
@@ -1029,7 +1055,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
 
                                         {/* Name & Core Coefficients */}
                                         <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-4">
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                                                 <label className="block text-xs text-slate-700 sm:col-span-2 lg:col-span-1">
                                                     <span className="block mb-1 font-semibold">{t('refCropNameLabel', lang)}</span>
                                                     <input
@@ -1047,6 +1073,19 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                         step="any"
                                                         value={editNitrogenFactor}
                                                         onChange={(e) => setEditNitrogenFactor(e.target.value)}
+                                                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                    />
+                                                </label>
+                                                <label className="block text-xs text-slate-700">
+                                                    <span className="block mb-1 font-semibold">
+                                                        {t('refNitrogenMineralizationLabel', lang)} ({t('refNitrogenMineralizationUnit', lang)})
+                                                    </span>
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        step="any"
+                                                        value={editNitrogenMineralization}
+                                                        onChange={(e) => setEditNitrogenMineralization(e.target.value)}
                                                         className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                                     />
                                                 </label>
@@ -1344,15 +1383,22 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                             </div>
                                         )}
 
-                                        {/* 4 Key Coefficients */}
+                                        {/* Key Coefficients */}
                                         {activeParams && (
-                                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                                                 <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/70">
                                                     <div className="text-xs text-slate-500">{t('refNitrogenFactorLabel', lang)}</div>
                                                     <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
                                                         {activeParams.nitrogenFactor}
                                                     </div>
                                                     <div className="text-xs text-slate-500 mt-0.5">{t('refNitrogenFactorUnit', lang)}</div>
+                                                </div>
+                                                <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/70">
+                                                    <div className="text-xs text-slate-500">{t('refNitrogenMineralizationLabel', lang)}</div>
+                                                    <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+                                                        {activeParams.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION}
+                                                    </div>
+                                                    <div className="text-xs text-slate-500 mt-0.5">{t('refNitrogenMineralizationUnit', lang)}</div>
                                                 </div>
                                                 <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/70">
                                                     <div className="text-xs text-slate-500">{t('refCalciumFactorLabel', lang)}</div>
@@ -1532,7 +1578,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                     <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-2">
                                                         <div className="font-semibold text-slate-800">{t('fertigationProgramHeader', lang)}</div>
                                                         <div className="flex justify-between gap-2 text-slate-600">
-                                                            <span>N = max(0, ({activeParams.nitrogenFactor} × {sampleYield || 0}) − ({sampleN || 0} × 3)):</span>
+                                                            <span>
+                                                                N = max(0, ({activeParams.nitrogenFactor} × {sampleYield || 0}) − ({sampleN || 0} × 3) −{' '}
+                                                                {activeParams.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION}):
+                                                            </span>
                                                             <span className="font-semibold text-slate-900">
                                                                 {getElementNorm(exampleCalc.fertigation, 'N')} kg/ha
                                                             </span>
@@ -1684,6 +1733,9 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                         <tr>
                                             <th className="py-3 px-3 text-left font-semibold">{t('cultureLabel', lang)}</th>
                                             <th className="py-3 px-3 text-right font-semibold">N (kg/t)</th>
+                                            <th className="py-3 px-3 text-right font-semibold">
+                                                {lang === 'uk' ? 'N мінер. (кг/га)' : lang === 'es' ? 'N miner. (kg/ha)' : 'N miner. (kg/ha)'}
+                                            </th>
                                             <th className="py-3 px-3 text-right font-semibold">K₂O (0–59)</th>
                                             <th className="py-3 px-3 text-right font-semibold">K₂O (60–120)</th>
                                             <th className="py-3 px-3 text-right font-semibold">K₂O (121–200)</th>
@@ -1725,6 +1777,9 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                         )}
                                                     </td>
                                                     <td className="py-2.5 px-3 text-right font-medium text-slate-900">{p.nitrogenFactor}</td>
+                                                    <td className="py-2.5 px-3 text-right text-slate-700">
+                                                        {p.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION}
+                                                    </td>
                                                     <td className="py-2.5 px-3 text-right text-slate-700">{getMatrixKForSample(p.potassiumRanges, 30)}</td>
                                                     <td className="py-2.5 px-3 text-right text-slate-700">{getMatrixKForSample(p.potassiumRanges, 90)}</td>
                                                     <td className="py-2.5 px-3 text-right text-slate-700">{getMatrixKForSample(p.potassiumRanges, 160)}</td>
@@ -1838,12 +1893,19 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                     {lang === 'uk' ? 'Формули сезонної потреби (д.р., кг/га)' : lang === 'es' ? 'Fórmulas de necesidad estacional (kg/ha)' : 'Seasonal Nutrient Formulas (kg/ha a.i.)'}
                                 </h4>
                                 <div className="space-y-2 font-mono bg-slate-50 p-3 rounded border border-slate-200">
-                                    <div>N = max(0, (N_factor × Yield) − (N_soil × 3))</div>
+                                    <div>N = max(0, (N_factor × Yield) − (N_soil × 3) − N_mineralization)</div>
                                     <div>P₂O₅ = 20.4 kg/ha (30 kg H₃PO₄ 68%)</div>
                                     <div>K₂O = CropRangeLookup(K₂O_soil)</div>
                                     <div>CaO = K₂O_fertigation × Ca_factor</div>
                                     <div>MgO = K₂O_fertigation × Mg_factor</div>
                                 </div>
+                                <p className="text-slate-600 leading-relaxed">
+                                    {lang === 'uk'
+                                        ? `N_mineralization — мінералізація азоту з ґрунту за сезон (за замовчуванням ${DEFAULT_NITROGEN_MINERALIZATION} кг/га д.р., змінюється індивідуально для кожної культури у вкладці «Культури та коефіцієнти»).`
+                                        : lang === 'es'
+                                            ? `N_mineralization es la mineralización estacional de nitrógeno del suelo (${DEFAULT_NITROGEN_MINERALIZATION} kg/ha i.a. por defecto, editable por cultivo).`
+                                            : `N_mineralization is seasonal soil nitrogen mineralization (default ${DEFAULT_NITROGEN_MINERALIZATION} kg/ha a.i., customizable per crop in the Crops tab).`}
+                                </p>
                             </div>
 
                             <div className="p-4 border border-slate-200 rounded-lg space-y-2.5">

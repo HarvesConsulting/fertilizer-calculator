@@ -15,6 +15,7 @@ import { Step1SoilAnalysis } from './components/Step1SoilAnalysis';
 import { Step2CropYield } from './components/Step2CropYield';
 import { Step3CalculationChoice } from './components/Step3CalculationChoice';
 import { Step4Results } from './components/Step4Results';
+import { LiveNutrientTrackerBar } from './components/LiveNutrientTrackerBar';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { auth, googleProvider } from './firebase';
 import { CloudSyncButton } from './components/CloudSyncButton';
@@ -1763,7 +1764,8 @@ function App() {
                 )}
 
                 {mainView === 'calculator' && (
-                    <main className="bg-white p-5 md:p-8 rounded-2xl border border-slate-200 space-y-6">
+                    <>
+                    <main className="bg-white p-5 md:p-8 rounded-2xl border border-slate-200 space-y-6 mb-36 sm:mb-40">
                         {/* Mode Switcher */}
                         <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-4">
                             <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-fit">
@@ -2032,6 +2034,50 @@ function App() {
                             )}
                         </div>
                     </main>
+                    <LiveNutrientTrackerBar
+                        lang={language}
+                        currentStep={currentStep}
+                        formData={currentFormData}
+                        calculationType={calculationType}
+                        results={analysisMode === 'group' ? (groupResults[activeAnalysisIndex] || null) : results}
+                        ratioSettings={ratioSettings}
+                        basicFertilizers={
+                            analysisMode === 'group'
+                                ? (groupFertilizerSelections[activeAnalysisIndex]?.basicFertilizers || {})
+                                : basicFertilizers
+                        }
+                        selectedAmendment={
+                            analysisMode === 'group'
+                                ? (groupFertilizerSelections[activeAnalysisIndex]?.selectedAmendment || '')
+                                : selectedAmendment
+                        }
+                        complexFertilizer={
+                            analysisMode === 'group'
+                                ? (groupFertilizerSelections[activeAnalysisIndex]?.complexFertilizer || createInitialComplexFertilizer())
+                                : complexFertilizer
+                        }
+                        springFertilizer={
+                            analysisMode === 'group'
+                                ? (groupFertilizerSelections[activeAnalysisIndex]?.springFertilizer || createInitialSpringFertilizer())
+                                : springFertilizer
+                        }
+                        nitrogenFertilizer={
+                            analysisMode === 'group'
+                                ? (groupFertilizerSelections[activeAnalysisIndex]?.nitrogenFertilizer || 'ammonium-nitrate')
+                                : nitrogenFertilizer
+                        }
+                        potassiumFertilizer={
+                            analysisMode === 'group'
+                                ? (groupFertilizerSelections[activeAnalysisIndex]?.potassiumFertilizer || 'potassium-sulfate')
+                                : potassiumFertilizer
+                        }
+                        springFertilizerRate={
+                            analysisMode === 'group'
+                                ? (groupFertilizerSelections[activeAnalysisIndex]?.springFertilizerRate ?? null)
+                                : springFertilizerRate
+                        }
+                    />
+                    </>
                 )}
 
                 {mainView === 'schedules' && (
