@@ -4,13 +4,16 @@ import {
     calculateAmendmentSuppliedNutrients,
     calculateBasicCarryoverToStarter,
     calculateBasicSuppliedNutrients,
+    calculateBasicSurplus,
     calculateFertigationPlan,
     calculateNonIrrigatedNitrogenPlan,
+    getAdjustedFertigationNeedsForFullMode,
     getEffectiveAmendmentRateTons,
     isManualTopdressingMode,
     isNonIrrigatedTopdressingCrop,
     subtractBasicSuppliedFromFertigationNeeds,
 } from './fertigationCalculator';
+import { getEffectiveSoilUtilization } from './fertigationSettings';
 import { AMENDMENTS, SIMPLE_FERTILIZERS } from '../constants';
 import { findScheduleKeyForCulture, getCultureDisplayName } from './cropReferenceStorage';
 import { Language, t, TranslationKey } from '../i18n';
@@ -205,20 +208,29 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
         }
 
         const cKey = isNonIrrigated ? undefined : findScheduleKeyForCulture(results.culture);
-        if (cKey && report.calculationType !== 'basic') {
-            const effectiveFertigationNeeds = report.calculationType === 'full'
-                ? subtractBasicSuppliedFromFertigationNeeds(
+        if (!isNonIrrigated && cultureParams && report.calculationType !== 'basic') {
+            let effectiveFertigationNeeds = results.fertigation;
+            if (report.calculationType === 'full') {
+                const basicSupplied = calculateBasicSuppliedNutrients({
+                    basicNeeds: results.basic,
+                    formData,
+                    selectedAmendment,
+                    complexFertilizer,
+                    basicFertilizers,
+                    manualMode: isManual,
+                });
+                const dynamicAdjustedFert = getAdjustedFertigationNeedsForFullMode(
                     results.fertigation,
-                    calculateBasicSuppliedNutrients({
-                        basicNeeds: results.basic,
-                        formData,
-                        selectedAmendment,
-                        complexFertilizer,
-                        basicFertilizers,
-                        manualMode: isManual,
-                    })
-                )
-                : results.fertigation;
+                    results.basic,
+                    getEffectiveSoilUtilization(),
+                    basicSupplied
+                );
+                const basicSurplus = calculateBasicSurplus(results.basic, basicSupplied);
+                effectiveFertigationNeeds = subtractBasicSuppliedFromFertigationNeeds(
+                    dynamicAdjustedFert,
+                    basicSurplus
+                );
+            }
             const basicCarryover = !isManual && report.calculationType === 'full'
                 ? calculateBasicCarryoverToStarter({
                     basicNeeds: results.basic,
@@ -228,7 +240,7 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
                     basicFertilizers,
                 })
                 : undefined;
-            const { weeklyPlan } = calculateFertigationPlan({
+            const { weeklyPlan, totals } = calculateFertigationPlan({
                 initialNeeds: effectiveFertigationNeeds,
                 cultureKey: cKey,
                 cultureParams,
@@ -242,17 +254,25 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
             });
             const kName = potassiumFertilizer === 'potassium-nitrate' ? t('potassiumNitrate', lang) : t('potassiumSulfate', lang);
             const fNames = [nitrogenFertilizer === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang), t('phosphoricAcid', lang), kName, t('calciumNitrate', lang), t('magnesiumSulfate', lang)];
-            const baseDate = formData.sowingDate ? new Date(formData.sowingDate) : new Date();
-            weeklyPlan.forEach(w => {
-                const monthIndex = new Date(baseDate.getTime() + (w.week-1)*7*24*60*60*1000).getMonth();
-                const m = t(`month_${monthIndex}` as TranslationKey, lang);
-                [w.nitrogen, w.phosphorus, w.potassium, w.calcium, w.magnesium].forEach((v, i) => {
+            if (weeklyPlan.length > 0) {
+                const baseDate = formData.sowingDate ? new Date(formData.sowingDate) : new Date();
+                weeklyPlan.forEach(w => {
+                    const monthIndex = new Date(baseDate.getTime() + (w.week-1)*7*24*60*60*1000).getMonth();
+                    const m = t(`month_${monthIndex}` as TranslationKey, lang);
+                    [w.nitrogen, w.phosphorus, w.potassium, w.calcium, w.magnesium].forEach((v, i) => {
+                        if (v > 0) {
+                            if (!monthlyTotals[fNames[i]]) monthlyTotals[fNames[i]] = {};
+                            monthlyTotals[fNames[i]][m] = (monthlyTotals[fNames[i]][m] || 0) + v * area;
+                        }
+                    });
+                });
+            } else {
+                [totals.nitrogen, totals.phosphorus, totals.potassium, totals.calcium, totals.magnesium].forEach((v, i) => {
                     if (v > 0) {
-                        if (!monthlyTotals[fNames[i]]) monthlyTotals[fNames[i]] = {};
-                        monthlyTotals[fNames[i]][m] = (monthlyTotals[fNames[i]][m] || 0) + v * area;
+                        addValueToProcurement(preSeasonTotals, fNames[i], v * area);
                     }
                 });
-            });
+            }
         }
     });
 
@@ -453,20 +473,29 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
                 }
             }
             const cK = isNonIrrigated ? undefined : findScheduleKeyForCulture(results.culture);
-            if (cK) {
-                const effectiveFertigationNeeds = report.calculationType === 'full'
-                    ? subtractBasicSuppliedFromFertigationNeeds(
+            if (!isNonIrrigated && cultureParams) {
+                let effectiveFertigationNeeds = results.fertigation;
+                if (report.calculationType === 'full') {
+                    const basicSupplied = calculateBasicSuppliedNutrients({
+                        basicNeeds: results.basic,
+                        formData,
+                        selectedAmendment,
+                        complexFertilizer,
+                        basicFertilizers,
+                        manualMode: isManualDetails,
+                    });
+                    const dynamicAdjustedFert = getAdjustedFertigationNeedsForFullMode(
                         results.fertigation,
-                        calculateBasicSuppliedNutrients({
-                            basicNeeds: results.basic,
-                            formData,
-                            selectedAmendment,
-                            complexFertilizer,
-                            basicFertilizers,
-                            manualMode: isManualDetails,
-                        })
-                    )
-                    : results.fertigation;
+                        results.basic,
+                        getEffectiveSoilUtilization(),
+                        basicSupplied
+                    );
+                    const basicSurplus = calculateBasicSurplus(results.basic, basicSupplied);
+                    effectiveFertigationNeeds = subtractBasicSuppliedFromFertigationNeeds(
+                        dynamicAdjustedFert,
+                        basicSurplus
+                    );
+                }
                 const basicCarryover = !isManualDetails && report.calculationType === 'full'
                     ? calculateBasicCarryoverToStarter({
                         basicNeeds: results.basic,

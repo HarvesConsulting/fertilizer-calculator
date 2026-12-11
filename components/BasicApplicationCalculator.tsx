@@ -14,6 +14,7 @@ import {
     findMatchingCatalogFertilizer,
 } from '../utils/catalogStorage';
 import { AddCatalogFertilizerModal } from './AddCatalogFertilizerModal';
+import { RateSliderInput } from './RateSliderInput';
 import {
     calculateAmendmentSuppliedNutrients,
     calculateBasicComplexAutoRate,
@@ -685,49 +686,51 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                     </option>
                                 ))}
                             </select>
+                        </div>
+                    </div>
 
-                            {amendment && (
-                                <div className="flex items-center gap-1.5">
-                                    <div className="relative flex items-center">
-                                        <input
-                                            type="number"
-                                            min="0"
-                                            max="50"
-                                            step="0.1"
-                                            disabled={readOnly || !onAmendmentRateChange}
-                                            value={
-                                                formData.amendmentRate !== undefined
-                                                    ? formData.amendmentRate
-                                                    : String(autoAmendmentRateTons)
-                                            }
-                                            onChange={(e) => {
-                                                const raw = e.target.value;
-                                                if (raw === '') {
-                                                    onAmendmentRateChange?.('');
-                                                    return;
-                                                }
-                                                const parsed = parseFloat(raw);
-                                                if (!isNaN(parsed) && parsed < 0) return;
-                                                onAmendmentRateChange?.(raw);
-                                            }}
-                                            onBlur={() => {
-                                                if (formData.amendmentRate !== undefined && formData.amendmentRate.trim() === '') {
-                                                    onAmendmentRateChange?.(undefined);
-                                                }
-                                            }}
-                                            placeholder={String(autoAmendmentRateTons)}
-                                            aria-label={loc === 'uk' ? 'Норма меліоранту, т/га' : 'Amendment rate, t/ha'}
-                                            className={`w-28 pl-3 pr-11 py-2 text-sm font-semibold text-right tabular-nums bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:bg-slate-100 ${
-                                                hasManualAmendmentRate
-                                                    ? 'border-amber-500 text-amber-950'
-                                                    : 'border-amber-300 text-slate-900'
-                                            }`}
-                                        />
-                                        <span className="pointer-events-none absolute right-2.5 text-xs font-medium text-slate-500">
-                                            {loc === 'uk' ? 'т/га' : 't/ha'}
-                                        </span>
-                                    </div>
-                                    {!readOnly && hasManualAmendmentRate && onAmendmentRateChange && (
+                    {amendment && (
+                        <div className="mt-3 pt-3 border-t border-amber-200/70">
+                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                                <span className="text-xs font-bold text-amber-900">
+                                    {loc === 'uk' ? 'Норма внесення меліоранту (т/га)' : 'Amendment rate (t/ha)'}
+                                </span>
+                            </div>
+                            <RateSliderInput
+                                variant="wide"
+                                accent="amber"
+                                min={0}
+                                baseMax={10}
+                                step={0.1}
+                                inputStep={0.1}
+                                autoValue={autoAmendmentRateTons}
+                                unit={loc === 'uk' ? 'т/га' : 't/ha'}
+                                disabled={readOnly || !onAmendmentRateChange}
+                                highlightInput={hasManualAmendmentRate}
+                                value={
+                                    formData.amendmentRate !== undefined
+                                        ? formData.amendmentRate
+                                        : String(autoAmendmentRateTons)
+                                }
+                                numericValue={amendmentRateTons}
+                                onChange={(raw) => {
+                                    if (raw === '') {
+                                        onAmendmentRateChange?.('');
+                                        return;
+                                    }
+                                    const parsed = parseFloat(raw);
+                                    if (!isNaN(parsed) && parsed < 0) return;
+                                    onAmendmentRateChange?.(raw);
+                                }}
+                                onBlur={() => {
+                                    if (formData.amendmentRate !== undefined && formData.amendmentRate.trim() === '') {
+                                        onAmendmentRateChange?.(undefined);
+                                    }
+                                }}
+                                placeholder={String(autoAmendmentRateTons)}
+                                ariaLabel={loc === 'uk' ? 'Норма меліоранту, т/га' : 'Amendment rate, t/ha'}
+                                resetAction={
+                                    !readOnly && hasManualAmendmentRate && onAmendmentRateChange ? (
                                         <button
                                             type="button"
                                             onClick={() => onAmendmentRateChange(undefined)}
@@ -736,15 +739,15 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                                     ? `Повернути автонорму (${autoAmendmentRateTons} т/га)`
                                                     : `Reset to auto rate (${autoAmendmentRateTons} t/ha)`
                                             }
-                                            className="px-2.5 py-2 text-xs font-semibold text-amber-800 bg-white hover:bg-amber-100 border border-amber-300 rounded-lg transition-colors whitespace-nowrap"
+                                            className="px-2.5 py-1.5 text-xs font-semibold text-amber-800 bg-white hover:bg-amber-100 border border-amber-300 rounded-lg transition-colors whitespace-nowrap"
                                         >
-                                            {loc === 'uk' ? 'Авто' : 'Auto'}
+                                            ↺ {loc === 'uk' ? 'Авто' : 'Auto'}
                                         </button>
-                                    )}
-                                </div>
-                            )}
+                                    ) : undefined
+                                }
+                            />
                         </div>
-                    </div>
+                    )}
                 </div>
             )}
 
@@ -842,8 +845,8 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                             </div>
                         )}
 
-                        {/* Composition + Manual Rate Row */}
-                        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 items-end">
+                        {/* Composition Row */}
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 items-end">
                             {(
                                 [
                                     ['n', 'N %'],
@@ -870,36 +873,52 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                     />
                                 </div>
                             ))}
-                            <div>
-                                <div className="flex items-center justify-between gap-1 mb-1">
-                                    <label className="block text-[11px] font-bold text-emerald-700">
-                                        {loc === 'uk' ? 'Норма (кг/га)' : 'Rate (kg/ha)'}
-                                    </label>
-                                    {!readOnly &&
-                                        complexFertilizer.isManualRate &&
-                                        autoComplexRate > 0 &&
-                                        Math.abs(complexRateNum - autoComplexRate) >= 1 && (
-                                            <button
-                                                type="button"
-                                                onClick={handleResetComplexAutoRate}
-                                                className="text-[10px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline whitespace-nowrap tabular-nums"
-                                                title={loc === 'uk' ? 'Повернути автоматичну норму' : 'Reset to auto rate'}
-                                            >
-                                                ↺ {loc === 'uk' ? 'Авто' : 'Auto'} ({autoComplexRate})
-                                            </button>
-                                        )}
-                                </div>
-                                <input
-                                    type="number"
-                                    step="1"
-                                    min="0"
-                                    value={complexFertilizer.rate || ''}
-                                    onChange={(e) => handleComplexFieldChange('rate', e.target.value)}
-                                    disabled={readOnly}
-                                    placeholder="0"
-                                    className="w-full px-2.5 py-2 text-sm font-bold bg-emerald-50/50 border border-emerald-300 rounded-lg text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50"
-                                />
+                        </div>
+
+                        {/* Manual Rate Slider Row */}
+                        <div className="p-3 rounded-lg bg-emerald-50/40 border border-emerald-200/80 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <label className="text-xs font-bold text-emerald-800">
+                                    {loc === 'uk' ? 'Норма внесення (кг/га)' : 'Application rate (kg/ha)'}
+                                </label>
+                                {autoComplexRate > 0 && (
+                                    <span className="text-[11px] text-slate-500 tabular-nums">
+                                        {loc === 'uk' ? 'Авторозрахунок:' : 'Auto:'}{' '}
+                                        <strong className="text-slate-700">{autoComplexRate} кг/га</strong>
+                                    </span>
+                                )}
                             </div>
+                            <RateSliderInput
+                                variant="wide"
+                                min={0}
+                                baseMax={1000}
+                                step={5}
+                                inputStep={1}
+                                autoValue={autoComplexRate}
+                                unit={loc === 'uk' ? 'кг/га' : 'kg/ha'}
+                                disabled={readOnly}
+                                highlightInput={true}
+                                value={complexFertilizer.rate || ''}
+                                numericValue={complexRateNum}
+                                onChange={(raw) => handleComplexFieldChange('rate', raw)}
+                                placeholder="0"
+                                ariaLabel={loc === 'uk' ? 'Норма комплексного добрива, кг/га' : 'Complex fertilizer rate, kg/ha'}
+                                resetAction={
+                                    !readOnly &&
+                                    complexFertilizer.isManualRate &&
+                                    autoComplexRate > 0 &&
+                                    Math.abs(complexRateNum - autoComplexRate) >= 1 ? (
+                                        <button
+                                            type="button"
+                                            onClick={handleResetComplexAutoRate}
+                                            className="px-2.5 py-1.5 text-xs font-semibold text-emerald-800 bg-white hover:bg-emerald-100 border border-emerald-300 rounded-lg transition-colors whitespace-nowrap tabular-nums"
+                                            title={loc === 'uk' ? 'Повернути автоматичну норму' : 'Reset to auto rate'}
+                                        >
+                                            ↺ {loc === 'uk' ? 'Авто' : 'Auto'} ({autoComplexRate})
+                                        </button>
+                                    ) : undefined
+                                }
+                            />
                         </div>
 
                         {/* Missing catalog notice (non-blocking inline prompt) */}
@@ -1061,12 +1080,16 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                                 )}
                                             </select>
                                         </td>
-                                        <td className="py-3 px-3 text-right w-40">
-                                            <input
-                                                type="number"
-                                                min="0"
-                                                step="1"
+                                        <td className="py-3 px-3 text-right w-56">
+                                            <RateSliderInput
+                                                variant="compact"
+                                                min={0}
+                                                baseMax={600}
+                                                step={5}
+                                                inputStep={1}
+                                                autoValue={row.autoSimpleRate}
                                                 disabled={readOnly || !isSelected}
+                                                highlightInput={row.physRate > 0}
                                                 value={
                                                     !isSelected
                                                         ? ''
@@ -1074,24 +1097,27 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                                           ? row.sel?.manualRate ?? ''
                                                           : row.physRate || ''
                                                 }
-                                                onChange={(e) => handleSimpleRateChange(row.element, e.target.value)}
+                                                numericValue={isSelected ? row.physRate : 0}
+                                                onChange={(raw) => handleSimpleRateChange(row.element, raw)}
                                                 placeholder={isSelected ? '0' : '—'}
-                                                className="w-28 ml-auto block text-right px-2.5 py-1.5 text-sm font-semibold bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-400"
+                                                ariaLabel={`${ELEMENT_META[row.element].label} ${loc === 'uk' ? 'норма кг/га' : 'rate kg/ha'}`}
+                                                resetAction={
+                                                    !readOnly &&
+                                                    isSelected &&
+                                                    row.sel?.isManualRate &&
+                                                    row.autoSimpleRate !== row.physRate ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                handleResetSimpleAutoRate(row.element, row.autoSimpleRate)
+                                                            }
+                                                            className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline whitespace-nowrap tabular-nums"
+                                                        >
+                                                            ↺ {loc === 'uk' ? 'Авто' : 'Auto'} ({row.autoSimpleRate})
+                                                        </button>
+                                                    ) : undefined
+                                                }
                                             />
-                                            {!readOnly &&
-                                                isSelected &&
-                                                row.sel?.isManualRate &&
-                                                row.autoSimpleRate !== row.physRate && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            handleResetSimpleAutoRate(row.element, row.autoSimpleRate)
-                                                        }
-                                                        className="mt-1 ml-auto block text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline whitespace-nowrap tabular-nums"
-                                                    >
-                                                        ↺ {loc === 'uk' ? 'Авто' : 'Auto'} ({row.autoSimpleRate})
-                                                    </button>
-                                                )}
                                         </td>
                                         <td className="py-3 px-3 text-right whitespace-nowrap">
                                             {row.activePrimary > 0 ? (

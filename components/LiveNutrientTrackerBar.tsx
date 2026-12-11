@@ -137,17 +137,24 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
       else basicP = 250;
     }
     const basicK =
-      cec !== null && kSoil !== null ? Math.round(Math.max(0, 110 + 2.5 * cec - kSoil)) : null;
+      cec !== null && kSoil !== null
+        ? Math.round(Math.max(0, 110 + 2.5 * cec - kSoil) * 3 * 0.5)
+        : null;
     const basicCa =
-      cec !== null && caSoil !== null ? Math.round(Math.max(0, 130 * cec - caSoil)) : null;
+      cec !== null && caSoil !== null
+        ? Math.round(Math.max(0, 130 * cec - caSoil) * 3 * 0.5)
+        : null;
     const basicMg =
-      cec !== null && mgSoil !== null ? Math.round(Math.max(0, 8 * cec - mgSoil)) : null;
+      cec !== null && mgSoil !== null
+        ? Math.round(Math.max(0, 8 * cec - mgSoil) * 3 * 0.5)
+        : null;
 
     // Fertigation needs formed from crop + yield + soil K/N
     const params = formData.culture
       ? getEffectiveCultureParams(formData.culture, ratioSettings)
       : undefined;
     const isRainfed = isNonIrrigatedTopdressingCrop(formData.culture);
+    const includeBasicInPreview = calculationType !== 'fertigation';
 
     let fertN: number | null = null;
     let fertP: number | null = null;
@@ -168,30 +175,47 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
         fertN = Math.round(
           Math.max(0, params.nitrogenFactor * yieldVal - nSoil * 3 * util.N - nMin)
         );
-        fertP =
+        const rawFertP =
           pSoil !== null
             ? Math.round(
                 Math.max(0, params.phosphorusFactor * yieldVal - pSoil * 3 * util.P2O5)
               )
             : Math.round(params.phosphorusFactor * yieldVal);
-        fertK =
+        const rawFertK =
           kSoil !== null
             ? Math.round(
                 Math.max(0, params.potassiumFactor * yieldVal - kSoil * 3 * util.K2O)
               )
             : Math.round(params.potassiumFactor * yieldVal);
-        fertCa =
+        const rawFertCa =
           caSoil !== null
             ? Math.round(
                 Math.max(0, params.calciumRemovalFactor * yieldVal - caSoil * 3 * util.CaO)
               )
             : Math.round(params.calciumRemovalFactor * yieldVal);
-        fertMg =
+        const rawFertMg =
           mgSoil !== null
             ? Math.round(
                 Math.max(0, params.magnesiumRemovalFactor * yieldVal - mgSoil * 3 * util.MgO)
               )
             : Math.round(params.magnesiumRemovalFactor * yieldVal);
+
+        fertP =
+          includeBasicInPreview && basicP !== null && basicP > 0
+            ? Math.round(Math.max(0, rawFertP - basicP * util.P2O5))
+            : rawFertP;
+        fertK =
+          includeBasicInPreview && basicK !== null && basicK > 0
+            ? Math.round(Math.max(0, rawFertK - basicK * util.K2O))
+            : rawFertK;
+        fertCa =
+          includeBasicInPreview && basicCa !== null && basicCa > 0
+            ? Math.round(Math.max(0, rawFertCa - basicCa * util.CaO))
+            : rawFertCa;
+        fertMg =
+          includeBasicInPreview && basicMg !== null && basicMg > 0
+            ? Math.round(Math.max(0, rawFertMg - basicMg * util.MgO))
+            : rawFertMg;
       }
     }
 
@@ -237,17 +261,18 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
         ready: basicMg !== null || fertMg !== null,
       },
     ];
-  }, [formData, ratioSettings]);
+  }, [formData, ratioSettings, calculationType]);
 
-  // Live coverage calculation on Step 4
+  // Live coverage calculation on Step 3 (Results)
   const step4Coverage = useMemo(() => {
-    if (currentStep !== 4 || !results || !calculationType) return null;
+    const effectiveCalcType = calculationType || 'full';
+    if (currentStep !== 3 || !results) return null;
 
     const activeSystem: ActiveAnalysisSystem = {
       label: formData.fieldName || cropName || 'Draft',
       formData,
       results,
-      calculationType,
+      calculationType: effectiveCalcType,
       basicFertilizers,
       selectedAmendment,
       complexFertilizer,
@@ -260,8 +285,8 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
     };
 
     const breakdown = extractSystemBreakdown(activeSystem, catalogNameById, lang, loc);
-    const showBasic = calculationType === 'basic' || calculationType === 'full';
-    const showFert = calculationType === 'fertigation' || calculationType === 'full';
+    const showBasic = effectiveCalcType === 'basic' || effectiveCalcType === 'full';
+    const showFert = effectiveCalcType === 'fertigation' || effectiveCalcType === 'full';
     const isRainfed = isNonIrrigatedTopdressingCrop(formData.culture);
 
     return ELEMENTS.map((el) => {
@@ -271,7 +296,7 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
           ? el === 'N'
             ? 50
             : 0
-          : (results.fertigation.find((f) => f.element === el)?.norm ?? 0)
+          : (breakdown.adjustedBaseFertigation.find((f) => f.element === el)?.norm ?? 0)
         : 0;
       const fertNeed = showFert
         ? isRainfed
@@ -280,11 +305,7 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
             : 0
           : (breakdown.effectiveFertigationNeeds.find((f) => f.element === el)?.norm ?? 0)
         : 0;
-      const totalDemand = manualMode
-        ? Math.round((basicNeed + rawFertNeed) * 10) / 10
-        : showBasic && showFert
-          ? Math.round(Math.max(basicNeed + fertNeed, rawFertNeed) * 10) / 10
-          : Math.round((basicNeed + fertNeed) * 10) / 10;
+      const totalDemand = Math.round((basicNeed + rawFertNeed) * 10) / 10;
 
       const suppliedRaw =
         el === 'N'

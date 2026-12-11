@@ -33,6 +33,7 @@ import {
     findMatchingCatalogFertilizer,
 } from '../utils/catalogStorage';
 import { AddCatalogFertilizerModal } from './AddCatalogFertilizerModal';
+import { RateSliderInput } from './RateSliderInput';
 
 interface FertigationProgramProps {
     initialNeeds: NutrientNeeds[];
@@ -378,7 +379,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
     // Fertigation calculations
     const effectiveFertRates: FertigationManualRates = fertigationRates || {};
     const fertPlan = useMemo(() => {
-        if (isNonIrrigated || !cultureKey || !cultureParams) {
+        if (isNonIrrigated || !cultureParams) {
             return {
                 weeklyPlan: [],
                 totals: { nitrogen: 0, phosphorus: 0, potassium: 0, calcium: 0, magnesium: 0 },
@@ -1044,8 +1045,8 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                     </div>
                                 )}
 
-                                {/* Formula + Rate Grid */}
-                                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 items-end">
+                                {/* Formula Grid */}
+                                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 items-end">
                                     {(
                                         [
                                             ['n', 'N %'],
@@ -1072,36 +1073,52 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                             />
                                         </div>
                                     ))}
-                                    <div>
-                                        <div className="flex items-center justify-between gap-1 mb-1">
-                                            <label className="block text-[11px] font-bold text-emerald-700">
-                                                {loc === 'uk' ? 'Норма (кг/га)' : 'Rate (kg/ha)'}
-                                            </label>
-                                            {!readOnly &&
-                                                springFertilizer.isManualRate &&
-                                                autoStarterRate !== null &&
-                                                Math.abs(starterRateNum - autoStarterRate) >= 1 && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={handleResetStarterAutoRate}
-                                                        className="text-[10px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline whitespace-nowrap tabular-nums"
-                                                        title={loc === 'uk' ? 'Повернути автоматичну норму' : 'Reset to auto rate'}
-                                                    >
-                                                        ↺ {loc === 'uk' ? 'Авто' : 'Auto'} ({autoStarterRate})
-                                                    </button>
-                                                )}
-                                        </div>
-                                        <input
-                                            type="number"
-                                            step="1"
-                                            min="0"
-                                            value={springFertilizerRate ?? ''}
-                                            onChange={(e) => handleManualStarterRateChange(e.target.value)}
-                                            disabled={readOnly}
-                                            placeholder="0"
-                                            className="w-full px-2.5 py-2 text-sm font-bold bg-emerald-50/50 border border-emerald-300 rounded-lg text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50"
-                                        />
+                                </div>
+
+                                {/* Starter Rate Slider Row */}
+                                <div className="p-3 rounded-lg bg-emerald-50/40 border border-emerald-200/80 space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <label className="text-xs font-bold text-emerald-800">
+                                            {loc === 'uk' ? 'Норма стартового добрива (кг/га)' : 'Starter fertilizer rate (kg/ha)'}
+                                        </label>
+                                        {autoStarterRate !== null && autoStarterRate > 0 && (
+                                            <span className="text-[11px] text-slate-500 tabular-nums">
+                                                {loc === 'uk' ? 'Авторозрахунок:' : 'Auto:'}{' '}
+                                                <strong className="text-slate-700">{autoStarterRate} кг/га</strong>
+                                            </span>
+                                        )}
                                     </div>
+                                    <RateSliderInput
+                                        variant="wide"
+                                        min={0}
+                                        baseMax={500}
+                                        step={5}
+                                        inputStep={1}
+                                        autoValue={autoStarterRate}
+                                        unit={loc === 'uk' ? 'кг/га' : 'kg/ha'}
+                                        disabled={readOnly}
+                                        highlightInput={true}
+                                        value={springFertilizerRate ?? ''}
+                                        numericValue={starterRateNum}
+                                        onChange={(raw) => handleManualStarterRateChange(raw)}
+                                        placeholder="0"
+                                        ariaLabel={loc === 'uk' ? 'Норма стартового добрива, кг/га' : 'Starter fertilizer rate, kg/ha'}
+                                        resetAction={
+                                            !readOnly &&
+                                            springFertilizer.isManualRate &&
+                                            autoStarterRate !== null &&
+                                            Math.abs(starterRateNum - autoStarterRate) >= 1 ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={handleResetStarterAutoRate}
+                                                    className="px-2.5 py-1.5 text-xs font-semibold text-emerald-800 bg-white hover:bg-emerald-100 border border-emerald-300 rounded-lg transition-colors whitespace-nowrap tabular-nums"
+                                                    title={loc === 'uk' ? 'Повернути автоматичну норму' : 'Reset to auto rate'}
+                                                >
+                                                    ↺ {loc === 'uk' ? 'Авто' : 'Auto'} ({autoStarterRate})
+                                                </button>
+                                            ) : undefined
+                                        }
+                                    />
                                 </div>
 
                                 {starterAutoResult.missingKInStarter && (
@@ -1412,20 +1429,22 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                     </div>
                                                                 )}
                                                             </td>
-                                                            <td className="py-3 px-3 text-right whitespace-nowrap">
-                                                                <input
-                                                                    type="number"
-                                                                    min="0"
-                                                                    step="any"
+                                                            <td className="py-3 px-3 text-right w-56">
+                                                                <RateSliderInput
+                                                                    variant="compact"
+                                                                    min={0}
+                                                                    baseMax={500}
+                                                                    step={5}
+                                                                    inputStep="any"
                                                                     disabled={readOnly}
+                                                                    highlightInput={true}
                                                                     value={row.rateKgPerHa ?? ''}
-                                                                    onWheel={(e) => e.currentTarget.blur()}
-                                                                    onChange={(e) =>
-                                                                        updateTopdressingItemRate(row.id, e.target.value)
+                                                                    numericValue={rate}
+                                                                    onChange={(raw) =>
+                                                                        updateTopdressingItemRate(row.id, raw)
                                                                     }
                                                                     placeholder="0"
-                                                                    aria-label={`${row.fertilizerName} ${loc === 'uk' ? 'норма кг/га' : 'rate kg/ha'}`}
-                                                                    className="w-28 px-2.5 py-1.5 text-sm font-bold text-right bg-emerald-50/50 border border-emerald-300 rounded-lg text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100 disabled:border-slate-200"
+                                                                    ariaLabel={`${row.fertilizerName} ${loc === 'uk' ? 'норма кг/га' : 'rate kg/ha'}`}
                                                                 />
                                                             </td>
                                                             <td className="py-3 px-3 text-right text-xs text-slate-700 whitespace-nowrap">
@@ -1572,10 +1591,10 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                             : '— Select nitrogen fertilizer —'}
                                                                     </option>
                                                                     <option value="ammonium-nitrate">
-                                                                        {t('ammoniumNitrate', lang)} (34% N)
+                                                                        {t('ammoniumNitrate', lang)} (34.4% N)
                                                                     </option>
                                                                     <option value="urea">
-                                                                        {t('urea', lang)} (46% N)
+                                                                        {t('urea', lang)} (46.2% N)
                                                                     </option>
                                                                 </select>
                                                             ) : row.key === 'potassium' ? (
@@ -1600,12 +1619,12 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                             ) : row.key === 'phosphorus' ? (
                                                                 <span className="text-sm font-medium text-slate-800">
                                                                     {t('phosphoricAcid', lang)}{' '}
-                                                                    <span className="text-xs text-slate-400">(68% P₂O₅)</span>
+                                                                    <span className="text-xs text-slate-400">(61.6% P₂O₅)</span>
                                                                 </span>
                                                             ) : row.key === 'calcium' ? (
                                                                 <span className="text-sm font-medium text-slate-800">
                                                                     {t('calciumNitrate', lang)}{' '}
-                                                                    <span className="text-xs text-slate-400">(26% CaO · 15.5% N)</span>
+                                                                    <span className="text-xs text-slate-400">(26.3% CaO · 15.5% N)</span>
                                                                 </span>
                                                             ) : (
                                                                 <span className="text-sm font-medium text-slate-800">
@@ -1614,7 +1633,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                 </span>
                                                             )}
                                                         </td>
-                                                        <td className="py-3 px-3 text-right w-40">
+                                                        <td className="py-3 px-3 text-right w-56">
                                                             {(() => {
                                                                 const isRowDisabled =
                                                                     readOnly ||
@@ -1635,43 +1654,55 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                           ? Boolean(potassiumFertilizer)
                                                                           : Boolean(
                                                                                 nitrogenFertilizer ||
-                                                                                    potassiumFertilizer
+                                                                                    potassiumFertilizer ||
+                                                                                    (remFert.N <= 0.5 && remFert.K2O <= 0.5)
                                                                             )) &&
                                                                     Math.abs(suggestedVal - row.physRate) > 0.05;
+                                                                const rowBaseMax =
+                                                                    row.key === 'phosphorus' || row.key === 'magnesium'
+                                                                        ? 200
+                                                                        : 500;
+                                                                const rowSliderStep =
+                                                                    suggestedVal > 0 && suggestedVal <= 80 ? 1 : 5;
                                                                 return (
-                                                                    <>
-                                                                        <input
-                                                                            type="number"
-                                                                            min="0"
-                                                                            step="0.1"
-                                                                            disabled={isRowDisabled}
-                                                                            value={
-                                                                                (row.key === 'nitrogen' &&
-                                                                                    !nitrogenFertilizer) ||
-                                                                                (row.key === 'potassium' &&
-                                                                                    !potassiumFertilizer)
-                                                                                    ? ''
-                                                                                    : row.inputValue
-                                                                            }
-                                                                            onChange={(e) =>
-                                                                                updateFertRate(row.key, e.target.value)
-                                                                            }
-                                                                            placeholder={isRowDisabled ? '—' : '0'}
-                                                                            className="w-28 ml-auto block text-right px-2.5 py-1.5 text-sm font-semibold bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-400"
-                                                                        />
-                                                                        {canResetAuto && (
-                                                                            <button
-                                                                                type="button"
-                                                                                onClick={() =>
-                                                                                    resetFertRateToAuto(row.key)
-                                                                                }
-                                                                                className="mt-1 ml-auto block text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline whitespace-nowrap tabular-nums"
-                                                                            >
-                                                                                ↺ {loc === 'uk' ? 'Авто' : 'Auto'} (
-                                                                                {formatNum(suggestedVal)})
-                                                                            </button>
-                                                                        )}
-                                                                    </>
+                                                                    <RateSliderInput
+                                                                        variant="compact"
+                                                                        min={0}
+                                                                        baseMax={rowBaseMax}
+                                                                        step={rowSliderStep}
+                                                                        inputStep={0.1}
+                                                                        autoValue={suggestedVal}
+                                                                        disabled={isRowDisabled}
+                                                                        highlightInput={row.physRate > 0}
+                                                                        value={
+                                                                            (row.key === 'nitrogen' &&
+                                                                                !nitrogenFertilizer) ||
+                                                                            (row.key === 'potassium' &&
+                                                                                !potassiumFertilizer)
+                                                                                ? ''
+                                                                                : row.inputValue
+                                                                        }
+                                                                        numericValue={isRowDisabled ? 0 : row.physRate}
+                                                                        onChange={(raw) =>
+                                                                            updateFertRate(row.key, raw)
+                                                                        }
+                                                                        placeholder={isRowDisabled ? '—' : '0'}
+                                                                        ariaLabel={`${row.elementLabel} ${loc === 'uk' ? 'норма кг/га' : 'rate kg/ha'}`}
+                                                                        resetAction={
+                                                                            canResetAuto ? (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() =>
+                                                                                        resetFertRateToAuto(row.key)
+                                                                                    }
+                                                                                    className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline whitespace-nowrap tabular-nums"
+                                                                                >
+                                                                                    ↺ {loc === 'uk' ? 'Авто' : 'Auto'} (
+                                                                                    {formatNum(suggestedVal)})
+                                                                                </button>
+                                                                            ) : undefined
+                                                                        }
+                                                                    />
                                                                 );
                                                             })()}
                                                         </td>
@@ -1839,9 +1870,13 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                 </div>
                             ) : (
                                 <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/50 px-4 py-6 text-center text-xs text-slate-500">
-                                    {loc === 'uk'
-                                        ? 'Оберіть азотне та/або калійне добриво у таблиці вище, щоб автоматично розрахувати сезонні норми та сформувати тижневий графік.'
-                                        : 'Select nitrogen and/or potassium fertilizers above to auto-calculate seasonal rates and generate the weekly schedule.'}
+                                    {!cultureKey
+                                        ? loc === 'uk'
+                                            ? 'Сезонні норми фертигації розраховано вище. Для цієї культури ще не задано шаблон тижневого розподілу.'
+                                            : 'Seasonal fertigation rates are calculated above. No weekly distribution template is configured for this crop yet.'
+                                        : loc === 'uk'
+                                          ? 'Оберіть азотне та/або калійне добриво у таблиці вище, щоб автоматично розрахувати сезонні норми та сформувати тижневий графік.'
+                                          : 'Select nitrogen and/or potassium fertilizers above to auto-calculate seasonal rates and generate the weekly schedule.'}
                                 </div>
                             )}
                         </>

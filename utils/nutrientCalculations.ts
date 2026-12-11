@@ -39,9 +39,12 @@ export const calculateNutrientNeeds = (
     else phosphorusRate = 250;
 
     // Potassium, Calcium, Magnesium: Formula based on CEC (ЄКО)
-    const potassiumNeed = Math.max(0, (110 + 2.5 * cec) - kSoil);
-    const calciumRate = Math.max(0, (130 * cec) - caSoil);
-    const magnesiumRate = Math.max(0, (8 * cec) - mgSoil);
+    // Converted from mg/kg to kg/ha (× 3 for 0-30 cm layer) with 1/2 (50%) annual soil correction per season
+    const SOIL_MG_KG_TO_KG_HA = 3;
+    const BASIC_ANNUAL_CORRECTION_SHARE = 0.5;
+    const potassiumNeed = Math.max(0, (110 + 2.5 * cec) - kSoil) * SOIL_MG_KG_TO_KG_HA * BASIC_ANNUAL_CORRECTION_SHARE;
+    const calciumRate = Math.max(0, (130 * cec) - caSoil) * SOIL_MG_KG_TO_KG_HA * BASIC_ANNUAL_CORRECTION_SHARE;
+    const magnesiumRate = Math.max(0, (8 * cec) - mgSoil) * SOIL_MG_KG_TO_KG_HA * BASIC_ANNUAL_CORRECTION_SHARE;
 
     const basicNeeds: NutrientNeeds[] = [
         { element: 'P2O5', norm: phosphorusRate },

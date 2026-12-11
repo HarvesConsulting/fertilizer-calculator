@@ -58,12 +58,12 @@ const COMPLEX_PRESETS = [
 ];
 
 const FERTIGATION_FERTILIZERS = [
-    { key: 'ammoniumNitrate', nutrient: 'N', pct: '34%' },
-    { key: 'urea', nutrient: 'N', pct: '46%' },
-    { key: 'phosphoricAcid', nutrient: 'P₂O₅', pct: '68%' },
+    { key: 'ammoniumNitrate', nutrient: 'N', pct: '34.4%' },
+    { key: 'urea', nutrient: 'N', pct: '46.2%' },
+    { key: 'phosphoricAcid', nutrient: 'P₂O₅', pct: '61.6%' },
     { key: 'potassiumSulfate', nutrient: 'K₂O', pct: '52%' },
     { key: 'potassiumNitrate', nutrient: 'K₂O (+N)', pct: '46% K₂O + 13.5% N' },
-    { key: 'calciumNitrate', nutrient: 'CaO (+N)', pct: '26% CaO + 15.5% N' },
+    { key: 'calciumNitrate', nutrient: 'CaO (+N)', pct: '26.3% CaO + 15.5% N' },
     { key: 'magnesiumSulfate', nutrient: 'MgO', pct: '16%' },
 ] as const;
 
@@ -1463,19 +1463,19 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             </span>
                                                         </div>
                                                         <div className="flex justify-between gap-2 text-slate-600">
-                                                            <span>K₂O = max(0, (110 + 2.5 × {sampleCec || 0}) − {sampleK || 0}):</span>
+                                                            <span>K₂O = max(0, (110 + 2.5 × {sampleCec || 0}) − {sampleK || 0}) × 3 × 0.5:</span>
                                                             <span className="font-semibold text-slate-900">
                                                                 {getElementNorm(exampleCalc.basic, 'K2O')} kg/ha
                                                             </span>
                                                         </div>
                                                         <div className="flex justify-between gap-2 text-slate-600">
-                                                            <span>CaO = max(0, (130 × {sampleCec || 0}) − {sampleCa || 0}):</span>
+                                                            <span>CaO = max(0, (130 × {sampleCec || 0}) − {sampleCa || 0}) × 3 × 0.5:</span>
                                                             <span className="font-semibold text-slate-900">
                                                                 {getElementNorm(exampleCalc.basic, 'CaO')} kg/ha
                                                             </span>
                                                         </div>
                                                         <div className="flex justify-between gap-2 text-slate-600">
-                                                            <span>MgO = max(0, (8 × {sampleCec || 0}) − {sampleMg || 0}):</span>
+                                                            <span>MgO = max(0, (8 × {sampleCec || 0}) − {sampleMg || 0}) × 3 × 0.5:</span>
                                                             <span className="font-semibold text-slate-900">
                                                                 {getElementNorm(exampleCalc.basic, 'MgO')} kg/ha
                                                             </span>
@@ -1751,28 +1751,28 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                     <tr>
                                         <td className="py-3 px-4 font-bold text-purple-700 whitespace-nowrap">K₂O</td>
                                         <td className="py-3 px-4 font-mono text-xs text-slate-900">
-                                            K₂O = round(max(0, (110 + 2.5 × {lang === 'uk' ? 'ЄКО' : lang === 'es' ? 'CIC' : 'CEC'}) − K₂O_{lang === 'uk' ? 'ґрунт' : 'soil'}))
+                                            K₂O = round(max(0, (110 + 2.5 × {lang === 'uk' ? 'ЄКО' : lang === 'es' ? 'CIC' : 'CEC'}) − K₂O_{lang === 'uk' ? 'ґрунт' : 'soil'}) × 3 × 0.5)
                                         </td>
                                         <td className="py-3 px-4 text-xs text-slate-600">
-                                            {lang === 'uk' ? 'ЄКО (мг-екв/100 г), K₂O (мг/кг)' : lang === 'es' ? 'CIC (meq/100 g), K₂O (mg/kg)' : 'CEC (meq/100 g), K₂O (mg/kg)'}
+                                            {lang === 'uk' ? 'ЄКО (мг-екв/100 г), K₂O (мг/кг → кг/га ×3 × 1/2 річної корекції)' : lang === 'es' ? 'CIC (meq/100 g), K₂O (mg/kg → kg/ha ×3 × 1/2 corrección anual)' : 'CEC (meq/100 g), K₂O (mg/kg → kg/ha ×3 × 1/2 annual correction)'}
                                         </td>
                                     </tr>
                                     <tr>
                                         <td className="py-3 px-4 font-bold text-sky-700 whitespace-nowrap">CaO</td>
                                         <td className="py-3 px-4 font-mono text-xs text-slate-900">
-                                            CaO = round(max(0, (130 × {lang === 'uk' ? 'ЄКО' : lang === 'es' ? 'CIC' : 'CEC'}) − CaO_{lang === 'uk' ? 'ґрунт' : 'soil'}))
+                                            CaO = round(max(0, (130 × {lang === 'uk' ? 'ЄКО' : lang === 'es' ? 'CIC' : 'CEC'}) − CaO_{lang === 'uk' ? 'ґрунт' : 'soil'}) × 3 × 0.5)
                                         </td>
                                         <td className="py-3 px-4 text-xs text-slate-600">
-                                            {lang === 'uk' ? 'ЄКО (мг-екв/100 г), CaO (мг/кг), pH' : lang === 'es' ? 'CIC (meq/100 g), CaO (mg/kg), pH' : 'CEC (meq/100 g), CaO (mg/kg), pH'}
+                                            {lang === 'uk' ? 'ЄКО (мг-екв/100 г), CaO (мг/кг → кг/га ×3 × 1/2 річної корекції), pH' : lang === 'es' ? 'CIC (meq/100 g), CaO (mg/kg → kg/ha ×3 × 1/2 corrección anual), pH' : 'CEC (meq/100 g), CaO (mg/kg → kg/ha ×3 × 1/2 annual correction), pH'}
                                         </td>
                                     </tr>
                                     <tr>
                                         <td className="py-3 px-4 font-bold text-teal-700 whitespace-nowrap">MgO</td>
                                         <td className="py-3 px-4 font-mono text-xs text-slate-900">
-                                            MgO = round(max(0, (8 × {lang === 'uk' ? 'ЄКО' : lang === 'es' ? 'CIC' : 'CEC'}) − MgO_{lang === 'uk' ? 'ґрунт' : 'soil'}))
+                                            MgO = round(max(0, (8 × {lang === 'uk' ? 'ЄКО' : lang === 'es' ? 'CIC' : 'CEC'}) − MgO_{lang === 'uk' ? 'ґрунт' : 'soil'}) × 3 × 0.5)
                                         </td>
                                         <td className="py-3 px-4 text-xs text-slate-600">
-                                            {lang === 'uk' ? 'ЄКО (мг-екв/100 г), MgO (мг/кг), pH' : lang === 'es' ? 'CIC (meq/100 g), MgO (mg/kg), pH' : 'CEC (meq/100 g), MgO (mg/kg), pH'}
+                                            {lang === 'uk' ? 'ЄКО (мг-екв/100 г), MgO (мг/кг → кг/га ×3 × 1/2 річної корекції), pH' : lang === 'es' ? 'CIC (meq/100 g), MgO (mg/kg → kg/ha ×3 × 1/2 corrección anual), pH' : 'CEC (meq/100 g), MgO (mg/kg → kg/ha ×3 × 1/2 annual correction), pH'}
                                         </td>
                                     </tr>
                                     <tr className="bg-slate-50/50">
@@ -1813,10 +1813,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                             <div className="p-4 border border-slate-200 rounded-lg space-y-3 text-xs text-slate-700">
                                 <h4 className="font-semibold text-slate-900 text-sm">
                                     {lang === 'uk'
-                                        ? 'Перерахунок у фізичну вагу та перенесення дефіциту'
+                                        ? 'Перерахунок у фізичну вагу та узгодження з фертигацією'
                                         : lang === 'es'
-                                            ? 'Conversión a peso físico y transferencia de déficit'
-                                            : 'Physical Weight Conversion & Deficit Carryover'}
+                                            ? 'Conversión a peso físico y ajuste con fertirrigación'
+                                            : 'Physical Weight Conversion & Fertigation Alignment'}
                                 </h4>
                                 <div className="space-y-2 font-mono bg-slate-50 p-3 rounded-md border border-slate-200">
                                     <div>
@@ -1834,10 +1834,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                 </div>
                                 <p className="text-slate-600 leading-relaxed">
                                     {lang === 'uk'
-                                        ? 'Якщо в основному внесенні не покрито дефіцит K₂O, CaO або MgO (добриво не обране або норма зменшена вручну), непокритий залишок автоматично переноситься на наступні етапи: K₂O — у стартове добриво (і далі на фертигацію), а CaO та MgO — на фертигацію.'
+                                        ? 'Корекція ґрунту за ЄКО (1/2 річної норми) розраховується окремо й не переноситься у стартове добриво чи фертигацію. У комплексному режимі потреба фертигації по P₂O₅, K₂O, CaO та MgO автоматично зменшується на доступну культурі частку фактично внесеної основної корекції (min(Основне_факт, Основне_норма) × К_засвоєння), щоб уникнути подвійного рахунку.'
                                         : lang === 'es'
-                                            ? 'Si el déficit de K₂O, CaO o MgO no se cubre en la aplicación de fondo, el remanente se transfiere al arranque (K₂O) y a la fertirrigación (K₂O, CaO, MgO).'
-                                            : 'If basic K₂O, CaO, or MgO deficits are not covered in the basic stage, the remainder automatically carries over to starter (K₂O) and fertigation (K₂O, CaO, MgO).'}
+                                            ? 'La corrección del suelo por CIC (1/2 anual) se mantiene independiente y no se transfiere al arranque ni a la fertirrigación. En modo completo, la fertirrigación (P₂O₅, K₂O, CaO y MgO) descuenta la fracción disponible de la corrección de fondo aplicada (min(Fondo_aplicado, Fondo_norma) × K_aprovechamiento) para evitar doble conteo.'
+                                            : 'CEC soil correction (1/2 annual share) stays separate and never inflates starter or fertigation rates. In full mode, fertigation (P₂O₅, K₂O, CaO, MgO) automatically deducts the crop-available fraction of applied basic correction (min(Basic_applied, Basic_norm) × soil utilization) to prevent double-counting.'}
                                 </p>
                             </div>
                         </div>
@@ -1869,26 +1869,26 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                 <div className="space-y-1.5 font-mono bg-slate-50 p-2.5 rounded border border-slate-200">
                                     <div>
                                         {lang === 'uk'
-                                            ? '1) Якщо K₂O_потр > 0 і K₂O% > 0: Норма = round(K₂O_потр / K₂O% × 100)'
-                                            : '1) If K₂O_need > 0 & K₂O% > 0: Rate = round(K₂O_need / K₂O% × 100)'}
+                                            ? '1) По P₂O₅ та K₂O: Норма = round(min(P₂O₅_потр / P₂O₅%, K₂O_потр / K₂O%) × 100)'
+                                            : '1) By P₂O₅ & K₂O: Rate = round(min(P₂O₅_need / P₂O₅%, K₂O_need / K₂O%) × 100)'}
                                     </div>
                                     <div>
                                         {lang === 'uk'
-                                            ? '2) Інакше по P₂O₅: Норма = round(P₂O₅_потр / P₂O₅% × 100)'
-                                            : '2) Else by P₂O₅: Rate = round(P₂O₅_need / P₂O₅% × 100)'}
+                                            ? '2) Якщо потрібен лише один із них — за цим елементом'
+                                            : '2) If only one is needed — sized to that element'}
                                     </div>
                                     <div>
                                         {lang === 'uk'
-                                            ? '3) Інакше: max(CaO_потр / CaO%, MgO_потр / MgO%) × 100'
-                                            : '3) Else: max(CaO_need / CaO%, MgO_need / MgO%) × 100'}
+                                            ? '3) Інакше: min(CaO_потр / CaO%, MgO_потр / MgO%) × 100'
+                                            : '3) Else: min(CaO_need / CaO%, MgO_need / MgO%) × 100'}
                                     </div>
                                 </div>
                                 <p className="text-slate-600 leading-relaxed">
                                     {lang === 'uk'
-                                        ? 'Після вибору осіннього комплексного добрива норма автоматично розраховується на покриття дефіциту K₂O (або P₂O₅ / CaO / MgO за відсутності дефіциту K₂O). Внесені елементи віднімаються від потреби ґрунту; норму завжди можна змінити вручну.'
+                                        ? 'Норма комплексного добрива обмежується найменшим із потрібних макроелементів (P₂O₅ або K₂O), щоб уникнути передозування фосфору й азоту. Залишок дефіциту добирається простими добривами; норму завжди можна змінити вручну.'
                                         : lang === 'es'
-                                            ? 'Al elegir un fertilizante complejo de fondo, la dosis se calcula automáticamente para cubrir K₂O primero (o P₂O₅ / CaO / MgO como respaldo), con edición manual.'
-                                            : 'When selecting a basic complex fertilizer, the rate auto-calculates to cover K₂O first (falling back to P₂O₅, then CaO/MgO). Supplied nutrients are subtracted from soil needs, with manual override.'}
+                                            ? 'La dosis del complejo de fondo se limita al mínimo entre P₂O₅ y K₂O necesarios para evitar sobredosis de fósforo o nitrógeno; el resto se completa con fertilizantes simples.'
+                                            : 'Basic complex rate is capped by the minimum required macronutrient (P₂O₅ or K₂O) to avoid overdosing phosphorus or nitrogen; remaining deficit is topped up with simple fertilizers.'}
                                 </p>
                             </div>
                         </div>
@@ -1904,11 +1904,11 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
 
                             const pNorm = pVal > 30 ? 0 : pVal > 20 ? 100 : pVal > 10 ? 150 : pVal >= 5 ? 200 : 250;
                             const kTarget = Math.round((110 + 2.5 * cecVal) * 10) / 10;
-                            const kNorm = Math.round(Math.max(0, 110 + 2.5 * cecVal - kVal));
+                            const kNorm = Math.round(Math.max(0, 110 + 2.5 * cecVal - kVal) * 3 * 0.5);
                             const caTarget = Math.round(130 * cecVal * 10) / 10;
-                            const caNorm = Math.round(Math.max(0, 130 * cecVal - caVal));
+                            const caNorm = Math.round(Math.max(0, 130 * cecVal - caVal) * 3 * 0.5);
                             const mgTarget = Math.round(8 * cecVal * 10) / 10;
-                            const mgNorm = Math.round(Math.max(0, 8 * cecVal - mgVal));
+                            const mgNorm = Math.round(Math.max(0, 8 * cecVal - mgVal) * 3 * 0.5);
                             const amendTons = phVal <= 6.8 ? Math.round((7 - phVal) * 5) : 0;
 
                             return (
@@ -2009,19 +2009,19 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                         </div>
                                         <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
                                             <span className="font-mono text-slate-600">
-                                                K₂O = max(0, (110 + 2.5 × {cecVal} = {kTarget}) − {kVal})
+                                                K₂O = max(0, (110 + 2.5 × {cecVal} = {kTarget}) − {kVal}) × 3 × 0.5
                                             </span>
                                             <strong className="text-slate-900 whitespace-nowrap">{kNorm} {lang === 'uk' ? 'кг/га д.р.' : 'kg/ha'}</strong>
                                         </div>
                                         <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
                                             <span className="font-mono text-slate-600">
-                                                CaO = max(0, (130 × {cecVal} = {caTarget}) − {caVal})
+                                                CaO = max(0, (130 × {cecVal} = {caTarget}) − {caVal}) × 3 × 0.5
                                             </span>
                                             <strong className="text-slate-900 whitespace-nowrap">{caNorm} {lang === 'uk' ? 'кг/га д.р.' : 'kg/ha'}</strong>
                                         </div>
                                         <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
                                             <span className="font-mono text-slate-600">
-                                                MgO = max(0, (8 × {cecVal} = {mgTarget}) − {mgVal})
+                                                MgO = max(0, (8 × {cecVal} = {mgTarget}) − {mgVal}) × 3 × 0.5
                                             </span>
                                             <strong className="text-slate-900 whitespace-nowrap">{mgNorm} {lang === 'uk' ? 'кг/га д.р.' : 'kg/ha'}</strong>
                                         </div>
@@ -2090,17 +2090,17 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                     </li>
                                     <li>
                                         {lang === 'uk'
-                                            ? 'Усі елементи, внесені в основному та стартовому етапах, віднімаються від загальної потреби перед розрахунком фертигації; непокритий дефіцит CaO та MgO переноситься на фертигацію.'
+                                            ? 'Надлишок основного внесення (понад норму корекції ґрунту, плюс увесь основний N) та всі елементи зі стартового добрива автоматично віднімаються перед розрахунком фертигації.'
                                             : lang === 'es'
-                                                ? 'Todos los nutrientes del fondo y arranque se descuentan antes de la fertirrigación; los déficits de CaO y MgO se transfieren a la fertirrigación.'
-                                                : 'All nutrients from basic and starter stages are subtracted before fertigation; any uncovered CaO and MgO deficit transfers to fertigation.'}
+                                                ? 'El excedente del abonado de fondo (sobre la corrección del suelo, más todo el N de fondo) y todos los nutrientes del arranque se descuentan automáticamente antes de la fertirrigación.'
+                                                : 'Any surplus from basic application (above soil-correction norms, plus all basic N) and all nutrients from starter fertilizer are automatically deducted before calculating fertigation.'}
                                     </li>
                                     <li>
                                         {lang === 'uk'
-                                            ? 'Нітрат кальцію (26% CaO) містить 15.5% N, а калійна селітра (46% K₂O) — 13.5% N. Цей супутній азот автоматично віднімається перед розрахунком аміачної селітри (34%) чи карбаміду (46%).'
+                                            ? 'Нітрат кальцію (26.3% CaO) містить 15.5% N, а калійна селітра (46% K₂O) — 13.5% N. Цей супутній азот автоматично віднімається перед розрахунком аміачної селітри (34.4%) чи карбаміду (46.2%).'
                                             : lang === 'es'
-                                                ? 'El nitrato de calcio aporta 15.5% N y el nitrato de potasio 13.5% N; ambos se descuentan antes de calcular nitrato de amonio (34%) o urea (46%).'
-                                                : 'Calcium nitrate supplies 15.5% N and potassium nitrate supplies 13.5% N; both are automatically deducted before calculating ammonium nitrate (34%) or urea (46%).'}
+                                                ? 'El nitrato de calcio (26.3% CaO) aporta 15.5% N y el nitrato de potasio (46% K₂O) 13.5% N; ambos se descuentan antes de calcular nitrato de amonio (34.4%) o urea (46.2%).'
+                                                : 'Calcium nitrate (26.3% CaO) supplies 15.5% N and potassium nitrate (46% K₂O) supplies 13.5% N; both are automatically deducted before calculating ammonium nitrate (34.4%) or urea (46.2%).'}
                                     </li>
                                 </ul>
                             </div>

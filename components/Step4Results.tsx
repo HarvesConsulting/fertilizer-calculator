@@ -12,16 +12,24 @@ import { BasicApplicationCalculator } from './BasicApplicationCalculator';
 import { FertigationProgram } from './FertigationProgram';
 import { Language, t } from '../i18n';
 import {
+    calculateAutoFertigationRates,
     calculateBasicSuppliedNutrients,
+    calculateBasicSurplus,
     calculateManualFertigationSupplied,
     calculateNonIrrigatedNitrogenPlan,
+    calculateStarterFertilizerAutoRate,
     calculateStarterSuppliedNutrients,
     calculateTopdressingSupplied,
+    getAdjustedFertigationNeedsForFullMode,
     getEffectiveTopdressingPhysicalKg,
     isManualTopdressingMode,
     isNonIrrigatedTopdressingCrop,
     type SuppliedNutrients,
 } from '../utils/fertigationCalculator';
+import {
+    getEffectiveSoilUtilization,
+    type FertigationRatioSettings,
+} from '../utils/fertigationSettings';
 import { getCultureDisplayName } from '../utils/cropReferenceStorage';
 import { FormulaAdvisorSection } from './FormulaAdvisorSection';
 import { assessCoverageStatus } from './ConsolidatedComparisonTable';
@@ -63,9 +71,8 @@ interface Step4ResultsProps {
     onContinue?: () => void;
     recordedIndices?: Set<number>;
     activeAnalysisIndex?: number;
+    ratioSettings?: FertigationRatioSettings;
 }
-
-type StageTab = 'basic' | 'starter' | 'fertigation' | 'all';
 
 const ELEMENTS = ['N', 'P2O5', 'K2O', 'CaO', 'MgO'] as const;
 const ELEMENT_LABELS: Record<(typeof ELEMENTS)[number], string> = {
@@ -118,6 +125,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
     onContinue,
     recordedIndices,
     activeAnalysisIndex = 0,
+    ratioSettings,
 }) => {
     const loc: 'uk' | 'en' | 'es' = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
     const showBasic = type === 'basic' || type === 'full';
@@ -125,17 +133,14 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
     const isLegacyRainfedCarrot = isNonIrrigatedTopdressingCrop(results.culture);
     const isNonIrrigated = isManualTopdressingMode(formData);
 
-    const [activeStage, setActiveStage] = useState<StageTab>(showBasic ? 'basic' : 'starter');
     const [showAdvisor, setShowAdvisor] = useState(false);
 
-    // Keep activeStage valid if calculation type changes
-    useEffect(() => {
-        if (activeStage === 'basic' && !showBasic) {
-            setActiveStage('starter');
-        } else if (activeStage === 'fertigation' && !showFertigation) {
-            setActiveStage('basic');
+    const scrollToStage = (stageId: string) => {
+        const el = document.getElementById(stageId);
+        if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
-    }, [showBasic, showFertigation, activeStage]);
+    };
 
     const cultureName = getCultureDisplayName(results.culture, lang);
     const fieldArea = useMemo(() => {
@@ -143,25 +148,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
         return !isNaN(p) && p > 0 ? p : 1;
     }, [formData.fieldArea]);
 
-    // 1. Total calculated demand (fixed target from soil + crop/yield)
-    const totalDemand = useMemo<SuppliedNutrients>(() => {
-        const getBasic = (el: string) =>
-            showBasic ? (results.basic.find((b) => b.element === el)?.norm ?? 0) : 0;
-        const getFert = (el: string) => {
-            if (!showFertigation) return 0;
-            if (isLegacyRainfedCarrot) return el === 'N' ? 50 : 0;
-            return results.fertigation.find((f) => f.element === el)?.norm ?? 0;
-        };
-        return {
-            N: Math.round((getBasic('N') + getFert('N')) * 10) / 10,
-            P2O5: Math.round((getBasic('P2O5') + getFert('P2O5')) * 10) / 10,
-            K2O: Math.round((getBasic('K2O') + getFert('K2O')) * 10) / 10,
-            CaO: Math.round((getBasic('CaO') + getFert('CaO')) * 10) / 10,
-            MgO: Math.round((getBasic('MgO') + getFert('MgO')) * 10) / 10,
-        };
-    }, [results, showBasic, showFertigation, isLegacyRainfedCarrot]);
-
-    // 2. Supplied by Basic stage (strictly manual)
+    // 1. Supplied by Basic stage (strictly manual)
     const basicSupplied = useMemo<SuppliedNutrients>(() => {
         if (!showBasic) return { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
         return calculateBasicSuppliedNutrients({
@@ -174,13 +161,60 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
         });
     }, [showBasic, results.basic, formData, selectedAmendment, complexFertilizer, basicFertilizers]);
 
-    // 3. Supplied by Starter stage (strictly manual)
+    // 2. Planned fertigation needs for fixed target demand (assumes planned basic correction is applied)
+    const plannedAdjustedFertigationNeeds = useMemo(() => {
+        if (!showFertigation) return results.fertigation;
+        if (!showBasic || isLegacyRainfedCarrot) return results.fertigation;
+        const soilUtil = getEffectiveSoilUtilization(ratioSettings);
+        return getAdjustedFertigationNeedsForFullMode(results.fertigation, results.basic, soilUtil);
+    }, [results.fertigation, results.basic, showBasic, showFertigation, isLegacyRainfedCarrot, ratioSettings]);
+
+    // Dynamic fertigation needs: only credit soil enrichment from basic fertilizers actually applied
+    const dynamicAdjustedFertigationNeeds = useMemo(() => {
+        if (!showFertigation) return results.fertigation;
+        if (!showBasic || isLegacyRainfedCarrot) return results.fertigation;
+        const soilUtil = getEffectiveSoilUtilization(ratioSettings);
+        return getAdjustedFertigationNeedsForFullMode(
+            results.fertigation,
+            results.basic,
+            soilUtil,
+            basicSupplied
+        );
+    }, [
+        results.fertigation,
+        results.basic,
+        showBasic,
+        showFertigation,
+        isLegacyRainfedCarrot,
+        ratioSettings,
+        basicSupplied,
+    ]);
+
+    // 3. Total calculated demand (fixed target from soil + crop/yield)
+    const totalDemand = useMemo<SuppliedNutrients>(() => {
+        const getBasic = (el: string) =>
+            showBasic ? (results.basic.find((b) => b.element === el)?.norm ?? 0) : 0;
+        const getFert = (el: string) => {
+            if (!showFertigation) return 0;
+            if (isLegacyRainfedCarrot) return el === 'N' ? 50 : 0;
+            return plannedAdjustedFertigationNeeds.find((f) => f.element === el)?.norm ?? 0;
+        };
+        return {
+            N: Math.round((getBasic('N') + getFert('N')) * 10) / 10,
+            P2O5: Math.round((getBasic('P2O5') + getFert('P2O5')) * 10) / 10,
+            K2O: Math.round((getBasic('K2O') + getFert('K2O')) * 10) / 10,
+            CaO: Math.round((getBasic('CaO') + getFert('CaO')) * 10) / 10,
+            MgO: Math.round((getBasic('MgO') + getFert('MgO')) * 10) / 10,
+        };
+    }, [results.basic, plannedAdjustedFertigationNeeds, showBasic, showFertigation, isLegacyRainfedCarrot]);
+
+    // 4. Supplied by Starter stage (strictly manual)
     const starterSupplied = useMemo<SuppliedNutrients>(
         () => calculateStarterSuppliedNutrients(springFertilizer, springFertilizerRate),
         [springFertilizer, springFertilizerRate]
     );
 
-    // 4. Supplied by Fertigation / Topdressing stage
+    // 5. Supplied by Fertigation / Topdressing stage
     const fertSupplied = useMemo<SuppliedNutrients>(() => {
         if (!showFertigation) return { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
         if (isNonIrrigated) {
@@ -203,50 +237,123 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
         );
     }, [showFertigation, isNonIrrigated, isLegacyRainfedCarrot, fertigationRates, nitrogenFertilizer, potassiumFertilizer]);
 
-    // Uncovered basic soil deficits carried over to starter/fertigation
-    const basicCarryover = useMemo(() => {
-        if (!showBasic) return { K2O: 0, CaO: 0, MgO: 0 };
-        const kNeed = results.basic.find((b) => b.element === 'K2O')?.norm ?? 0;
-        const caNeed = results.basic.find((b) => b.element === 'CaO')?.norm ?? 0;
-        const mgNeed = results.basic.find((b) => b.element === 'MgO')?.norm ?? 0;
-        return {
-            K2O: Number(Math.max(0, kNeed - basicSupplied.K2O).toFixed(1)),
-            CaO: Number(Math.max(0, caNeed - basicSupplied.CaO).toFixed(1)),
-            MgO: Number(Math.max(0, mgNeed - basicSupplied.MgO).toFixed(1)),
-        };
+    // Do NOT transfer uncovered basic CEC soil-correction deficits into starter or fertigation auto-rates
+    const basicCarryover = useMemo(() => ({ K2O: 0, CaO: 0, MgO: 0 }), []);
+
+    // Basic surplus above basic soil-correction need (all basic N is surplus since basic N need is 0)
+    const basicSurplus = useMemo<SuppliedNutrients>(() => {
+        if (!showBasic) return { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
+        return calculateBasicSurplus(results.basic, basicSupplied);
     }, [showBasic, results.basic, basicSupplied]);
+
+    // Crop-feeding demand for starter + fertigation/topdressing (reflects actual basic soil enrichment)
+    const fertigationStageDemand = useMemo<SuppliedNutrients>(() => {
+        if (!showFertigation) return { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
+        const getFert = (el: string) => {
+            if (isLegacyRainfedCarrot) return el === 'N' ? 50 : 0;
+            return dynamicAdjustedFertigationNeeds.find((f) => f.element === el)?.norm ?? 0;
+        };
+        return {
+            N: getFert('N'),
+            P2O5: getFert('P2O5'),
+            K2O: getFert('K2O'),
+            CaO: getFert('CaO'),
+            MgO: getFert('MgO'),
+        };
+    }, [showFertigation, isLegacyRainfedCarrot, dynamicAdjustedFertigationNeeds]);
 
     // Remaining fertigation K2O before starter (subtracting any basic K2O surplus)
     const remainingFertigationK2O = useMemo(() => {
         if (!showFertigation) return 0;
-        const rawFertK = results.fertigation.find((f) => f.element === 'K2O')?.norm ?? 0;
-        const basicKNeed = showBasic ? (results.basic.find((b) => b.element === 'K2O')?.norm ?? 0) : 0;
-        const basicKSurplus = showBasic ? Math.max(0, basicSupplied.K2O - basicKNeed) : 0;
-        return Number(Math.max(0, rawFertK - basicKSurplus).toFixed(1));
-    }, [showFertigation, showBasic, results.fertigation, results.basic, basicSupplied.K2O]);
+        return Number(Math.max(0, fertigationStageDemand.K2O - basicSurplus.K2O).toFixed(1));
+    }, [showFertigation, fertigationStageDemand.K2O, basicSurplus.K2O]);
 
-    // Remaining needs between stages
+    // Remaining crop-feeding needs between stages (never inflated by skipped basic CEC soil deficits)
     const remainingBeforeStarter = useMemo<SuppliedNutrients>(
         () => ({
-            N: Math.max(0, Math.round((totalDemand.N - basicSupplied.N) * 10) / 10),
-            P2O5: Math.max(0, Math.round((totalDemand.P2O5 - basicSupplied.P2O5) * 10) / 10),
-            K2O: Math.max(0, Math.round((totalDemand.K2O - basicSupplied.K2O) * 10) / 10),
-            CaO: Math.max(0, Math.round((totalDemand.CaO - basicSupplied.CaO) * 10) / 10),
-            MgO: Math.max(0, Math.round((totalDemand.MgO - basicSupplied.MgO) * 10) / 10),
+            N: Math.max(0, Math.round((fertigationStageDemand.N - basicSurplus.N) * 10) / 10),
+            P2O5: Math.max(0, Math.round((fertigationStageDemand.P2O5 - basicSurplus.P2O5) * 10) / 10),
+            K2O: Math.max(0, Math.round((fertigationStageDemand.K2O - basicSurplus.K2O) * 10) / 10),
+            CaO: Math.max(0, Math.round((fertigationStageDemand.CaO - basicSurplus.CaO) * 10) / 10),
+            MgO: Math.max(0, Math.round((fertigationStageDemand.MgO - basicSurplus.MgO) * 10) / 10),
         }),
-        [totalDemand, basicSupplied]
+        [fertigationStageDemand, basicSurplus]
     );
 
     const remainingBeforeFertigation = useMemo<SuppliedNutrients>(
         () => ({
-            N: Math.max(0, Math.round((totalDemand.N - basicSupplied.N - starterSupplied.N) * 10) / 10),
-            P2O5: Math.max(0, Math.round((totalDemand.P2O5 - basicSupplied.P2O5 - starterSupplied.P2O5) * 10) / 10),
-            K2O: Math.max(0, Math.round((totalDemand.K2O - basicSupplied.K2O - starterSupplied.K2O) * 10) / 10),
-            CaO: Math.max(0, Math.round((totalDemand.CaO - basicSupplied.CaO - starterSupplied.CaO) * 10) / 10),
-            MgO: Math.max(0, Math.round((totalDemand.MgO - basicSupplied.MgO - starterSupplied.MgO) * 10) / 10),
+            N: Math.max(0, Math.round((remainingBeforeStarter.N - starterSupplied.N) * 10) / 10),
+            P2O5: Math.max(0, Math.round((remainingBeforeStarter.P2O5 - starterSupplied.P2O5) * 10) / 10),
+            K2O: Math.max(0, Math.round((remainingBeforeStarter.K2O - starterSupplied.K2O) * 10) / 10),
+            CaO: Math.max(0, Math.round((remainingBeforeStarter.CaO - starterSupplied.CaO) * 10) / 10),
+            MgO: Math.max(0, Math.round((remainingBeforeStarter.MgO - starterSupplied.MgO) * 10) / 10),
         }),
-        [totalDemand, basicSupplied, starterSupplied]
+        [remainingBeforeStarter, starterSupplied]
     );
+
+    // Keep non-overridden starter rate synced across all stage tabs (including while editing Basic)
+    useEffect(() => {
+        if (!springFertilizer.enabled || springFertilizer.isManualRate !== false) return;
+        const fallbackBaseFertK2O =
+            plannedAdjustedFertigationNeeds.find((n) => n.element === 'K2O')?.norm ?? 0;
+        const autoRate = calculateStarterFertilizerAutoRate({
+            springFertilizer,
+            remainingFertigationK2O,
+            fallbackBaseFertigationK2O: fallbackBaseFertK2O,
+            isNonIrrigated: isLegacyRainfedCarrot,
+            basicCarryover,
+            includeFertigationCompensation: showFertigation,
+        }).rate;
+        if (springFertilizerRate !== autoRate) {
+            setSpringFertilizerRate(autoRate);
+        }
+    }, [
+        springFertilizer,
+        springFertilizerRate,
+        remainingFertigationK2O,
+        plannedAdjustedFertigationNeeds,
+        isLegacyRainfedCarrot,
+        basicCarryover,
+        showFertigation,
+        setSpringFertilizerRate,
+    ]);
+
+    // Keep non-overridden irrigated fertigation rates synced across all stage tabs (even when FertigationProgram is unmounted)
+    useEffect(() => {
+        if (!showFertigation || isNonIrrigated) return;
+        const next = calculateAutoFertigationRates({
+            remainingNeeds: remainingBeforeFertigation,
+            nitrogenFertilizer,
+            potassiumFertilizer,
+            currentRates: fertigationRates,
+        }).nextRates;
+        const keys = ['nitrogen', 'phosphorus', 'potassium', 'calcium', 'magnesium'] as const;
+        const isDifferent = keys.some((k) => {
+            const currVal = fertigationRates[k] ?? null;
+            const nextVal = next[k] ?? null;
+            if (currVal === null && nextVal === null) return false;
+            if (currVal === null || nextVal === null) return true;
+            return Math.abs(currVal - nextVal) > 0.05;
+        });
+        if (isDifferent) {
+            setFertigationRates((prev) =>
+                calculateAutoFertigationRates({
+                    remainingNeeds: remainingBeforeFertigation,
+                    nitrogenFertilizer,
+                    potassiumFertilizer,
+                    currentRates: prev,
+                }).nextRates
+            );
+        }
+    }, [
+        showFertigation,
+        isNonIrrigated,
+        remainingBeforeFertigation,
+        nitrogenFertilizer,
+        potassiumFertilizer,
+        fertigationRates,
+        setFertigationRates,
+    ]);
 
     // Physical totals per stage for clean tab subtitles
     const basicPhysicalKg = useMemo(() => {
@@ -288,26 +395,26 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
         );
     }, [showFertigation, isNonIrrigated, isLegacyRainfedCarrot, fertigationRates]);
 
-    const stageTabs = useMemo(() => {
-        const tabs: { id: StageTab; stepNum: string; label: string; metric: string }[] = [];
+    const stageJumpItems = useMemo(() => {
+        const items: { id: string; stepNum: string; label: string; metric: string }[] = [];
         let num = 1;
         if (showBasic) {
-            tabs.push({
-                id: 'basic',
+            items.push({
+                id: 'stage-basic',
                 stepNum: `${num++}.`,
                 label: loc === 'uk' ? 'Основне внесення' : loc === 'es' ? 'Fondo' : 'Basic',
                 metric: basicPhysicalKg > 0 ? `${basicPhysicalKg} кг/га` : '0 кг/га',
             });
         }
-        tabs.push({
-            id: 'starter',
+        items.push({
+            id: 'stage-starter',
             stepNum: `${num++}.`,
             label: loc === 'uk' ? 'Стартове внесення' : loc === 'es' ? 'Arranque' : 'Starter',
             metric: starterPhysicalKg > 0 ? `${starterPhysicalKg} кг/га` : loc === 'uk' ? 'не обрано' : 'none',
         });
         if (showFertigation) {
-            tabs.push({
-                id: 'fertigation',
+            items.push({
+                id: 'stage-fertigation',
                 stepNum: `${num++}.`,
                 label: isNonIrrigated
                     ? loc === 'uk'
@@ -323,13 +430,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                 metric: fertPhysicalKg > 0 ? `${fertPhysicalKg} кг/га` : '0 кг/га',
             });
         }
-        tabs.push({
-            id: 'all',
-            stepNum: '',
-            label: loc === 'uk' ? 'Усі етапи разом' : 'All stages',
-            metric: `${basicPhysicalKg + starterPhysicalKg + fertPhysicalKg} кг/га`,
-        });
-        return tabs;
+        return items;
     }, [showBasic, showFertigation, isNonIrrigated, basicPhysicalKg, starterPhysicalKg, fertPhysicalKg, loc]);
 
     const isRecorded = recordedIndices?.has(activeAnalysisIndex) ?? false;
@@ -375,6 +476,69 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
           : loc === 'es'
             ? 'Con riego'
             : 'Irrigated';
+
+    const hasAnySelection =
+        basicPhysicalKg > 0 ||
+        starterPhysicalKg > 0 ||
+        fertPhysicalKg > 0 ||
+        Boolean(selectedAmendment) ||
+        Boolean(formData.amendmentRate) ||
+        complexFertilizer.enabled ||
+        springFertilizer.enabled ||
+        Boolean(nitrogenFertilizer) ||
+        Boolean(potassiumFertilizer) ||
+        Object.keys(basicFertilizers).length > 0 ||
+        (fertigationRates.topdressingItems?.length ?? 0) > 0;
+
+    const handleClearAll = () => {
+        setBasicFertilizers({});
+        setSelectedAmendment('');
+        if (formData.amendmentRate !== undefined) {
+            onFormDataChange({ amendmentRate: undefined });
+        }
+        setComplexFertilizer({
+            n: '',
+            p2o5: '',
+            k2o: '',
+            cao: '',
+            mg: '',
+            rate: '',
+            enabled: false,
+        });
+        setSpringFertilizer({
+            n: '',
+            p: '',
+            k: '',
+            ca: '',
+            mg: '',
+            enabled: false,
+            kCompensation: 50,
+            isManualRate: false,
+        });
+        setSpringFertilizerRate(null);
+        setNitrogenFertilizer('');
+        setPotassiumFertilizer('');
+        if (isNonIrrigated) {
+            setFertigationRates({ topdressingItems: [] });
+        } else {
+            const rawN = results.fertigation.find((f) => f.element === 'N')?.norm ?? 0;
+            const rawK = results.fertigation.find((f) => f.element === 'K2O')?.norm ?? 0;
+            if (rawN <= 0.5 && rawK <= 0.5) {
+                setFertigationRates({
+                    phosphorus: null,
+                    calcium: null,
+                    magnesium: null,
+                    manualOverrides: {
+                        phosphorus: true,
+                        calcium: true,
+                        magnesium: true,
+                    },
+                });
+            } else {
+                setFertigationRates({});
+            }
+        }
+    };
 
     return (
         <div className="space-y-5">
@@ -426,6 +590,15 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
                     >
                         ← {t('backButton', lang)}
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={handleClearAll}
+                        disabled={!hasAnySelection}
+                        className="px-3 py-2 text-xs font-semibold text-rose-700 bg-white border border-rose-200 hover:bg-rose-50 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                        {loc === 'uk' ? 'Очистити все' : loc === 'es' ? 'Limpiar todo' : 'Clear all'}
                     </button>
 
                     {!isGroupMode ? (
@@ -633,72 +806,98 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                 />
             )}
 
-            {/* 3. Segmented Stage Workbench Navigation */}
+            {/* 3. Quick-Jump Stage Overview Strip */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-1.5 bg-slate-100 rounded-xl">
-                {stageTabs.map((tab) => {
-                    const isActive = activeStage === tab.id;
-                    return (
-                        <button
-                            key={tab.id}
-                            type="button"
-                            onClick={() => setActiveStage(tab.id)}
-                            className={`px-3 py-2.5 rounded-lg text-left transition-colors ${
-                                isActive
-                                    ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200'
-                                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-                            }`}
-                        >
-                            <div className="flex items-center justify-between gap-1">
-                                <span
-                                    className={`text-xs font-bold truncate ${
-                                        isActive ? 'text-emerald-700' : 'text-slate-800'
-                                    }`}
-                                >
-                                    {tab.stepNum ? `${tab.stepNum} ` : ''}
-                                    {tab.label}
-                                </span>
-                            </div>
-                            <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums truncate">
-                                {tab.metric}
-                            </div>
-                        </button>
-                    );
-                })}
+                {stageJumpItems.map((item) => (
+                    <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => scrollToStage(item.id)}
+                        className="px-3 py-2.5 rounded-lg text-left bg-white text-slate-900 shadow-xs ring-1 ring-slate-200 hover:ring-emerald-300 hover:bg-emerald-50/30 transition-colors"
+                    >
+                        <div className="text-xs font-bold text-emerald-700 truncate">
+                            {item.stepNum} {item.label}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums truncate">
+                            {item.metric}
+                        </div>
+                    </button>
+                ))}
+                <div className="px-3 py-2.5 rounded-lg text-left bg-slate-200/60 text-slate-800">
+                    <div className="text-xs font-bold text-slate-700 truncate">
+                        {loc === 'uk' ? 'Разом фіз. ваги' : loc === 'es' ? 'Total físico' : 'Total physical'}
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-900 mt-0.5 tabular-nums truncate">
+                        {basicPhysicalKg + starterPhysicalKg + fertPhysicalKg} кг/га
+                    </div>
+                </div>
             </div>
 
-            {/* 4. Active Stage Workspace */}
-            <div className="space-y-8">
-                {showBasic && (activeStage === 'basic' || activeStage === 'all') && (
-                    <BasicApplicationCalculator
-                        needs={results.basic}
-                        formData={formData}
-                        selections={basicFertilizers}
-                        onSelectionsChange={setBasicFertilizers}
-                        amendment={selectedAmendment}
-                        onAmendmentChange={setSelectedAmendment}
-                        onAmendmentRateChange={(rate) => onFormDataChange({ amendmentRate: rate })}
-                        complexFertilizer={complexFertilizer}
-                        onComplexFertilizerChange={setComplexFertilizer}
-                        manualMode={true}
-                        lang={lang}
-                    />
+            {/* 4. All Stages on One Page */}
+            <div className="space-y-6">
+                {showBasic && (
+                    <section
+                        id="stage-basic"
+                        className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
+                    >
+                        <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
+                            <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                                {loc === 'uk' ? 'Етап 1 · Основне внесення' : loc === 'es' ? 'Etapa 1 · Abonado de fondo' : 'Stage 1 · Basic Application'}
+                            </span>
+                            <span className="text-xs font-semibold text-slate-600 tabular-nums">
+                                {basicPhysicalKg} кг/га
+                            </span>
+                        </div>
+                        <BasicApplicationCalculator
+                            needs={results.basic}
+                            formData={formData}
+                            selections={basicFertilizers}
+                            onSelectionsChange={setBasicFertilizers}
+                            amendment={selectedAmendment}
+                            onAmendmentChange={setSelectedAmendment}
+                            onAmendmentRateChange={(rate) => onFormDataChange({ amendmentRate: rate })}
+                            complexFertilizer={complexFertilizer}
+                            onComplexFertilizerChange={setComplexFertilizer}
+                            manualMode={true}
+                            lang={lang}
+                        />
+                    </section>
                 )}
 
-                {activeStage === 'all' && showBasic && <hr className="border-slate-200" />}
-
-                {(activeStage === 'starter' ||
-                    activeStage === 'fertigation' ||
-                    activeStage === 'all') && (
+                <section
+                    id="stage-starter"
+                    className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
+                >
+                    <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
+                        <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                            {showBasic
+                                ? loc === 'uk'
+                                    ? 'Етап 2 · Стартове внесення'
+                                    : loc === 'es'
+                                      ? 'Etapa 2 · Fertilizante de arranque'
+                                      : 'Stage 2 · Starter Application'
+                                : loc === 'uk'
+                                  ? 'Етап 1 · Стартове внесення'
+                                  : 'Stage 1 · Starter Application'}
+                        </span>
+                        <span className="text-xs font-semibold text-slate-600 tabular-nums">
+                            {starterPhysicalKg > 0
+                                ? `${starterPhysicalKg} кг/га`
+                                : loc === 'uk'
+                                  ? 'не обрано'
+                                  : 'none'}
+                        </span>
+                    </div>
                     <FertigationProgram
                         initialNeeds={effectiveFertNeedsArray}
-                        baseFertigationNeeds={results.fertigation}
+                        baseFertigationNeeds={plannedAdjustedFertigationNeeds}
                         basicSupplied={basicSupplied}
                         basicCarryover={basicCarryover}
                         remainingBeforeStarter={remainingBeforeStarter}
                         remainingBeforeFertigation={remainingBeforeFertigation}
                         remainingFertigationK2O={remainingFertigationK2O}
                         starterOnly={!showFertigation}
-                        section={activeStage === 'all' ? 'all' : activeStage}
+                        section="starter"
                         culture={results.culture}
                         cultureParams={cultureParams}
                         formData={formData}
@@ -716,86 +915,107 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         lang={lang}
                         onOpenSettings={onOpenSettings}
                     />
+                </section>
+
+                {showFertigation && (
+                    <section
+                        id="stage-fertigation"
+                        className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
+                    >
+                        <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
+                            <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                                {showBasic ? (loc === 'uk' ? 'Етап 3 · ' : loc === 'es' ? 'Etapa 3 · ' : 'Stage 3 · ') : (loc === 'uk' ? 'Етап 2 · ' : 'Stage 2 · ')}
+                                {isNonIrrigated
+                                    ? loc === 'uk'
+                                        ? 'Підживлення (без поливу)'
+                                        : loc === 'es'
+                                          ? 'Abonado de cobertera'
+                                          : 'Topdressing (Non-irrigated)'
+                                    : loc === 'uk'
+                                      ? 'Фертигація'
+                                      : loc === 'es'
+                                        ? 'Fertirrigación'
+                                        : 'Fertigation'}
+                            </span>
+                            <span className="text-xs font-semibold text-slate-600 tabular-nums">
+                                {fertPhysicalKg} кг/га
+                            </span>
+                        </div>
+                        <FertigationProgram
+                            initialNeeds={effectiveFertNeedsArray}
+                            baseFertigationNeeds={plannedAdjustedFertigationNeeds}
+                            basicSupplied={basicSupplied}
+                            basicCarryover={basicCarryover}
+                            remainingBeforeStarter={remainingBeforeStarter}
+                            remainingBeforeFertigation={remainingBeforeFertigation}
+                            remainingFertigationK2O={remainingFertigationK2O}
+                            starterOnly={false}
+                            section="fertigation"
+                            culture={results.culture}
+                            cultureParams={cultureParams}
+                            formData={formData}
+                            springFertilizer={springFertilizer}
+                            setSpringFertilizer={setSpringFertilizer}
+                            nitrogenFertilizer={nitrogenFertilizer}
+                            setNitrogenFertilizer={setNitrogenFertilizer}
+                            potassiumFertilizer={potassiumFertilizer}
+                            setPotassiumFertilizer={setPotassiumFertilizer}
+                            springFertilizerRate={springFertilizerRate}
+                            setSpringFertilizerRate={setSpringFertilizerRate}
+                            fertigationRates={fertigationRates}
+                            setFertigationRates={setFertigationRates}
+                            manualMode={true}
+                            lang={lang}
+                            onOpenSettings={onOpenSettings}
+                        />
+                    </section>
                 )}
             </div>
 
-            {/* 5. Stage Step-Through Footer */}
-            {activeStage !== 'all' && (
-                <div className="flex items-center justify-between gap-3 pt-4 border-t border-slate-200">
-                    <div>
-                        {activeStage === 'starter' && showBasic && (
-                            <button
-                                type="button"
-                                onClick={() => setActiveStage('basic')}
-                                className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
-                            >
-                                ← {loc === 'uk' ? 'Основне внесення' : 'Basic application'}
-                            </button>
-                        )}
-                        {activeStage === 'fertigation' && (
-                            <button
-                                type="button"
-                                onClick={() => setActiveStage('starter')}
-                                className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
-                            >
-                                ← {loc === 'uk' ? 'Стартове внесення' : 'Starter application'}
-                            </button>
-                        )}
-                    </div>
+            {/* 5. Bottom Action Footer */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200">
+                <button
+                    type="button"
+                    onClick={onBack}
+                    className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                >
+                    ← {t('backButton', lang)}
+                </button>
 
-                    <div className="flex items-center gap-2">
-                        {activeStage === 'basic' && (
+                <div className="flex items-center gap-2">
+                    {!isGroupMode ? (
+                        <button
+                            type="button"
+                            onClick={onSaveToHistory}
+                            className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                                isSavedToHistory
+                                    ? 'bg-sky-100 text-sky-800 border border-sky-300 hover:bg-sky-200'
+                                    : 'text-white bg-emerald-600 hover:bg-emerald-700'
+                            }`}
+                        >
+                            {isSavedToHistory
+                                ? loc === 'uk'
+                                    ? '✓ Збережено'
+                                    : loc === 'es'
+                                      ? '✓ Guardado'
+                                      : '✓ Saved'
+                                : isEditingSavedReport
+                                  ? t('saveChanges', lang)
+                                  : t('saveToHistory', lang)}
+                        </button>
+                    ) : (
+                        onOpenSaveModal && (
                             <button
                                 type="button"
-                                onClick={() => setActiveStage('starter')}
+                                onClick={onOpenSaveModal}
                                 className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap"
                             >
-                                {loc === 'uk' ? 'Далі: Стартове внесення →' : 'Next: Starter →'}
+                                {loc === 'uk' ? 'Експорт XLSX' : 'Export XLSX'}
                             </button>
-                        )}
-                        {activeStage === 'starter' && showFertigation && (
-                            <button
-                                type="button"
-                                onClick={() => setActiveStage('fertigation')}
-                                className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap"
-                            >
-                                {isNonIrrigated
-                                    ? loc === 'uk'
-                                        ? 'Далі: Підживлення →'
-                                        : loc === 'es'
-                                          ? 'Siguiente: Cobertera →'
-                                          : 'Next: Topdressing →'
-                                    : loc === 'uk'
-                                      ? 'Далі: Фертигація →'
-                                      : 'Next: Fertigation →'}
-                            </button>
-                        )}
-                        {((activeStage === 'fertigation') ||
-                            (activeStage === 'starter' && !showFertigation)) &&
-                            !isGroupMode && (
-                                <button
-                                    type="button"
-                                    onClick={onSaveToHistory}
-                                    className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
-                                        isSavedToHistory
-                                            ? 'bg-sky-100 text-sky-800 border border-sky-300 hover:bg-sky-200'
-                                            : 'text-white bg-emerald-600 hover:bg-emerald-700'
-                                    }`}
-                                >
-                                    {isSavedToHistory
-                                        ? loc === 'uk'
-                                            ? '✓ Збережено'
-                                            : loc === 'es'
-                                              ? '✓ Guardado'
-                                              : '✓ Saved'
-                                        : isEditingSavedReport
-                                          ? t('saveChanges', lang)
-                                          : t('saveToHistory', lang)}
-                                </button>
-                            )}
-                    </div>
+                        )
+                    )}
                 </div>
-            )}
+            </div>
         </div>
     );
 };

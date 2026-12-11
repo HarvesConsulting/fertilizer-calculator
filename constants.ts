@@ -583,6 +583,7 @@ export const FERTIGATION_CULTURES: Record<string, string> = {
     celery: "Селера коренева",
     leek: "Цибуля порей",
     Brussels: "Капуста брюссельська",
+    kale: "Капуста кале(кейл)",
     sweetcorn: "Кукурудза солодка",
 };
 

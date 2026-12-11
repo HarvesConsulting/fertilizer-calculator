@@ -24,7 +24,10 @@ import {
   findScheduleKeyForCulture,
   getCultureDisplayName,
 } from '../utils/cropReferenceStorage';
-import { getEffectiveCultureParams } from '../utils/fertigationSettings';
+import {
+  getEffectiveCultureParams,
+  getEffectiveSoilUtilization,
+} from '../utils/fertigationSettings';
 import {
   DB_STORAGE_KEYS,
   getCompatibilityStatus,
@@ -39,9 +42,11 @@ import {
   calculateAmendmentSuppliedNutrients,
   calculateBasicCarryoverToStarter,
   calculateBasicComplexAutoRate,
+  calculateBasicSurplus,
   calculateFertigationPlan,
   calculateNonIrrigatedNitrogenPlan,
   calculateStarterFertilizerAutoRate,
+  getAdjustedFertigationNeedsForFullMode,
   getEffectiveAmendmentRateTons,
   isManualTopdressingMode,
   isNonIrrigatedTopdressingCrop,
@@ -297,6 +302,7 @@ export interface ExtractedSystemBreakdown {
   weeklyFertigation: WeeklyFertigationBreakdownItem[];
   fertigationIdsForCompat: string[];
   suppliedActive: { N: number; P2O5: number; K2O: number; CaO: number; MgO: number };
+  adjustedBaseFertigation: NutrientNeeds[];
   effectiveFertigationNeeds: NutrientNeeds[];
   results: CalculationResults;
   phVal: number;
@@ -529,9 +535,35 @@ export function extractSystemBreakdown(
     });
   }
 
+  const isLegacyRainfedCarrot = isNonIrrigatedTopdressingCrop(formData.culture);
+  const isNonIrrigated = isManualTopdressingMode(formData);
+
+  // In full mode, avoid double-counting soil enrichment already planned in basic
+  const soilUtil = getEffectiveSoilUtilization();
+  const adjustedBaseFertigation =
+    showBasic && showFertigation && !isLegacyRainfedCarrot
+      ? getAdjustedFertigationNeedsForFullMode(results.fertigation, results.basic, soilUtil)
+      : results.fertigation;
+
+  // Dynamic fertigation demand credits soil enrichment only for basic fertilizers actually applied
+  const dynamicBaseFertigation =
+    showBasic && showFertigation && !isLegacyRainfedCarrot
+      ? getAdjustedFertigationNeedsForFullMode(
+          results.fertigation,
+          results.basic,
+          soilUtil,
+          basicSuppliedActive
+        )
+      : results.fertigation;
+
+  // Only surplus above basic soil-correction needs (plus all basic N) offsets fertigation needs
+  const basicSurplus: SuppliedNutrients = showBasic
+    ? calculateBasicSurplus(results.basic, basicSuppliedActive)
+    : { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
+
   const effectiveFertigationNeeds = showBasic
-    ? subtractBasicSuppliedFromFertigationNeeds(results.fertigation, basicSuppliedActive)
-    : results.fertigation;
+    ? subtractBasicSuppliedFromFertigationNeeds(dynamicBaseFertigation, basicSurplus)
+    : dynamicBaseFertigation;
 
   const basicCarryover = showBasic
     ? calculateBasicCarryoverToStarter({
@@ -544,8 +576,6 @@ export function extractSystemBreakdown(
     : { K2O: 0, CaO: 0, MgO: 0 };
 
   const hasBasicCarryover = basicCarryover.K2O > 0 || basicCarryover.CaO > 0 || basicCarryover.MgO > 0;
-  const isLegacyRainfedCarrot = isNonIrrigatedTopdressingCrop(formData.culture);
-  const isNonIrrigated = isManualTopdressingMode(formData);
 
   // 2a. Starter Fertilizer (for full/fertigation modes, or basic-only mode)
   let effectiveStarterRate = sys.springFertilizerRate;
@@ -657,7 +687,7 @@ export function extractSystemBreakdown(
           suppliedActive.N += nPlan.activeNitrogenKgPerHa;
         }
       }
-    } else if (cultureParams && cultureKey) {
+    } else if (cultureParams) {
       const kId = sys.potassiumFertilizer === 'potassium-nitrate' ? 'potassium-nitrate' : 'potassium-sulfate';
       const kFallback = kId === 'potassium-nitrate' ? t('potassiumNitrate', lang) : t('potassiumSulfate', lang);
       const kPctInfo = kId === 'potassium-nitrate' ? 'K₂O 46% · N 13.5%' : 'K₂O 52%';
@@ -740,7 +770,7 @@ export function extractSystemBreakdown(
 
       plan.weeklyPlan.forEach((w: any) => {
         if (!w) return;
-        const nPctInfo = nId === 'urea' ? 'N 46%' : 'N 34%';
+        const nPctInfo = nId === 'urea' ? 'N 46.2%' : 'N 34.4%';
         const weekFerts: WeeklyFertigationFertilizerItem[] = [
           {
             key: `fert-n`,
@@ -753,7 +783,7 @@ export function extractSystemBreakdown(
             key: `fert-p`,
             fertilizerId: 'phosphoric-acid',
             fallbackName: t('phosphoricAcid', lang),
-            activeInfo: 'P₂O₅ 68%',
+            activeInfo: 'P₂O₅ 61.6%',
             rateKgPerHa: Math.round((w.phosphorus || 0) * 10) / 10,
           },
           {
@@ -767,7 +797,7 @@ export function extractSystemBreakdown(
             key: `fert-ca`,
             fertilizerId: 'calcium-nitrate',
             fallbackName: t('calciumNitrate', lang),
-            activeInfo: 'CaO 26% · N 15.5%',
+            activeInfo: 'CaO 26.3% · N 15.5%',
             rateKgPerHa: Math.round((w.calcium || 0) * 10) / 10,
           },
           {
@@ -794,6 +824,7 @@ export function extractSystemBreakdown(
     weeklyFertigation,
     fertigationIdsForCompat,
     suppliedActive,
+    adjustedBaseFertigation,
     effectiveFertigationNeeds,
     results,
     phVal,
@@ -1176,7 +1207,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
             ? el === 'N'
               ? 50
               : 0
-            : (results.fertigation.find((f) => f.element === el)?.norm ?? 0)
+            : (breakdown.adjustedBaseFertigation.find((f) => f.element === el)?.norm ?? 0)
           : 0;
         const fertNeed = showFertForSys
           ? isRainfedForSys
@@ -1185,11 +1216,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
               : 0
             : (effectiveFertigationNeeds.find((f) => f.element === el)?.norm ?? 0)
           : 0;
-        const totalDemand = sys.manualMode
-          ? Math.round((basicNeed + rawFertNeed) * 10) / 10
-          : showBasicForSys && showFertForSys
-            ? Math.round(Math.max(basicNeed + fertNeed, rawFertNeed) * 10) / 10
-            : Math.round((basicNeed + fertNeed) * 10) / 10;
+        const totalDemand = Math.round((basicNeed + rawFertNeed) * 10) / 10;
         const supplied =
           el === 'N'
             ? suppliedActive.N

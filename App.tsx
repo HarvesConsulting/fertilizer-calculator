@@ -16,7 +16,6 @@ import type {
 import { Stepper } from './components/Stepper';
 import { Step1SoilAnalysis, type SaveFieldSoilPayload } from './components/Step1SoilAnalysis';
 import { Step2CropYield } from './components/Step2CropYield';
-import { Step3CalculationChoice } from './components/Step3CalculationChoice';
 import { Step4Results } from './components/Step4Results';
 import { LiveNutrientTrackerBar } from './components/LiveNutrientTrackerBar';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
@@ -52,8 +51,10 @@ import { calculateNutrientNeeds } from './utils/nutrientCalculations';
 import {
     calculateBasicCarryoverToStarter,
     calculateBasicSuppliedNutrients,
+    calculateBasicSurplus,
     calculateFertigationPlan,
     calculateNonIrrigatedNitrogenPlan,
+    getAdjustedFertigationNeedsForFullMode,
     isNonIrrigatedTopdressingCrop,
     subtractBasicSuppliedFromFertigationNeeds,
 } from './utils/fertigationCalculator';
@@ -61,6 +62,7 @@ import { findScheduleKeyForCulture } from './utils/cropReferenceStorage';
 import {
     clearCropRatioOverride,
     getEffectiveCultureParams,
+    getEffectiveSoilUtilization,
     loadFertigationRatioSettings,
     saveFertigationRatioSettings,
     type FertigationRatioSettings,
@@ -198,7 +200,7 @@ function App() {
 
     const [results, setResults] = useState<CalculationResults | null>(null);
     const [groupResults, setGroupResults] = useState<(CalculationResults | null)[]>([]);
-    const [calculationType, setCalculationType] = useState<'basic' | 'fertigation' | 'full' | null>(null);
+    const [calculationType, setCalculationType] = useState<'basic' | 'fertigation' | 'full'>('full');
     const [editingReportId, setEditingReportId] = useState<string | null>(null);
 
     // Single mode states
@@ -564,10 +566,11 @@ function App() {
         setIsMobileMenuOpen(false);
         setMainView(entry.mainView);
         setDbInitialTab(entry.dbTab);
+        const normalizedStep = Math.min(3, Math.max(1, entry.calculatorStep));
         setAnalysisMode(entry.analysisMode);
-        setCurrentStep(entry.calculatorStep);
+        setCurrentStep(normalizedStep);
 
-        if (entry.mainView === 'calculator' && entry.calculatorStep >= 3) {
+        if (entry.mainView === 'calculator' && normalizedStep >= 3) {
             if (entry.analysisMode === 'group') {
                 setGroupResults(analyses.map(a => calculateNutrientNeeds(a, ratioSettings)));
                 setGroupFertilizerSelections(prev =>
@@ -577,9 +580,7 @@ function App() {
                 const active = analyses[activeAnalysisIndex] || analyses[0];
                 if (active) setResults(calculateNutrientNeeds(active, ratioSettings));
             }
-            if (!calculationType) {
-                setCalculationType('full');
-            }
+            setCalculationType('full');
         }
 
         if (entry.mainView === 'reports') {
@@ -614,11 +615,28 @@ function App() {
 
     const updateCurrentAnalysis = (data: Partial<FormData>) => {
         const nextFormData = { ...currentFormData, ...data };
+        const cultureChanged = data.culture !== undefined && data.culture !== currentFormData.culture;
         setAnalyses(prev => {
             const newAnalyses = [...prev];
             newAnalyses[activeAnalysisIndex] = { ...newAnalyses[activeAnalysisIndex], ...data };
             return newAnalyses;
         });
+        if (cultureChanged) {
+            if (analysisMode === 'group') {
+                setGroupFertilizerSelections(prev => {
+                    const next = [...prev];
+                    if (next[activeAnalysisIndex]) {
+                        next[activeAnalysisIndex] = {
+                            ...next[activeAnalysisIndex],
+                            fertigationRates: {},
+                        };
+                    }
+                    return next;
+                });
+            } else {
+                setFertigationRates({});
+            }
+        }
         if (analysisMode !== 'group' && results && nextFormData.culture && nextFormData.plannedYield) {
             setResults(calculateNutrientNeeds(nextFormData, ratioSettings));
         }
@@ -665,8 +683,16 @@ function App() {
     };
 
     const handleCalculate = () => {
+        if (!editingReportId) {
+            suppressNextAutoSaveRef.current = true;
+            syncManualSavedOnLoadRef.current = false;
+            setAutoSaveStatus('idle');
+            setLastSavedTime(null);
+            setManualSavedSig(null);
+        }
         setResults(calculateNutrientNeeds(currentFormData, ratioSettings));
         setGroupResults([]);
+        setCalculationType('full');
         setCurrentStep(3);
         pushHistory({ mainView: 'calculator', analysisMode: analysisMode || 'single', calculatorStep: 3 });
     };
@@ -681,19 +707,9 @@ function App() {
 
         setRecordedIndices(new Set(analyses.map((_, i) => i)));
         setResults(null);
+        setCalculationType('full');
         setCurrentStep(3);
         pushHistory({ mainView: 'calculator', analysisMode: 'group', calculatorStep: 3 });
-    };
-
-    const handleSelectCalculation = (type: 'basic' | 'fertigation' | 'full') => {
-        suppressNextAutoSaveRef.current = true;
-        syncManualSavedOnLoadRef.current = false;
-        setAutoSaveStatus('idle');
-        setLastSavedTime(null);
-        setManualSavedSig(null);
-        setCalculationType(type);
-        setCurrentStep(4);
-        pushHistory({ mainView: 'calculator', analysisMode: analysisMode || 'single', calculatorStep: 4 });
     };
 
     const handleSelectDefaultIrrigationMode = (mode: IrrigationMode) => {
@@ -723,7 +739,7 @@ function App() {
         setActiveAnalysisIndex(0);
         setResults(null);
         setGroupResults([]);
-        setCalculationType(null);
+        setCalculationType('full');
         setEditingReportId(null);
         setSpringFertilizer(createInitialSpringFertilizer());
         setNitrogenFertilizer('');
@@ -1172,7 +1188,7 @@ function App() {
             return;
         }
 
-        const shouldAutoSave = Boolean(editingReport) || currentStep === 4;
+        const shouldAutoSave = Boolean(editingReport) || currentStep === 3;
         if (!shouldAutoSave) return;
 
         if (currentReportSignature === lastAutoSavedSigRef.current || isCurrentSavedToHistory) {
@@ -1233,7 +1249,7 @@ function App() {
         setAnalyses([{ ...report.formData }]);
         setActiveAnalysisIndex(0);
         setResults(report.results);
-        setCalculationType(report.calculationType);
+        setCalculationType('full');
         const restoredSpring = report.springFertilizer || createInitialSpringFertilizer();
         const restoredN = report.manualMode ? (report.nitrogenFertilizer ?? '') : (report.nitrogenFertilizer || 'ammonium-nitrate');
         const restoredK = report.manualMode ? (report.potassiumFertilizer ?? '') : (report.potassiumFertilizer || 'potassium-sulfate');
@@ -1256,19 +1272,25 @@ function App() {
                 const cKey = findScheduleKeyForCulture(report.formData.culture);
                 const baseParams = getEffectiveCultureParams(report.formData.culture, ratioSettings) || getEffectiveBaseCultureParams(report.formData.culture);
                 const effParams = baseParams && report.fertigationRatios ? { ...baseParams, ...report.fertigationRatios } : baseParams;
-                if (cKey && effParams) {
-                    const effNeeds = report.calculationType === 'full'
-                        ? subtractBasicSuppliedFromFertigationNeeds(
+                if (effParams) {
+                    let effNeeds = report.results.fertigation;
+                    if (report.calculationType === 'full') {
+                        const basicSup = calculateBasicSuppliedNutrients({
+                            basicNeeds: report.results.basic,
+                            formData: report.formData,
+                            selectedAmendment: restoredAmendment,
+                            complexFertilizer: restoredComplex,
+                            basicFertilizers: restoredBasic,
+                        });
+                        const dynamicAdjusted = getAdjustedFertigationNeedsForFullMode(
                             report.results.fertigation,
-                            calculateBasicSuppliedNutrients({
-                                basicNeeds: report.results.basic,
-                                formData: report.formData,
-                                selectedAmendment: restoredAmendment,
-                                complexFertilizer: restoredComplex,
-                                basicFertilizers: restoredBasic,
-                            })
-                        )
-                        : report.results.fertigation;
+                            report.results.basic,
+                            getEffectiveSoilUtilization(ratioSettings),
+                            basicSup
+                        );
+                        const basicSurp = calculateBasicSurplus(report.results.basic, basicSup);
+                        effNeeds = subtractBasicSuppliedFromFertigationNeeds(dynamicAdjusted, basicSurp);
+                    }
                     const carryover = report.calculationType === 'full'
                         ? calculateBasicCarryoverToStarter({
                             basicNeeds: report.results.basic,
@@ -1314,15 +1336,16 @@ function App() {
         setComplexFertilizer(restoredComplex);
         setSpringFertilizerRate(restoredSpringRate);
         setFertigationRates(restoredFertRates);
-        setCurrentStep(4);
+        setCurrentStep(3);
         setSelectedReport(null);
-        pushHistory({ mainView: 'calculator', analysisMode: 'single', calculatorStep: 4, selectedReportId: null });
+        pushHistory({ mainView: 'calculator', analysisMode: 'single', calculatorStep: 3, selectedReportId: null });
     };
 
     const handleStepperClick = (targetStep: number) => {
         if (targetStep === currentStep) return;
         if (targetStep >= 3 && analysisMode !== 'group' && currentFormData.culture && currentFormData.plannedYield) {
             setResults(calculateNutrientNeeds(currentFormData, ratioSettings));
+            setCalculationType('full');
         }
         setCurrentStep(targetStep);
         pushHistory({ mainView: 'calculator', analysisMode: analysisMode || 'single', calculatorStep: targetStep });
@@ -1336,7 +1359,7 @@ function App() {
         setAnalysisMode(project.mode);
         setAnalyses(project.analyses);
         setActiveAnalysisIndex(project.activeAnalysisIndex);
-        setCalculationType(project.calculationType);
+        setCalculationType('full');
 
         if (project.mode === 'single') {
             const sel = project.selections[0];
@@ -1363,9 +1386,9 @@ function App() {
             setRecordedIndices(new Set(project.analyses.map((_, i) => i)));
         }
 
-        setCurrentStep(4);
+        setCurrentStep(3);
         setSelectedReport(null);
-        pushHistory({ mainView: 'calculator', analysisMode: project.mode, calculatorStep: 4, selectedReportId: null });
+        pushHistory({ mainView: 'calculator', analysisMode: project.mode, calculatorStep: 3, selectedReportId: null });
     };
 
     const handleRecordCalculation = () => {
@@ -2377,14 +2400,12 @@ function App() {
 
                         <Stepper
                             currentStep={currentStep}
-                            steps={[t('step1', language), t('step2', language), t('step3', language), t('step4', language)]}
+                            steps={[t('step1', language), t('step2', language), t('step4', language)]}
                             onStepClick={handleStepperClick}
                             maxClickableStep={
-                                analysisMode !== 'group' && results && calculationType
-                                    ? 4
-                                    : analysisMode !== 'group' && results
-                                      ? 3
-                                      : currentStep
+                                analysisMode !== 'group' && results
+                                    ? 3
+                                    : currentStep
                             }
                         />
 
@@ -2412,20 +2433,11 @@ function App() {
                                     lang={language}
                                 />
                             )}
-                            {currentStep === 3 && (
-                                <Step3CalculationChoice
-                                    onBack={handleBack}
-                                    onSelect={handleSelectCalculation}
-                                    culture={currentFormData.culture}
-                                    irrigationMode={currentFormData.irrigationMode}
-                                    lang={language}
-                                />
-                            )}
-                            {currentStep === 4 && (results || groupResults[activeAnalysisIndex]) && calculationType && (
+                            {currentStep === 3 && (results || groupResults[activeAnalysisIndex]) && (
                                 <Step4Results
                                     onBack={handleBack}
                                     results={(analysisMode === 'group' ? groupResults[activeAnalysisIndex] : results)!}
-                                    type={calculationType}
+                                    type={calculationType || 'full'}
                                     formData={currentFormData}
                                     onFormDataChange={updateCurrentAnalysis}
                                     cultureParams={currentCultureParams}
@@ -2563,6 +2575,7 @@ function App() {
                                     onContinue={handleContinue}
                                     recordedIndices={recordedIndices}
                                     activeAnalysisIndex={activeAnalysisIndex}
+                                    ratioSettings={ratioSettings}
                                 />
                             )}
                         </div>

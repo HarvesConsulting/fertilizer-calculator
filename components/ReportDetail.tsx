@@ -4,12 +4,20 @@ import type { SavedReport, ComplexFertilizer } from '../types';
 import { BasicApplicationCalculator } from './BasicApplicationCalculator';
 import { FertigationProgram } from './FertigationProgram';
 import { getCultureDisplayName } from '../utils/cropReferenceStorage';
-import { getEffectiveCultureParams } from '../utils/fertigationSettings';
+import {
+    getEffectiveCultureParams,
+    getEffectiveSoilUtilization,
+} from '../utils/fertigationSettings';
 import { Language, t } from '../i18n';
 import {
     calculateBasicCarryoverToStarter,
     calculateBasicSuppliedNutrients,
+    calculateBasicSurplus,
+    calculateStarterSuppliedNutrients,
+    getAdjustedFertigationNeedsForFullMode,
+    isNonIrrigatedTopdressingCrop,
     subtractBasicSuppliedFromFertigationNeeds,
+    type SuppliedNutrients,
 } from '../utils/fertigationCalculator';
 import { FormulaAdvisorSection } from './FormulaAdvisorSection';
 
@@ -43,12 +51,15 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
     const showBasic = calculationType === 'basic' || calculationType === 'full';
     const showFertigation = calculationType === 'fertigation' || calculationType === 'full';
     
+    const isManualReport = Boolean(report.manualMode);
+    const isLegacyRainfedCarrot = isNonIrrigatedTopdressingCrop(results.culture);
+
     const [springFert, setSpringFert] = useState(springFertilizer);
     const [nitroFert, setNitroFert] = useState(nitrogenFertilizer);
-    const [potassFert, setPotassFert] = useState(potassiumFertilizer || 'potassium-sulfate');
+    const [potassFert, setPotassFert] = useState(
+        isManualReport ? (potassiumFertilizer ?? '') : (potassiumFertilizer || 'potassium-sulfate')
+    );
     const [springFertRate, setSpringFertRate] = useState(report.springFertilizerRate ?? null);
-
-    const isManualReport = Boolean(report.manualMode);
 
     const basicSupplied = useMemo(() => {
         if (!showBasic) return undefined;
@@ -80,10 +91,67 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
             basicCarryover.MgO > 0 ||
             Boolean(springFert?.enabled && (springFertRate ?? 0) > 0));
 
+    const plannedAdjustedFertigationNeeds = useMemo(() => {
+        if (!showFertigation) return results.fertigation;
+        if (!showBasic || isLegacyRainfedCarrot) return results.fertigation;
+        return getAdjustedFertigationNeedsForFullMode(
+            results.fertigation,
+            results.basic,
+            getEffectiveSoilUtilization()
+        );
+    }, [results.fertigation, results.basic, showBasic, showFertigation, isLegacyRainfedCarrot]);
+
+    const dynamicAdjustedFertigationNeeds = useMemo(() => {
+        if (!showFertigation) return results.fertigation;
+        if (!showBasic || isLegacyRainfedCarrot) return results.fertigation;
+        return getAdjustedFertigationNeedsForFullMode(
+            results.fertigation,
+            results.basic,
+            getEffectiveSoilUtilization(),
+            basicSupplied
+        );
+    }, [results.fertigation, results.basic, showBasic, showFertigation, isLegacyRainfedCarrot, basicSupplied]);
+
+    const basicSurplus = useMemo<SuppliedNutrients>(() => {
+        if (!showBasic || !basicSupplied) return { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
+        return calculateBasicSurplus(results.basic, basicSupplied);
+    }, [showBasic, results.basic, basicSupplied]);
+
     const effectiveFertigationNeeds = useMemo(() => {
-        if (!basicSupplied) return results.fertigation;
-        return subtractBasicSuppliedFromFertigationNeeds(results.fertigation, basicSupplied);
-    }, [results.fertigation, basicSupplied]);
+        if (!showBasic) return dynamicAdjustedFertigationNeeds;
+        return subtractBasicSuppliedFromFertigationNeeds(dynamicAdjustedFertigationNeeds, basicSurplus);
+    }, [showBasic, dynamicAdjustedFertigationNeeds, basicSurplus]);
+
+    const remainingBeforeStarter = useMemo<SuppliedNutrients>(() => {
+        const getVal = (el: string) => {
+            if (!showFertigation) return 0;
+            if (isLegacyRainfedCarrot) return el === 'N' ? Math.max(0, 50 - basicSurplus.N) : 0;
+            return effectiveFertigationNeeds.find((n) => n.element === el)?.norm ?? 0;
+        };
+        return {
+            N: Math.round(getVal('N') * 10) / 10,
+            P2O5: Math.round(getVal('P2O5') * 10) / 10,
+            K2O: Math.round(getVal('K2O') * 10) / 10,
+            CaO: Math.round(getVal('CaO') * 10) / 10,
+            MgO: Math.round(getVal('MgO') * 10) / 10,
+        };
+    }, [showFertigation, isLegacyRainfedCarrot, basicSurplus.N, effectiveFertigationNeeds]);
+
+    const starterSupplied = useMemo(
+        () => calculateStarterSuppliedNutrients(springFert, springFertRate),
+        [springFert, springFertRate]
+    );
+
+    const remainingBeforeFertigation = useMemo<SuppliedNutrients>(
+        () => ({
+            N: Math.max(0, Math.round((remainingBeforeStarter.N - starterSupplied.N) * 10) / 10),
+            P2O5: Math.max(0, Math.round((remainingBeforeStarter.P2O5 - starterSupplied.P2O5) * 10) / 10),
+            K2O: Math.max(0, Math.round((remainingBeforeStarter.K2O - starterSupplied.K2O) * 10) / 10),
+            CaO: Math.max(0, Math.round((remainingBeforeStarter.CaO - starterSupplied.CaO) * 10) / 10),
+            MgO: Math.max(0, Math.round((remainingBeforeStarter.MgO - starterSupplied.MgO) * 10) / 10),
+        }),
+        [remainingBeforeStarter, starterSupplied]
+    );
 
     const cultureName = getCultureDisplayName(results.culture, lang);
 
@@ -177,9 +245,11 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
                     <div className="p-5 md:p-6 rounded-xl border border-slate-200">
                         <FertigationProgram 
                             initialNeeds={effectiveFertigationNeeds} 
-                            baseFertigationNeeds={results.fertigation}
+                            baseFertigationNeeds={plannedAdjustedFertigationNeeds}
                             basicSupplied={basicSupplied}
                             basicCarryover={basicCarryover}
+                            remainingBeforeStarter={remainingBeforeStarter}
+                            remainingBeforeFertigation={remainingBeforeFertigation}
                             starterOnly={showStarterOnlyCarryover}
                             culture={results.culture}
                             cultureParams={cultureParams}
