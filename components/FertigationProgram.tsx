@@ -1074,7 +1074,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                         onClick={onOpenSettings}
                                         className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
                                     >
-                                        {loc === 'uk' ? 'Коефіцієнти' : 'Ratios'}
+                                        {loc === 'uk' ? 'Засвоєння з ґрунту' : 'Soil uptake'}
                                     </button>
                                 )}
                                 {!readOnly &&

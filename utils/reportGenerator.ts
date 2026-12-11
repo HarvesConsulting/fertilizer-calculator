@@ -1,14 +1,16 @@
 
 import type { FormData, CalculationResults, CultureParams, ComplexFertilizer, SpringFertilizer, BasicFertilizerSelections, FertigationManualRates } from '../types';
 import {
+    calculateAmendmentSuppliedNutrients,
     calculateBasicCarryoverToStarter,
     calculateBasicSuppliedNutrients,
     calculateFertigationPlan,
     calculateNonIrrigatedNitrogenPlan,
+    getEffectiveAmendmentRateTons,
     isNonIrrigatedTopdressingCrop,
     subtractBasicSuppliedFromFertigationNeeds,
 } from './fertigationCalculator';
-import { AMENDMENTS, SIMPLE_FERTILIZERS, AMENDMENT_EFFECTS } from '../constants';
+import { AMENDMENTS, SIMPLE_FERTILIZERS } from '../constants';
 import { findScheduleKeyForCulture, getCultureDisplayName } from './cropReferenceStorage';
 import { Language, t, TranslationKey } from '../i18n';
 
@@ -135,18 +137,17 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
         let basicNeeds = [...results.basic];
         
         if (selectedAmendment && parseFloat(formData.ph) <= 6.8) {
-            const phVal = parseFloat(formData.ph);
-            const amendmentRateTons = Math.round((7 - phVal) * 5);
-            addValueToProcurement(preSeasonTotals, AMENDMENTS.find(a => a.value === selectedAmendment)?.label[lang] || selectedAmendment, amendmentRateTons * 1000 * area);
-            const effect = AMENDMENT_EFFECTS[selectedAmendment as keyof typeof AMENDMENT_EFFECTS];
-            if (effect) {
-                const caSupplied = effect.calcium * amendmentRateTons;
-                const mgSupplied = effect.magnesium * amendmentRateTons;
-                basicNeeds = basicNeeds.map(n => {
-                    if (n.element === 'CaO') return { ...n, norm: Math.max(0, n.norm - caSupplied) };
-                    if (n.element === 'MgO') return { ...n, norm: Math.max(0, n.norm - mgSupplied) };
-                    return n;
-                });
+            const amendmentRateTons = getEffectiveAmendmentRateTons(formData);
+            if (amendmentRateTons > 0) {
+                addValueToProcurement(preSeasonTotals, AMENDMENTS.find(a => a.value === selectedAmendment)?.label[lang] || selectedAmendment, amendmentRateTons * 1000 * area);
+                const amendSupplied = calculateAmendmentSuppliedNutrients(selectedAmendment, amendmentRateTons);
+                if (amendSupplied.CaO > 0 || amendSupplied.MgO > 0) {
+                    basicNeeds = basicNeeds.map(n => {
+                        if (n.element === 'CaO') return { ...n, norm: Math.max(0, n.norm - amendSupplied.CaO) };
+                        if (n.element === 'MgO') return { ...n, norm: Math.max(0, n.norm - amendSupplied.MgO) };
+                        return n;
+                    });
+                }
             }
         }
 
@@ -327,16 +328,18 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
             let needs = [...results.basic];
             
             if (selectedAmendment && parseFloat(formData.ph) <= 6.8) {
-                const phVal = parseFloat(formData.ph);
-                const r = Math.round((7 - phVal) * 5) * 1000;
-                aoa.push([t('amendmentLabel', lang), AMENDMENTS.find(a => a.value === selectedAmendment)?.label[lang] || selectedAmendment, r, r * area]);
-                const effect = AMENDMENT_EFFECTS[selectedAmendment as keyof typeof AMENDMENT_EFFECTS];
-                if (effect) {
-                    needs = needs.map(n => {
-                        if (n.element === 'CaO') return { ...n, norm: Math.max(0, n.norm - effect.calcium * Math.round((7 - phVal) * 5)) };
-                        if (n.element === 'MgO') return { ...n, norm: Math.max(0, n.norm - effect.magnesium * Math.round((7 - phVal) * 5)) };
-                        return n;
-                    });
+                const amendmentRateTons = getEffectiveAmendmentRateTons(formData);
+                if (amendmentRateTons > 0) {
+                    const r = amendmentRateTons * 1000;
+                    aoa.push([t('amendmentLabel', lang), AMENDMENTS.find(a => a.value === selectedAmendment)?.label[lang] || selectedAmendment, r, r * area]);
+                    const amendSupplied = calculateAmendmentSuppliedNutrients(selectedAmendment, amendmentRateTons);
+                    if (amendSupplied.CaO > 0 || amendSupplied.MgO > 0) {
+                        needs = needs.map(n => {
+                            if (n.element === 'CaO') return { ...n, norm: Math.max(0, n.norm - amendSupplied.CaO) };
+                            if (n.element === 'MgO') return { ...n, norm: Math.max(0, n.norm - amendSupplied.MgO) };
+                            return n;
+                        });
+                    }
                 }
             }
 

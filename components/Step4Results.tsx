@@ -33,6 +33,8 @@ interface Step4ResultsProps {
     onSaveToHistory: () => void;
     isSavedToHistory: boolean;
     isEditingSavedReport?: boolean;
+    autoSaveStatus?: 'idle' | 'saving' | 'saved';
+    lastSavedTime?: string | null;
     springFertilizer: SpringFertilizer;
     setSpringFertilizer: React.Dispatch<React.SetStateAction<SpringFertilizer>>;
     nitrogenFertilizer: string;
@@ -86,6 +88,8 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
     onSaveToHistory,
     isSavedToHistory,
     isEditingSavedReport = false,
+    autoSaveStatus = 'idle',
+    lastSavedTime = null,
     springFertilizer,
     setSpringFertilizer,
     nitrogenFertilizer,
@@ -388,20 +392,16 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                             <button
                                 type="button"
                                 onClick={onSaveToHistory}
-                                className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                                className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 tabular-nums ${
                                     isSavedToHistory
-                                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
+                                        ? 'bg-sky-100 text-sky-800 border border-sky-300 hover:bg-sky-200'
                                         : 'bg-emerald-600 text-white hover:bg-emerald-700'
                                 }`}
                             >
                                 {isSavedToHistory
                                     ? isEditingSavedReport
-                                        ? loc === 'uk'
-                                            ? '✓ Зміни збережено'
-                                            : '✓ Changes saved'
-                                        : loc === 'uk'
-                                          ? '✓ Збережено'
-                                          : '✓ Saved'
+                                        ? `${loc === 'uk' ? '✓ Зміни збережено' : loc === 'es' ? '✓ Cambios guardados' : '✓ Changes saved'}${lastSavedTime ? ` · ${lastSavedTime}` : ''}`
+                                        : `${loc === 'uk' ? '✓ Збережено' : loc === 'es' ? '✓ Guardado' : '✓ Saved'}${lastSavedTime ? ` · ${lastSavedTime}` : ''}`
                                     : isEditingSavedReport
                                       ? t('saveChanges', lang)
                                       : t('saveToHistory', lang)}
@@ -630,6 +630,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         onSelectionsChange={setBasicFertilizers}
                         amendment={selectedAmendment}
                         onAmendmentChange={setSelectedAmendment}
+                        onAmendmentRateChange={(rate) => onFormDataChange({ amendmentRate: rate })}
                         complexFertilizer={complexFertilizer}
                         onComplexFertilizerChange={setComplexFertilizer}
                         manualMode={true}
@@ -721,11 +722,21 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                 <button
                                     type="button"
                                     onClick={onSaveToHistory}
-                                    className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap"
+                                    className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                                        isSavedToHistory
+                                            ? 'bg-sky-100 text-sky-800 border border-sky-300 hover:bg-sky-200'
+                                            : 'text-white bg-emerald-600 hover:bg-emerald-700'
+                                    }`}
                                 >
-                                    {isEditingSavedReport
-                                        ? t('saveChanges', lang)
-                                        : t('saveToHistory', lang)}
+                                    {isSavedToHistory
+                                        ? loc === 'uk'
+                                            ? '✓ Збережено'
+                                            : loc === 'es'
+                                              ? '✓ Guardado'
+                                              : '✓ Saved'
+                                        : isEditingSavedReport
+                                          ? t('saveChanges', lang)
+                                          : t('saveToHistory', lang)}
                                 </button>
                             )}
                     </div>

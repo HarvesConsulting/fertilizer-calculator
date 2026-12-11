@@ -1,19 +1,34 @@
 import React, { useMemo, useState } from 'react';
 import type {
+  CurrencyCode,
   FertilizerApplicationMethod,
   FertilizerCatalogItem,
   FertilizerCategory,
   FertilizerForm,
+  FertilizerPriceItem,
 } from '../../types';
 import { Language } from '../../i18n';
 
 declare const XLSX: any;
 
+const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
+  UAH: '₴',
+  USD: '$',
+  EUR: '€',
+};
+
 interface CatalogDatabaseTabProps {
   catalog: FertilizerCatalogItem[];
-  onAdd: (item: Omit<FertilizerCatalogItem, 'id'>) => void;
+  prices?: FertilizerPriceItem[];
+  onAdd: (item: Omit<FertilizerCatalogItem, 'id'>) => string | void;
   onUpdate: (item: FertilizerCatalogItem) => void;
   onDelete: (id: string) => void;
+  onQuickSavePrice?: (
+    fertilizerId: string,
+    pricePerTon: number,
+    currency: CurrencyCode,
+    supplier?: string
+  ) => void;
   onResetDefaults: () => void;
   lang: Language;
 }
@@ -55,9 +70,11 @@ const EMPTY_FORM: Omit<FertilizerCatalogItem, 'id'> = {
 
 export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
   catalog,
+  prices = [],
   onAdd,
   onUpdate,
   onDelete,
+  onQuickSavePrice,
   onResetDefaults,
   lang,
 }) => {
@@ -68,7 +85,26 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formState, setFormState] = useState<Omit<FertilizerCatalogItem, 'id'>>(EMPTY_FORM);
+  const [formPrice, setFormPrice] = useState('');
+  const [formCurrency, setFormCurrency] = useState<CurrencyCode>('UAH');
   const [confirmReset, setConfirmReset] = useState(false);
+
+  // Quick inline price edit in table row
+  const [inlinePriceFertId, setInlinePriceFertId] = useState<string | null>(null);
+  const [inlinePriceValue, setInlinePriceValue] = useState('');
+  const [inlinePriceCurrency, setInlinePriceCurrency] = useState<CurrencyCode>('UAH');
+  const [priceSavedNotice, setPriceSavedNotice] = useState<string | null>(null);
+
+  const priceByFertId = useMemo(() => {
+    const map = new Map<string, FertilizerPriceItem>();
+    for (const p of prices) {
+      const prev = map.get(p.fertilizerId);
+      if (!prev || p.updatedAt.localeCompare(prev.updatedAt) >= 0) {
+        map.set(p.fertilizerId, p);
+      }
+    }
+    return map;
+  }, [prices]);
 
   const filteredCatalog = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -87,10 +123,13 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
   const openCreateForm = () => {
     setEditingId(null);
     setFormState(EMPTY_FORM);
+    setFormPrice('');
+    setFormCurrency('UAH');
     setIsFormOpen(true);
   };
 
   const openEditForm = (item: FertilizerCatalogItem) => {
+    const existingPrice = priceByFertId.get(item.id);
     setEditingId(item.id);
     setFormState({
       name: item.name,
@@ -103,16 +142,49 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
       notes: item.notes || '',
       isCustom: item.isCustom,
     });
+    setFormPrice(existingPrice ? String(existingPrice.currentPricePerTon) : '');
+    setFormCurrency(existingPrice ? existingPrice.currency : 'UAH');
     setIsFormOpen(true);
+  };
+
+  const startInlinePriceEdit = (item: FertilizerCatalogItem) => {
+    const existingPrice = priceByFertId.get(item.id);
+    setInlinePriceFertId(item.id);
+    setInlinePriceValue(existingPrice ? String(existingPrice.currentPricePerTon) : '');
+    setInlinePriceCurrency(existingPrice ? existingPrice.currency : 'UAH');
+  };
+
+  const saveInlinePriceEdit = (item: FertilizerCatalogItem) => {
+    if (!onQuickSavePrice) return;
+    const num = parseFloat(inlinePriceValue);
+    if (!Number.isFinite(num) || num <= 0 || num > 100000000) return;
+    onQuickSavePrice(item.id, Math.round(num), inlinePriceCurrency);
+    setInlinePriceFertId(null);
+    setPriceSavedNotice(
+      loc === 'uk'
+        ? `Ціну для «${item.name}» оновлено: ${Math.round(num).toLocaleString('uk-UA')} ${CURRENCY_SYMBOLS[inlinePriceCurrency]}/т`
+        : `Price updated for "${item.name}": ${Math.round(num).toLocaleString('uk-UA')} ${CURRENCY_SYMBOLS[inlinePriceCurrency]}/t`
+    );
+    window.setTimeout(() => setPriceSavedNotice(null), 4000);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formState.name.trim()) return;
+    const parsedPrice = parseFloat(formPrice);
+    const hasValidPrice =
+      formPrice.trim() !== '' && Number.isFinite(parsedPrice) && parsedPrice > 0 && parsedPrice <= 100000000;
+
     if (editingId) {
       onUpdate({ ...formState, id: editingId, name: formState.name.trim() });
+      if (hasValidPrice && onQuickSavePrice) {
+        onQuickSavePrice(editingId, Math.round(parsedPrice), formCurrency);
+      }
     } else {
-      onAdd({ ...formState, name: formState.name.trim(), isCustom: true });
+      const createdId = onAdd({ ...formState, name: formState.name.trim(), isCustom: true });
+      if (hasValidPrice && onQuickSavePrice && typeof createdId === 'string') {
+        onQuickSavePrice(createdId, Math.round(parsedPrice), formCurrency);
+      }
     }
     setIsFormOpen(false);
     setEditingId(null);
@@ -120,21 +192,26 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
 
   const handleExportXlsx = () => {
     if (typeof XLSX === 'undefined') return;
-    const rows = filteredCatalog.map((item) => ({
-      'Назва добрива': item.name,
-      'Категорія': CATEGORY_LABELS[item.category][loc],
-      'Форма': FORM_LABELS[item.form][loc],
-      'Застосування': METHOD_LABELS[item.applicationMethod][loc],
-      'Виробник': item.manufacturer,
-      'N (%)': item.composition.n,
-      'P2O5 (%)': item.composition.p2o5,
-      'K2O (%)': item.composition.k2o,
-      'CaO (%)': item.composition.cao,
-      'MgO (%)': item.composition.mgo,
-      'S (%)': item.composition.s,
-      'Розчинність': item.solubility || '',
-      'Примітка': item.notes || '',
-    }));
+    const rows = filteredCatalog.map((item) => {
+      const priceRec = priceByFertId.get(item.id);
+      return {
+        'Назва добрива': item.name,
+        'Категорія': CATEGORY_LABELS[item.category][loc],
+        'Форма': FORM_LABELS[item.form][loc],
+        'Застосування': METHOD_LABELS[item.applicationMethod][loc],
+        'Виробник': item.manufacturer,
+        'N (%)': item.composition.n,
+        'P2O5 (%)': item.composition.p2o5,
+        'K2O (%)': item.composition.k2o,
+        'CaO (%)': item.composition.cao,
+        'MgO (%)': item.composition.mgo,
+        'S (%)': item.composition.s,
+        'Ціна за 1 т': priceRec ? priceRec.currentPricePerTon : '',
+        'Валюта': priceRec ? priceRec.currency : '',
+        'Розчинність': item.solubility || '',
+        'Примітка': item.notes || '',
+      };
+    });
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'База добрив');
@@ -355,15 +432,43 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
             ))}
           </div>
 
-          <label className="block text-xs font-medium text-slate-700">
-            <span className="block mb-1">{loc === 'uk' ? 'Примітка / Агрономічна особливість' : 'Notes'}</span>
-            <input
-              type="text"
-              value={formState.notes || ''}
-              onChange={(e) => setFormState((prev) => ({ ...prev, notes: e.target.value }))}
-              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
-            />
-          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label className="block text-xs font-medium text-slate-700 sm:col-span-2">
+              <span className="block mb-1">{loc === 'uk' ? 'Примітка / Агрономічна особливість' : 'Notes'}</span>
+              <input
+                type="text"
+                value={formState.notes || ''}
+                onChange={(e) => setFormState((prev) => ({ ...prev, notes: e.target.value }))}
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
+              />
+            </label>
+            {onQuickSavePrice && (
+              <label className="block text-xs font-medium text-slate-700">
+                <span className="block mb-1">{loc === 'uk' ? 'Ціна за 1 т' : 'Price per 1 t'}</span>
+                <div className="flex gap-1.5">
+                  <input
+                    type="number"
+                    min="0.01"
+                    max="100000000"
+                    step="any"
+                    value={formPrice}
+                    onChange={(e) => setFormPrice(e.target.value)}
+                    placeholder={loc === 'uk' ? 'Необовʼязково' : 'Optional'}
+                    className="flex-1 min-w-0 px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-sm tabular-nums focus:outline-none focus:border-emerald-600"
+                  />
+                  <select
+                    value={formCurrency}
+                    onChange={(e) => setFormCurrency(e.target.value as CurrencyCode)}
+                    className="px-2 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold focus:outline-none focus:border-emerald-600"
+                  >
+                    <option value="UAH">₴</option>
+                    <option value="USD">$</option>
+                    <option value="EUR">€</option>
+                  </select>
+                </div>
+              </label>
+            )}
+          </div>
 
           <div className="flex justify-end gap-2">
             <button
@@ -418,6 +523,12 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
         </select>
       </div>
 
+      {priceSavedNotice && (
+        <div className="px-3.5 py-2.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg">
+          {priceSavedNotice}
+        </div>
+      )}
+
       {/* Table */}
       <div className="overflow-x-auto border border-slate-200 rounded-xl">
         <table className="min-w-full text-sm">
@@ -431,6 +542,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
               <th className="py-3 px-2.5 text-right font-semibold">CaO</th>
               <th className="py-3 px-2.5 text-right font-semibold">MgO</th>
               <th className="py-3 px-2.5 text-right font-semibold">S</th>
+              <th className="py-3 px-3 text-right font-semibold">{loc === 'uk' ? 'Ціна / т' : 'Price / t'}</th>
               <th className="py-3 px-3 text-left font-semibold">{loc === 'uk' ? 'Розчинність' : 'Solubility'}</th>
               <th className="py-3 px-3 text-right font-semibold">{loc === 'uk' ? 'Дії' : 'Actions'}</th>
             </tr>
@@ -438,53 +550,132 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
           <tbody className="divide-y divide-slate-200 tabular-nums">
             {filteredCatalog.length === 0 ? (
               <tr>
-                <td colSpan={10} className="py-10 text-center text-slate-500">
+                <td colSpan={11} className="py-10 text-center text-slate-500">
                   {loc === 'uk' ? 'За вашим фільтром добрив не знайдено.' : 'No fertilizers found.'}
                 </td>
               </tr>
             ) : (
-              filteredCatalog.map((item) => (
-                <tr key={item.id} className="hover:bg-slate-50/90">
-                  <td className="py-3 px-4">
-                    <div className="font-semibold text-slate-900">{item.name}</div>
-                    <div className="text-xs text-slate-500 mt-0.5">
-                      {item.manufacturer || '—'}
-                      {item.notes ? ` · ${item.notes}` : ''}
-                    </div>
-                  </td>
-                  <td className="py-3 px-3 whitespace-nowrap">
-                    <div className="text-slate-800 font-medium">{CATEGORY_LABELS[item.category][loc]}</div>
-                    <div className="text-xs text-slate-500">
-                      {FORM_LABELS[item.form][loc]} · {METHOD_LABELS[item.applicationMethod][loc]}
-                    </div>
-                  </td>
-                  <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.n || '—'}</td>
-                  <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.p2o5 || '—'}</td>
-                  <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.k2o || '—'}</td>
-                  <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.cao || '—'}</td>
-                  <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.mgo || '—'}</td>
-                  <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.s || '—'}</td>
-                  <td className="py-3 px-3 text-xs text-slate-600 max-w-[180px]">{item.solubility || '—'}</td>
-                  <td className="py-3 px-3 text-right whitespace-nowrap">
-                    <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => openEditForm(item)}
-                        className="px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 rounded"
-                      >
-                        {loc === 'uk' ? 'Редагувати' : 'Edit'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDelete(item.id)}
-                        className="px-2 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded"
-                      >
-                        {loc === 'uk' ? 'Видалити' : 'Delete'}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
+              filteredCatalog.map((item) => {
+                const priceRec = priceByFertId.get(item.id);
+                const isEditingInlinePrice = inlinePriceFertId === item.id;
+                return (
+                  <tr key={item.id} className="hover:bg-slate-50/90">
+                    <td className="py-3 px-4">
+                      <div className="font-semibold text-slate-900">{item.name}</div>
+                      <div className="text-xs text-slate-500 mt-0.5">
+                        {item.manufacturer || '—'}
+                        {item.notes ? ` · ${item.notes}` : ''}
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      <div className="text-slate-800 font-medium">{CATEGORY_LABELS[item.category][loc]}</div>
+                      <div className="text-xs text-slate-500">
+                        {FORM_LABELS[item.form][loc]} · {METHOD_LABELS[item.applicationMethod][loc]}
+                      </div>
+                    </td>
+                    <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.n || '—'}</td>
+                    <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.p2o5 || '—'}</td>
+                    <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.k2o || '—'}</td>
+                    <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.cao || '—'}</td>
+                    <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.mgo || '—'}</td>
+                    <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.s || '—'}</td>
+                    <td className="py-3 px-3 text-right whitespace-nowrap">
+                      {isEditingInlinePrice ? (
+                        <div
+                          className="inline-flex items-center gap-1"
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              saveInlinePriceEdit(item);
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault();
+                              setInlinePriceFertId(null);
+                            }
+                          }}
+                        >
+                          <input
+                            type="number"
+                            min="0.01"
+                            max="100000000"
+                            step="any"
+                            autoFocus
+                            value={inlinePriceValue}
+                            onChange={(e) => setInlinePriceValue(e.target.value)}
+                            className="w-24 px-2 py-1 text-xs font-semibold text-right bg-white border border-emerald-500 rounded focus:outline-none tabular-nums"
+                          />
+                          <select
+                            value={inlinePriceCurrency}
+                            onChange={(e) => setInlinePriceCurrency(e.target.value as CurrencyCode)}
+                            className="px-1 py-1 text-xs bg-white border border-slate-300 rounded focus:outline-none"
+                          >
+                            <option value="UAH">₴</option>
+                            <option value="USD">$</option>
+                            <option value="EUR">€</option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => saveInlinePriceEdit(item)}
+                            title={loc === 'uk' ? 'Зберегти ціну' : 'Save price'}
+                            className="px-2 py-1 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded"
+                          >
+                            ✓
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setInlinePriceFertId(null)}
+                            title={loc === 'uk' ? 'Скасувати' : 'Cancel'}
+                            className="px-1.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200 rounded"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ) : onQuickSavePrice ? (
+                        <button
+                          type="button"
+                          onClick={() => startInlinePriceEdit(item)}
+                          title={loc === 'uk' ? 'Натисніть, щоб змінити ціну' : 'Click to edit price'}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold rounded hover:bg-emerald-50 transition-colors group"
+                        >
+                          {priceRec ? (
+                            <span className="text-slate-900 group-hover:text-emerald-700">
+                              {priceRec.currentPricePerTon.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[priceRec.currency]}
+                            </span>
+                          ) : (
+                            <span className="text-emerald-700 font-medium">
+                              {loc === 'uk' ? '+ Ціна' : '+ Price'}
+                            </span>
+                          )}
+                        </button>
+                      ) : priceRec ? (
+                        <span className="font-semibold text-slate-900">
+                          {priceRec.currentPricePerTon.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[priceRec.currency]}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-3 text-xs text-slate-600 max-w-[180px]">{item.solubility || '—'}</td>
+                    <td className="py-3 px-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditForm(item)}
+                          className="px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 rounded"
+                        >
+                          {loc === 'uk' ? 'Редагувати' : 'Edit'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDelete(item.id)}
+                          className="px-2 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded"
+                        >
+                          {loc === 'uk' ? 'Видалити' : 'Delete'}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>

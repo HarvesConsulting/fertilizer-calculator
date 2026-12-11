@@ -295,6 +295,110 @@
         "createdAt"
       ]
     },
+    "SoilAnalysisDoc": {
+      "title": "Saved Field Soil Analysis",
+      "description": "Saved field soil laboratory analysis record belonging to a specific farm, reusable across future fertilizer calculations.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "farmId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fieldName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "nitrogenAnalysis": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "phosphorus": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "potassium": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "calcium": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "magnesium": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "ph": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "cec": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "boron": { "type": "string", "maxLength": 24 },
+        "zinc": { "type": "string", "maxLength": 24 },
+        "manganese": { "type": "string", "maxLength": 24 },
+        "copper": { "type": "string", "maxLength": 24 },
+        "iron": { "type": "string", "maxLength": 24 },
+        "sulfur": { "type": "string", "maxLength": 24 },
+        "molybdenum": { "type": "string", "maxLength": 24 },
+        "baseSatK": { "type": "string", "maxLength": 24 },
+        "baseSatCa": { "type": "string", "maxLength": 24 },
+        "baseSatMg": { "type": "string", "maxLength": 24 },
+        "updatedIso": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "farmId",
+        "id",
+        "fieldName",
+        "nitrogenAnalysis",
+        "phosphorus",
+        "potassium",
+        "calcium",
+        "magnesium",
+        "ph",
+        "cec",
+        "updatedIso",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "FertilizerPriceDoc": {
       "title": "Fertilizer Price Record",
       "description": "Shared fertilizer market price and monitoring history across all farms owned by the user.",
@@ -581,6 +685,12 @@
         "$ref": "#/entities/StockMovementDoc"
       },
       "description": "Immutable warehouse inflow/outflow history per farm."
+    },
+    "/users/{userId}/farms/{farmId}/soilAnalyses/{soilId}": {
+      "schema": {
+        "$ref": "#/entities/SoilAnalysisDoc"
+      },
+      "description": "Saved per-field soil laboratory analyses belonging to a farm for reuse in future calculations."
     },
     "/users/{userId}/prices/{priceId}": {
       "schema": {

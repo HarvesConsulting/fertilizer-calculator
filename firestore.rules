@@ -155,6 +155,48 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidSoilAnalysis(data, userId, farmId, soilId) {
+      return data.keys().hasAll([
+          'ownerId', 'farmId', 'id', 'fieldName',
+          'nitrogenAnalysis', 'phosphorus', 'potassium', 'calcium', 'magnesium', 'ph', 'cec',
+          'updatedIso', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'farmId', 'id', 'fieldName',
+          'nitrogenAnalysis', 'phosphorus', 'potassium', 'calcium', 'magnesium', 'ph', 'cec',
+          'boron', 'zinc', 'manganese', 'copper', 'iron', 'sulfur', 'molybdenum',
+          'baseSatK', 'baseSatCa', 'baseSatMg',
+          'updatedIso', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.farmId == farmId
+        && data.id == soilId
+        && isValidId(data.farmId)
+        && isValidId(data.id)
+        && data.fieldName is string && data.fieldName.size() >= 1 && data.fieldName.size() <= 120
+        && data.nitrogenAnalysis is string && data.nitrogenAnalysis.size() >= 1 && data.nitrogenAnalysis.size() <= 24
+        && data.phosphorus is string && data.phosphorus.size() >= 1 && data.phosphorus.size() <= 24
+        && data.potassium is string && data.potassium.size() >= 1 && data.potassium.size() <= 24
+        && data.calcium is string && data.calcium.size() >= 1 && data.calcium.size() <= 24
+        && data.magnesium is string && data.magnesium.size() >= 1 && data.magnesium.size() <= 24
+        && data.ph is string && data.ph.size() >= 1 && data.ph.size() <= 24
+        && data.cec is string && data.cec.size() >= 1 && data.cec.size() <= 24
+        && isOptionalString(data, 'boron', 24)
+        && isOptionalString(data, 'zinc', 24)
+        && isOptionalString(data, 'manganese', 24)
+        && isOptionalString(data, 'copper', 24)
+        && isOptionalString(data, 'iron', 24)
+        && isOptionalString(data, 'sulfur', 24)
+        && isOptionalString(data, 'molybdenum', 24)
+        && isOptionalString(data, 'baseSatK', 24)
+        && isOptionalString(data, 'baseSatCa', 24)
+        && isOptionalString(data, 'baseSatMg', 24)
+        && data.updatedIso is string && data.updatedIso.size() >= 1 && data.updatedIso.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidPriceHistoryList(history) {
       return history is list
         && history.size() <= 100
@@ -413,9 +455,51 @@ service cloud.firestore {
           && isValidId(movementId)
           && existing().ownerId == request.auth.uid;
       }
+
+      // 6. Farm Saved Field Soil Analyses Subcollection (Master Gate)
+      match /soilAnalyses/{soilId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(farmId)
+          && isValidId(soilId)
+          && parentFarmOwned(userId, farmId);
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid
+          && existing().farmId == farmId
+          && parentFarmOwned(userId, farmId);
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(farmId)
+          && isValidId(soilId)
+          && isValidSoilAnalysis(incoming(), userId, farmId, soilId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentFarmOwned(userId, farmId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(farmId)
+          && isValidId(soilId)
+          && isValidSoilAnalysis(incoming(), userId, farmId, soilId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().farmId == existing().farmId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fieldName', 'nitrogenAnalysis', 'phosphorus', 'potassium', 'calcium', 'magnesium',
+            'ph', 'cec', 'boron', 'zinc', 'manganese', 'copper', 'iron', 'sulfur', 'molybdenum',
+            'baseSatK', 'baseSatCa', 'baseSatMg', 'updatedIso', 'updatedAt'
+          ])
+          && parentFarmOwned(userId, farmId);
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(farmId)
+          && isValidId(soilId)
+          && existing().ownerId == request.auth.uid;
+      }
     }
 
-    // 6. Shared Fertilizer Prices
+    // 7. Shared Fertilizer Prices
     match /users/{userId}/prices/{priceId} {
       allow get: if isOwner(userId) && isValidId(userId) && isValidId(priceId);
       allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
@@ -444,7 +528,7 @@ service cloud.firestore {
         && existing().ownerId == request.auth.uid;
     }
 
-    // 7. Shared Fertilizer Catalog
+    // 8. Shared Fertilizer Catalog
     match /users/{userId}/catalog/{fertId} {
       allow get: if isOwner(userId) && isValidId(userId) && isValidId(fertId);
       allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
@@ -472,7 +556,7 @@ service cloud.firestore {
         && existing().ownerId == request.auth.uid;
     }
 
-    // 8. Shared Compatibility Rules
+    // 9. Shared Compatibility Rules
     match /users/{userId}/compatibility/{ruleId} {
       allow get: if isOwner(userId) && isValidId(userId) && isValidId(ruleId);
       allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
@@ -499,7 +583,7 @@ service cloud.firestore {
         && existing().ownerId == request.auth.uid;
     }
 
-    // 9. Shared Crop Reference Settings
+    // 10. Shared Crop Reference Settings
     match /users/{userId}/settings/{settingId} {
       allow get: if isOwner(userId) && isValidId(userId) && settingId == 'cropReference';
       allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;

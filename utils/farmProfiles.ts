@@ -2,6 +2,7 @@ import type {
   FarmProfile,
   FertilizerStockItem,
   SavedReport,
+  SavedSoilAnalysis,
   StockMovement,
 } from '../types';
 import {
@@ -20,6 +21,7 @@ export const ACTIVE_FARM_ID_KEY = 'agro-active-farm-id-v1';
 const LEGACY_REPORTS_KEY = 'agro-reports';
 const LEGACY_SCHEDULE_OVERRIDES_KEY = 'agro-schedule-overrides-v1';
 const LEGACY_SOIL_DRAFT_KEY = 'savedSoilAnalysisData';
+const LEGACY_SOIL_ANALYSES_KEY = 'agro-soil-analyses-v1';
 
 export function getFarmReportsStorageKey(farmId: string): string {
   return farmId === DEFAULT_FARM_ID
@@ -49,6 +51,12 @@ export function getFarmSoilDraftStorageKey(farmId: string): string {
   return farmId === DEFAULT_FARM_ID
     ? LEGACY_SOIL_DRAFT_KEY
     : `agro-farm-${farmId}-soil-analysis`;
+}
+
+export function getFarmSoilAnalysesStorageKey(farmId: string): string {
+  return farmId === DEFAULT_FARM_ID
+    ? LEGACY_SOIL_ANALYSES_KEY
+    : `agro-farm-${farmId}-soil-analyses`;
 }
 
 function getDefaultFarmName(lang: Language): string {
@@ -160,11 +168,104 @@ export function saveFarmMovements(farmId: string, movements: StockMovement[]): v
   saveToDbStorage(getFarmMovementsStorageKey(farmId), movements);
 }
 
+export function loadFarmSoilAnalyses(farmId: string): SavedSoilAnalysis[] {
+  try {
+    const raw = localStorage.getItem(getFarmSoilAnalysesStorageKey(farmId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item: any): item is SavedSoilAnalysis =>
+          item &&
+          typeof item.id === 'string' &&
+          item.id.trim().length > 0 &&
+          typeof item.fieldName === 'string' &&
+          item.fieldName.trim().length > 0
+      )
+      .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+  } catch {
+    return [];
+  }
+}
+
+export function saveFarmSoilAnalyses(farmId: string, items: SavedSoilAnalysis[]): void {
+  try {
+    const sorted = [...items].sort((a, b) =>
+      String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
+    );
+    localStorage.setItem(getFarmSoilAnalysesStorageKey(farmId), JSON.stringify(sorted));
+  } catch (err) {
+    console.error('Failed to persist farm soil analyses', err);
+  }
+}
+
+export function upsertFarmSoilAnalysis(
+  farmId: string,
+  input: Omit<SavedSoilAnalysis, 'id' | 'updatedAt'> & { id?: string }
+): { item: SavedSoilAnalysis; all: SavedSoilAnalysis[]; isUpdate: boolean } {
+  const existing = loadFarmSoilAnalyses(farmId);
+  const trimmedName = input.fieldName.trim();
+  const normalizedName = trimmedName.toLowerCase();
+  const nowIso = new Date().toISOString();
+
+  const matchByName = existing.find(
+    (entry) => entry.fieldName.trim().toLowerCase() === normalizedName
+  );
+  const matchById =
+    !matchByName && input.id
+      ? existing.find((entry) => entry.id === input.id && entry.fieldName.trim().toLowerCase() === normalizedName)
+      : undefined;
+  const matched = matchByName || matchById;
+
+  const item: SavedSoilAnalysis = {
+    id: matched
+      ? matched.id
+      : `soil-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    fieldName: trimmedName,
+    nitrogenAnalysis: String(input.nitrogenAnalysis ?? ''),
+    phosphorus: String(input.phosphorus ?? ''),
+    potassium: String(input.potassium ?? ''),
+    calcium: String(input.calcium ?? ''),
+    magnesium: String(input.magnesium ?? ''),
+    ph: String(input.ph ?? ''),
+    cec: String(input.cec ?? ''),
+    boron: input.boron ? String(input.boron) : '',
+    zinc: input.zinc ? String(input.zinc) : '',
+    manganese: input.manganese ? String(input.manganese) : '',
+    copper: input.copper ? String(input.copper) : '',
+    iron: input.iron ? String(input.iron) : '',
+    sulfur: input.sulfur ? String(input.sulfur) : '',
+    molybdenum: input.molybdenum ? String(input.molybdenum) : '',
+    baseSatK: input.baseSatK ? String(input.baseSatK) : '',
+    baseSatCa: input.baseSatCa ? String(input.baseSatCa) : '',
+    baseSatMg: input.baseSatMg ? String(input.baseSatMg) : '',
+    updatedAt: nowIso,
+  };
+
+  const next = matched
+    ? existing.map((entry) => (entry.id === matched.id ? item : entry))
+    : [item, ...existing];
+
+  const sorted = [...next].sort((a, b) =>
+    String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
+  );
+  saveFarmSoilAnalyses(farmId, sorted);
+  return { item, all: sorted, isUpdate: Boolean(matched) };
+}
+
+export function deleteFarmSoilAnalysis(farmId: string, id: string): SavedSoilAnalysis[] {
+  const remaining = loadFarmSoilAnalyses(farmId).filter((entry) => entry.id !== id);
+  saveFarmSoilAnalyses(farmId, remaining);
+  return remaining;
+}
+
 export function initializeEmptyFarmStorage(farmId: string): void {
   if (farmId === DEFAULT_FARM_ID) return;
   saveFarmReports(farmId, []);
   saveFarmStock(farmId, []);
   saveFarmMovements(farmId, []);
+  saveFarmSoilAnalyses(farmId, []);
 }
 
 export function deleteFarmStorage(farmId: string): void {
@@ -174,6 +275,7 @@ export function deleteFarmStorage(farmId: string): void {
     localStorage.removeItem(getFarmMovementsStorageKey(farmId));
     localStorage.removeItem(getFarmScheduleOverridesStorageKey(farmId));
     localStorage.removeItem(getFarmSoilDraftStorageKey(farmId));
+    localStorage.removeItem(getFarmSoilAnalysesStorageKey(farmId));
   } catch (err) {
     console.error('Failed to clean up farm storage', err);
   }

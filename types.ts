@@ -12,6 +12,10 @@ export interface CalculationResults {
 
 export interface CultureParams {
     nitrogenFactor: number;
+    phosphorusFactor: number;
+    potassiumFactor: number;
+    calciumRemovalFactor: number;
+    magnesiumRemovalFactor: number;
     nitrogenMineralization?: number;
     potassiumRanges: { min: number; max: number; value: number }[];
     calciumFactor: number;
@@ -33,6 +37,7 @@ export interface FormData {
     magnesium: string;
     cec: string;
     amendment: string;
+    amendmentRate?: string;
     // Optional soil micronutrients (mg/kg)
     boron?: string;
     zinc?: string;
@@ -45,6 +50,29 @@ export interface FormData {
     baseSatK?: string;
     baseSatCa?: string;
     baseSatMg?: string;
+}
+
+export interface SavedSoilAnalysis {
+    id: string;
+    fieldName: string;
+    nitrogenAnalysis: string;
+    phosphorus: string;
+    potassium: string;
+    calcium: string;
+    magnesium: string;
+    ph: string;
+    cec: string;
+    boron?: string;
+    zinc?: string;
+    manganese?: string;
+    copper?: string;
+    iron?: string;
+    sulfur?: string;
+    molybdenum?: string;
+    baseSatK?: string;
+    baseSatCa?: string;
+    baseSatMg?: string;
+    updatedAt: string;
 }
 
 export type BasicFertilizerSelections = {

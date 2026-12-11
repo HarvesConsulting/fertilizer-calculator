@@ -271,14 +271,14 @@ export const INITIAL_FERTILIZER_CATALOG: FertilizerCatalogItem[] = [
   },
   {
     id: 'lime',
-    name: 'Вапно меліоративне (CaCO₃)',
+    name: 'Вапно / Крейда меліоративна (CaCO₃)',
     category: 'amendment',
     form: 'powder',
     applicationMethod: 'basic',
     manufacturer: 'Локальні вапнякові карʼєри',
     composition: { n: 0, p2o5: 0, k2o: 0, cao: 60, mgo: 5, s: 0 },
     solubility: 'Меліорант для розкислення ґрунту',
-    notes: 'Застосовується при pH ≤ 6.8; +600 кг CaO і +50 кг MgO на 1 т меліоранту.',
+    notes: 'Застосовується при pH ≤ 6.8; вміст 600 кг CaO та 50 кг MgO / т (Квик 30% → доступно +180 кг CaO і +15 кг MgO / т).',
   },
   {
     id: 'dolomite',
@@ -289,7 +289,7 @@ export const INITIAL_FERTILIZER_CATALOG: FertilizerCatalogItem[] = [
     manufacturer: 'Локальний виробник',
     composition: { n: 0, p2o5: 0, k2o: 0, cao: 30, mgo: 20, s: 0 },
     solubility: 'Меліорант з високим магнієм',
-    notes: 'Застосовується при pH ≤ 6.8 на бідних магнієм ґрунтах (+300 кг CaO і +200 кг MgO / т).',
+    notes: 'Застосовується при pH ≤ 6.8 на бідних магнієм ґрунтах; вміст 300 кг CaO та 200 кг MgO / т (Квик 15% CaO / 15% MgO → доступно +45 кг CaO і +30 кг MgO / т).',
   },
   {
     id: 'defecate',
@@ -300,7 +300,7 @@ export const INITIAL_FERTILIZER_CATALOG: FertilizerCatalogItem[] = [
     manufacturer: 'Цукрові заводи (Україна)',
     composition: { n: 0.3, p2o5: 0.5, k2o: 0.3, cao: 50, mgo: 10, s: 0.5 },
     solubility: 'Меліорант для розкислення ґрунту',
-    notes: 'Застосовується при pH ≤ 6.8; +500 кг CaO і +100 кг MgO на 1 т меліоранту.',
+    notes: 'Застосовується при pH ≤ 6.8; вміст 500 кг CaO та 100 кг MgO / т (Квик 30% → доступно +150 кг CaO і +30 кг MgO / т).',
   },
 ];
 

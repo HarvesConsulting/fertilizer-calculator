@@ -31,7 +31,9 @@ interface PricesDatabaseTabProps {
       lastParsedAt?: string;
     }
   ) => void;
+  onUpdatePrice?: (updated: FertilizerPriceItem) => void;
   onDeletePrice: (id: string) => void;
+  onDeleteFertilizer?: (fertilizerId: string) => void;
   onImportPrices?: (items: FertilizerPriceItem[]) => void;
   lang: Language;
   parseRequest?: PriceParseRequest | null;
@@ -255,7 +257,9 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
   onAddPrice,
   onUpsertPrice,
   onLogPriceUpdate,
+  onUpdatePrice,
   onDeletePrice,
+  onDeleteFertilizer,
   onImportPrices,
   lang,
   parseRequest = null,
@@ -316,6 +320,19 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
   const [logSupplierVal, setLogSupplierVal] = useState('');
   const [logParseUrlVal, setLogParseUrlVal] = useState('');
   const [isUpdatingFromUrl, setIsUpdatingFromUrl] = useState(false);
+
+  // Inline row editor state
+  const [editingPriceId, setEditingPriceId] = useState<string | null>(null);
+  const [editPriceVal, setEditPriceVal] = useState('');
+  const [editUnit, setEditUnit] = useState<PackagingUnitKey>('ton');
+  const [editCustomWeight, setEditCustomWeight] = useState('25');
+  const [editCurrency, setEditCurrency] = useState<CurrencyCode>('UAH');
+  const [editSupplier, setEditSupplier] = useState('');
+  const [editDate, setEditDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [editNotes, setEditNotes] = useState('');
+
+  // Inline delete confirmation state (e.g. "price:<id>", "missing:<fertId>", "panel:<id>")
+  const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
 
   const lastHandledNonceRef = useRef<number>(0);
   const searchSeqRef = useRef<number>(0);
@@ -906,6 +923,136 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
     }
   };
 
+  // Inline price row editing
+  const editConversion = useMemo(
+    () => computePricePerTon(editPriceVal, editUnit, editCustomWeight),
+    [editPriceVal, editUnit, editCustomWeight]
+  );
+
+  const startEditingPrice = (item: FertilizerPriceItem) => {
+    setSelectedPriceId(item.id);
+    setSelectedMissingFertId(null);
+    setEditingPriceId(item.id);
+    setEditPriceVal(String(item.currentPricePerTon));
+    setEditUnit('ton');
+    setEditCustomWeight('25');
+    setEditCurrency(item.currency);
+    setEditSupplier(item.supplier);
+    setEditDate(item.updatedAt || new Date().toISOString().slice(0, 10));
+    setEditNotes(item.notes || '');
+  };
+
+  const cancelEditingPrice = () => {
+    setEditingPriceId(null);
+  };
+
+  const handleSaveInlineEdit = (e: React.FormEvent, item: FertilizerPriceItem) => {
+    e.preventDefault();
+    const perTon = editConversion.perTon;
+    if (!perTon || perTon <= 0 || perTon > 100000000) {
+      setParseFeedback({
+        type: 'error',
+        text: loc === 'uk' ? 'Вкажіть коректну ціну більше 0.' : 'Enter a valid price greater than 0.',
+      });
+      return;
+    }
+
+    const cleanSupplier = editSupplier.trim().slice(0, 160) || item.supplier;
+    const cleanDate = editDate || new Date().toISOString().slice(0, 10);
+    const cleanNotes = editNotes.trim().slice(0, 500) || undefined;
+    const pkgText =
+      editUnit !== 'ton' && editUnit !== 'bigbag_1000'
+        ? `${editPriceVal} ${CURRENCY_SYMBOLS[editCurrency]} (${editConversion.packagingLabel}) -> ${perTon.toLocaleString('uk-UA')} / т`
+        : editUnit === 'bigbag_1000'
+          ? `біг-бег 1000 кг`
+          : undefined;
+
+    const newPoint = {
+      date: cleanDate,
+      price: perTon,
+      supplier: cleanSupplier,
+      sourceType: 'manual' as const,
+      packagingInfo: pkgText,
+    };
+
+    const existingSameDateIdx = item.history.findIndex((pt) => pt.date === cleanDate);
+    const mergedHistory =
+      existingSameDateIdx !== -1
+        ? item.history.map((pt, idx) => (idx === existingSameDateIdx ? newPoint : pt))
+        : [...item.history, newPoint];
+    const nextHistory = mergedHistory
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-100);
+
+    const updatedItem: FertilizerPriceItem = {
+      ...item,
+      supplier: cleanSupplier,
+      currency: editCurrency,
+      currentPricePerTon: perTon,
+      updatedAt: cleanDate,
+      sourceType: 'manual',
+      packagingInfo: pkgText,
+      notes: cleanNotes,
+      history: nextHistory,
+    };
+
+    if (onUpdatePrice) {
+      onUpdatePrice(updatedItem);
+    } else {
+      onLogPriceUpdate(item.id, perTon, cleanDate, cleanSupplier, {
+        sourceType: 'manual',
+        packagingInfo: pkgText,
+      });
+    }
+
+    setEditingPriceId(null);
+    setParseFeedback({
+      type: 'success',
+      text:
+        loc === 'uk'
+          ? `Ціну оновлено: ${getDisplayFertilizerName(item.fertilizerId)} — ${perTon.toLocaleString('uk-UA')} ${CURRENCY_SYMBOLS[editCurrency]}/т.`
+          : `Price updated: ${getDisplayFertilizerName(item.fertilizerId)} — ${perTon.toLocaleString('uk-UA')} ${CURRENCY_SYMBOLS[editCurrency]}/t.`,
+    });
+  };
+
+  const handleConfirmDeletePriceOnly = (item: FertilizerPriceItem) => {
+    const label = getDisplayFertilizerName(item.fertilizerId);
+    if (editingPriceId === item.id) setEditingPriceId(null);
+    onDeletePrice(item.id);
+    setConfirmDeleteKey(null);
+    setParseFeedback({
+      type: 'info',
+      text:
+        loc === 'uk'
+          ? `Ціну для «${label}» видалено.`
+          : `Price removed for "${label}".`,
+    });
+  };
+
+  const handleConfirmDeleteFertilizer = (fertilizerId: string) => {
+    const label = getDisplayFertilizerName(fertilizerId);
+    if (selectedMissingFertId === fertilizerId) setSelectedMissingFertId(null);
+    if (selectedItem?.fertilizerId === fertilizerId) setSelectedPriceId('');
+    if (editingPriceId && selectedItem?.fertilizerId === fertilizerId) setEditingPriceId(null);
+
+    if (onDeleteFertilizer && catalogMap.has(fertilizerId)) {
+      onDeleteFertilizer(fertilizerId);
+    } else {
+      // Fallback: remove all matching price records for custom entries
+      prices
+        .filter((p) => p.fertilizerId === fertilizerId)
+        .forEach((p) => onDeletePrice(p.id));
+    }
+    setConfirmDeleteKey(null);
+    setParseFeedback({
+      type: 'info',
+      text:
+        loc === 'uk'
+          ? `Добриво «${label}» видалено з бази даних.`
+          : `Fertilizer "${label}" removed from database.`,
+    });
+  };
+
   // Manual update submit for selected item
   const handleLogManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -925,6 +1072,13 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
         packagingInfo: pkgText,
       }
     );
+    setParseFeedback({
+      type: 'success',
+      text:
+        loc === 'uk'
+          ? `Ціну оновлено: ${getDisplayFertilizerName(selectedItem.fertilizerId)} — ${quickLogConversion.perTon.toLocaleString('uk-UA')} ${CURRENCY_SYMBOLS[selectedItem.currency]}/т.`
+          : `Price updated: ${getDisplayFertilizerName(selectedItem.fertilizerId)} — ${quickLogConversion.perTon.toLocaleString('uk-UA')} ${CURRENCY_SYMBOLS[selectedItem.currency]}/t.`,
+    });
     setLogPriceVal('');
   };
 
@@ -1029,10 +1183,10 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
     const yMin = Math.max(0, min - pad);
     const yMax = max + pad;
 
-    const width = 460;
-    const height = 140;
-    const paddingX = 24;
-    const paddingY = 16;
+    const width = 420;
+    const height = 148;
+    const paddingX = 44;
+    const paddingY = 24;
 
     const points = sorted.map((pt, idx) => {
       const x =
@@ -1050,84 +1204,90 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
   }, [selectedItem]);
 
   return (
-    <div className="space-y-6">
-      {/* Header with 2 clear options */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div className="space-y-5 min-w-0">
+      {/* Header + clean action toolbar */}
+      <div className="space-y-3">
         <div>
           <h3 className="text-lg font-bold text-slate-900">
             {loc === 'uk' ? 'База реальних цін та моніторинг' : 'Real Price Database & Monitoring'}
           </h3>
-          <p className="text-sm text-slate-600 mt-0.5">
+          <p className="text-sm text-slate-600 mt-0.5 max-w-3xl">
             {loc === 'uk'
               ? 'Отримуйте актуальні ціни парсингом веб-ресурсів (за посиланням або пошуком) чи вводьте вручну з перерахунком на тонну.'
               : 'Collect real fertilizer prices via web resource parsing or manual entry.'}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setPanelMode((prev) => (prev === 'parse_web' ? 'none' : 'parse_web'))}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-              panelMode === 'parse_web'
-                ? 'bg-emerald-700 text-white'
-                : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-            }`}
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9" />
-            </svg>
-            <span>{loc === 'uk' ? 'Парсинг з веб-ресурсів' : 'Parse Web Resources'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setPanelMode((prev) => (prev === 'manual' ? 'none' : 'manual'))}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
-              panelMode === 'manual'
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-600'
-                : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
-            }`}
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-            </svg>
-            <span>{loc === 'uk' ? 'Ввести ціну вручну' : 'Enter Manually'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleExportXlsx}
-            disabled={filteredPrices.length === 0}
-            className="px-3.5 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap"
-          >
-            {loc === 'uk' ? 'Експорт XLSX' : 'Export XLSX'}
-          </button>
-          <button
-            type="button"
-            onClick={handleExportJson}
-            disabled={prices.length === 0}
-            className="px-3 py-2 text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-300 rounded-lg transition-colors whitespace-nowrap"
-            title={loc === 'uk' ? 'Зберегти резервну копію бази цін у JSON' : 'Export prices backup as JSON'}
-          >
-            {loc === 'uk' ? 'Експорт JSON' : 'Export JSON'}
-          </button>
-          {onImportPrices && (
-            <>
-              <input
-                ref={importFileInputRef}
-                type="file"
-                accept="application/json,.json"
-                onChange={handleImportJsonFile}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={() => importFileInputRef.current?.click()}
-                className="px-3 py-2 text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg transition-colors whitespace-nowrap"
-                title={loc === 'uk' ? 'Завантажити базу цін із JSON-файлу' : 'Import prices from JSON backup'}
-              >
-                {loc === 'uk' ? 'Імпорт JSON' : 'Import JSON'}
-              </button>
-            </>
-          )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPanelMode((prev) => (prev === 'parse_web' ? 'none' : 'parse_web'))}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                panelMode === 'parse_web'
+                  ? 'bg-emerald-700 text-white'
+                  : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+              }`}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9" />
+              </svg>
+              <span>{loc === 'uk' ? 'Парсинг з веб-ресурсів' : 'Parse Web Resources'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPanelMode((prev) => (prev === 'manual' ? 'none' : 'manual'))}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                panelMode === 'manual'
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-600'
+                  : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
+              }`}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+              </svg>
+              <span>{loc === 'uk' ? 'Ввести ціну вручну' : 'Enter Manually'}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportXlsx}
+              disabled={filteredPrices.length === 0}
+              className="px-3.5 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap"
+            >
+              {loc === 'uk' ? 'Експорт XLSX' : 'Export XLSX'}
+            </button>
+            <button
+              type="button"
+              onClick={handleExportJson}
+              disabled={prices.length === 0}
+              className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-300 rounded-lg transition-colors whitespace-nowrap"
+              title={loc === 'uk' ? 'Зберегти резервну копію бази цін у JSON' : 'Export prices backup as JSON'}
+            >
+              {loc === 'uk' ? 'Експорт JSON' : 'Export JSON'}
+            </button>
+            {onImportPrices && (
+              <>
+                <input
+                  ref={importFileInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={handleImportJsonFile}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => importFileInputRef.current?.click()}
+                  className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg transition-colors whitespace-nowrap"
+                  title={loc === 'uk' ? 'Завантажити базу цін із JSON-файлу' : 'Import prices from JSON backup'}
+                >
+                  {loc === 'uk' ? 'Імпорт JSON' : 'Import JSON'}
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
@@ -1662,18 +1822,18 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
       )}
 
       {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
         <input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={loc === 'uk' ? 'Пошук добрива, постачальника або домену...' : 'Search fertilizer, supplier, or URL...'}
-          className="flex-1 px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
+          className="lg:col-span-5 w-full min-w-0 px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
         />
         <select
           value={sourceFilter}
           onChange={(e) => setSourceFilter(e.target.value as 'all' | PriceSourceType | 'missing')}
-          className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+          className="lg:col-span-2 w-full min-w-0 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
         >
           <option value="all">{loc === 'uk' ? 'Усі добрива бази' : 'All fertilizers'}</option>
           <option value="missing">{loc === 'uk' ? 'Ще без ціни' : 'Missing price'}</option>
@@ -1683,7 +1843,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
         <select
           value={supplierFilter}
           onChange={(e) => setSupplierFilter(e.target.value)}
-          className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+          className="lg:col-span-2 w-full min-w-0 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
         >
           <option value="all">{loc === 'uk' ? 'Усі постачальники' : 'All suppliers'}</option>
           {suppliers.map((s) => (
@@ -1695,7 +1855,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
         <select
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-          className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+          className="lg:col-span-3 w-full min-w-0 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
         >
           <option value="name">{loc === 'uk' ? 'За назвою' : 'By Name'}</option>
           <option value="price_asc">{loc === 'uk' ? 'Ціна: від нижчої' : 'Price: Low to High'}</option>
@@ -1704,17 +1864,17 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
         </select>
       </div>
 
-      {/* Main split: All Fertilizers & Prices table + Selected Item Monitoring Panel */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        <div className="xl:col-span-7 overflow-x-auto border border-slate-200 rounded-xl">
-          <table className="min-w-full text-sm">
+      {/* Main split: Non-overlapping responsive grid with sticky monitoring sidebar on desktop */}
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_370px] 2xl:grid-cols-[minmax(0,1fr)_410px] gap-6 items-start">
+        <div className="min-w-0 w-full overflow-x-auto border border-slate-200 rounded-xl bg-white">
+          <table className="w-full text-sm border-collapse">
             <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
               <tr>
                 <th className="py-3 px-4 text-left font-semibold">{loc === 'uk' ? 'Добриво / Джерело' : 'Fertilizer / Source'}</th>
-                <th className="py-3 px-3 text-right font-semibold">{loc === 'uk' ? 'Ціна / т' : 'Price / t'}</th>
-                <th className="py-3 px-3 text-right font-semibold">{loc === 'uk' ? '1 кг д.р.' : '1 kg a.i.'}</th>
-                <th className="py-3 px-3 text-right font-semibold">{loc === 'uk' ? 'Динаміка' : 'Trend'}</th>
-                <th className="py-3 px-3 text-right font-semibold">{loc === 'uk' ? 'Дії' : 'Actions'}</th>
+                <th className="py-3 px-3 text-right font-semibold whitespace-nowrap">{loc === 'uk' ? 'Ціна / т' : 'Price / t'}</th>
+                <th className="py-3 px-3 text-right font-semibold whitespace-nowrap hidden md:table-cell">{loc === 'uk' ? '1 кг д.р.' : '1 kg a.i.'}</th>
+                <th className="py-3 px-3 text-right font-semibold whitespace-nowrap hidden sm:table-cell">{loc === 'uk' ? 'Динаміка' : 'Trend'}</th>
+                <th className="py-3 px-3 text-right font-semibold whitespace-nowrap">{loc === 'uk' ? 'Дії' : 'Actions'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 tabular-nums">
@@ -1730,6 +1890,8 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                     const fert = row.fert;
                     const isSearchingThis = isSearchingWeb && searchingFertId === fert.id;
                     const isSelectedMissing = selectedMissingFert?.id === fert.id;
+                    const missingDeleteKey = `missing:${fert.id}`;
+                    const isConfirmingMissingDelete = confirmDeleteKey === missingDeleteKey;
                     const formulaParts = [
                       fert.composition.n > 0 ? `N ${fert.composition.n}%` : null,
                       fert.composition.p2o5 > 0 ? `P ${fert.composition.p2o5}%` : null,
@@ -1747,8 +1909,8 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                           isSelectedMissing ? 'bg-amber-50/70' : 'bg-slate-50/40 hover:bg-slate-50'
                         }`}
                       >
-                        <td className="py-3 px-4">
-                          <div className="font-semibold text-slate-800">{fert.name}</div>
+                        <td className="py-3 px-4 min-w-[180px]">
+                          <div className="font-semibold text-slate-800 break-words">{fert.name}</div>
                           <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <span className="text-amber-700 font-medium">
                               {loc === 'uk' ? 'Ціна ще не задана' : 'Price not set'}
@@ -1759,30 +1921,61 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                           </div>
                         </td>
                         <td colSpan={4} className="py-3 px-3 text-right" onClick={(e) => e.stopPropagation()}>
-                          <div className="inline-flex flex-wrap items-center justify-end gap-2">
-                            <button
-                              type="button"
-                              disabled={isSearchingWeb}
-                              onClick={() => handleFindPriceForCatalogItem(fert)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
-                            >
-                              {isSearchingThis ? (
-                                <>
-                                  <span className="w-3 h-3 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                                  <span>{loc === 'uk' ? 'Пошук...' : 'Searching...'}</span>
-                                </>
-                              ) : (
-                                <span>{loc === 'uk' ? 'Знайти ціну' : 'Find Price'}</span>
+                          {isConfirmingMissingDelete ? (
+                            <div className="inline-flex flex-wrap items-center justify-end gap-2 bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-lg text-xs">
+                              <span className="font-semibold text-rose-900">
+                                {loc === 'uk' ? 'Видалити добриво з бази?' : 'Delete fertilizer?'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleConfirmDeleteFertilizer(fert.id)}
+                                className="px-2.5 py-1 font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded transition-colors whitespace-nowrap"
+                              >
+                                {loc === 'uk' ? 'Так, видалити' : 'Yes, delete'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteKey(null)}
+                                className="px-2 py-1 font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded transition-colors whitespace-nowrap"
+                              >
+                                {loc === 'uk' ? 'Ні' : 'Cancel'}
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                disabled={isSearchingWeb}
+                                onClick={() => handleFindPriceForCatalogItem(fert)}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
+                              >
+                                {isSearchingThis ? (
+                                  <>
+                                    <span className="w-3 h-3 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                                    <span>{loc === 'uk' ? 'Пошук...' : 'Searching...'}</span>
+                                  </>
+                                ) : (
+                                  <span>{loc === 'uk' ? 'Знайти ціну' : 'Find Price'}</span>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleManualEntryForCatalogItem(fert)}
+                                className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors whitespace-nowrap"
+                              >
+                                {loc === 'uk' ? 'Вручну' : 'Manual'}
+                              </button>
+                              {onDeleteFertilizer && (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteKey(missingDeleteKey)}
+                                  className="px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg transition-colors whitespace-nowrap"
+                                >
+                                  {loc === 'uk' ? 'Видалити' : 'Delete'}
+                                </button>
                               )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleManualEntryForCatalogItem(fert)}
-                              className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors whitespace-nowrap"
-                            >
-                              {loc === 'uk' ? 'Ввести ціну вручну' : 'Enter Manually'}
-                            </button>
-                          </div>
+                            </div>
+                          )}
                         </td>
                       </tr>
                     );
@@ -1796,96 +1989,313 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                   const isSelected = selectedItem?.id === item.id;
                   const safeSourceUrl = getSafeExternalUrl(item.sourceUrl);
                   const isWeb = item.sourceType === 'web_parsed';
+                  const isEditingThis = editingPriceId === item.id;
+                  const priceDeleteKey = `price:${item.id}`;
+                  const isConfirmingPriceDelete = confirmDeleteKey === priceDeleteKey;
+                  const isCatalogFertilizer = Boolean(fert && onDeleteFertilizer);
                   return (
-                    <tr
-                      key={item.id}
-                      onClick={() => handleSelectRow(item)}
-                      className={`cursor-pointer transition-colors ${
-                        isSelected ? 'bg-emerald-50/70' : 'hover:bg-slate-50'
-                      }`}
-                    >
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-900">{getDisplayFertilizerName(item.fertilizerId)}</div>
-                        <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <span>{item.supplier} · {item.updatedAt}</span>
-                          {isWeb ? (
-                            safeSourceUrl ? (
-                              <a
-                                href={safeSourceUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                className="text-emerald-700 hover:underline font-medium"
-                              >
-                                Веб: {getDomainLabel(safeSourceUrl)} ↗
-                              </a>
+                    <React.Fragment key={item.id}>
+                      <tr
+                        onClick={() => handleSelectRow(item)}
+                        className={`cursor-pointer transition-colors ${
+                          isEditingThis
+                            ? 'bg-emerald-50/90'
+                            : isSelected
+                              ? 'bg-emerald-50/70'
+                              : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <td className="py-3 px-4 min-w-[180px]">
+                          <div className="font-semibold text-slate-900 break-words">{getDisplayFertilizerName(item.fertilizerId)}</div>
+                          <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className="truncate max-w-[200px]">{item.supplier}</span>
+                            <span>· {item.updatedAt}</span>
+                            {isWeb ? (
+                              safeSourceUrl ? (
+                                <a
+                                  href={safeSourceUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="text-emerald-700 hover:underline font-medium"
+                                >
+                                  Веб: {getDomainLabel(safeSourceUrl)} ↗
+                                </a>
+                              ) : (
+                                <span className="text-emerald-700 font-medium">Веб-парсинг</span>
+                              )
                             ) : (
-                              <span className="text-emerald-700 font-medium">Веб-парсинг</span>
-                            )
-                          ) : (
-                            <span className="text-slate-600 font-medium">Вручну</span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 text-right font-bold text-slate-900 whitespace-nowrap">
-                        <div>{item.currentPricePerTon.toLocaleString('uk-UA')} {symbol}</div>
-                        {item.packagingInfo && (
-                          <div className="text-[11px] font-normal text-slate-500">{item.packagingInfo}</div>
-                        )}
-                      </td>
-                      <td className="py-3 px-3 text-right whitespace-nowrap">
-                        {aiCost ? (
-                          <div>
-                            <div className="font-semibold text-emerald-700">
-                              {aiCost.costPerKg.toFixed(1)} {symbol}
-                            </div>
-                            <div className="text-[11px] text-slate-500">за 1 кг {aiCost.label}</div>
+                              <span className="text-slate-600 font-medium">Вручну</span>
+                            )}
                           </div>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-3 text-right whitespace-nowrap">
-                        {delta ? (
-                          <span
-                            className={`text-xs font-semibold ${
-                              delta.diff > 0
-                                ? 'text-rose-700'
-                                : delta.diff < 0
-                                  ? 'text-emerald-700'
-                                  : 'text-slate-500'
-                            }`}
-                          >
-                            {delta.diff > 0 ? '▲ +' : delta.diff < 0 ? '▼ ' : ''}
-                            {delta.pct.toFixed(1)}%
-                          </span>
-                        ) : (
-                          <span className="text-xs text-slate-400">—</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                        <div className="inline-flex items-center gap-1">
-                          {safeSourceUrl && (
+                        </td>
+                        <td className="py-3 px-3 text-right font-bold text-slate-900 whitespace-nowrap">
+                          <div>{item.currentPricePerTon.toLocaleString('uk-UA')} {symbol}</div>
+                          {item.packagingInfo && (
+                            <div className="text-[11px] font-normal text-slate-500 truncate max-w-[150px] ml-auto">{item.packagingInfo}</div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-right whitespace-nowrap hidden md:table-cell">
+                          {aiCost ? (
+                            <div>
+                              <div className="font-semibold text-emerald-700">
+                                {aiCost.costPerKg.toFixed(1)} {symbol}
+                              </div>
+                              <div className="text-[11px] text-slate-500">за 1 кг {aiCost.label}</div>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-right whitespace-nowrap hidden sm:table-cell">
+                          {delta ? (
+                            <span
+                              className={`text-xs font-semibold ${
+                                delta.diff > 0
+                                  ? 'text-rose-700'
+                                  : delta.diff < 0
+                                    ? 'text-emerald-700'
+                                    : 'text-slate-500'
+                              }`}
+                            >
+                              {delta.diff > 0 ? '▲ +' : delta.diff < 0 ? '▼ ' : ''}
+                              {delta.pct.toFixed(1)}%
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          <div className="inline-flex items-center gap-1">
                             <button
                               type="button"
-                              disabled={refreshingRowId === item.id}
-                              onClick={() => handleRefreshItemFromUrl(item)}
-                              title={loc === 'uk' ? 'Оновити ціну парсингом з URL' : 'Refresh from URL'}
-                              className="px-2 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 rounded disabled:opacity-50"
+                              onClick={() => {
+                                setConfirmDeleteKey(null);
+                                if (isEditingThis) cancelEditingPrice();
+                                else startEditingPrice(item);
+                              }}
+                              className={`px-2 py-1 text-xs font-semibold rounded transition-colors ${
+                                isEditingThis
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'text-emerald-700 hover:bg-emerald-50'
+                              }`}
                             >
-                              {refreshingRowId === item.id ? '...' : '↻'}
+                              {isEditingThis
+                                ? loc === 'uk'
+                                  ? 'Закрити'
+                                  : 'Close'
+                                : loc === 'uk'
+                                  ? 'Змінити'
+                                  : 'Edit'}
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => onDeletePrice(item.id)}
-                            className="px-2 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded"
-                          >
-                            {loc === 'uk' ? 'Видалити' : 'Delete'}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
+                            {safeSourceUrl && (
+                              <button
+                                type="button"
+                                disabled={refreshingRowId === item.id}
+                                onClick={() => handleRefreshItemFromUrl(item)}
+                                title={loc === 'uk' ? 'Оновити ціну парсингом з URL' : 'Refresh from URL'}
+                                className="px-1.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 rounded disabled:opacity-50"
+                              >
+                                {refreshingRowId === item.id ? '...' : '↻'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isEditingThis) cancelEditingPrice();
+                                setConfirmDeleteKey((prev) => (prev === priceDeleteKey ? null : priceDeleteKey));
+                              }}
+                              className={`px-2 py-1 text-xs font-semibold rounded transition-colors ${
+                                isConfirmingPriceDelete
+                                  ? 'bg-rose-600 text-white'
+                                  : 'text-rose-600 hover:bg-rose-50'
+                              }`}
+                            >
+                              {loc === 'uk' ? 'Видалити' : 'Delete'}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                      {isConfirmingPriceDelete && (
+                        <tr className="bg-rose-50/70" onClick={(e) => e.stopPropagation()}>
+                          <td colSpan={5} className="px-4 py-2.5 border-t border-rose-200/80">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <span className="font-semibold text-rose-900">
+                                {loc === 'uk'
+                                  ? `Що видалити для «${getDisplayFertilizerName(item.fertilizerId)}»?`
+                                  : `Delete "${getDisplayFertilizerName(item.fertilizerId)}"?`}
+                              </span>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleConfirmDeletePriceOnly(item)}
+                                  className="px-3 py-1.5 font-semibold text-rose-700 bg-white hover:bg-rose-100 border border-rose-300 rounded-md transition-colors whitespace-nowrap"
+                                >
+                                  {loc === 'uk' ? 'Лише ціну' : 'Price only'}
+                                </button>
+                                {isCatalogFertilizer && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleConfirmDeleteFertilizer(item.fertilizerId)}
+                                    className="px-3 py-1.5 font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-md transition-colors whitespace-nowrap"
+                                  >
+                                    {loc === 'uk' ? 'Видалити добриво повністю' : 'Delete fertilizer completely'}
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteKey(null)}
+                                  className="px-2.5 py-1.5 font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap"
+                                >
+                                  {loc === 'uk' ? 'Скасувати' : 'Cancel'}
+                                </button>
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                      {isEditingThis && (
+                        <tr className="bg-emerald-50/50" onClick={(e) => e.stopPropagation()}>
+                          <td colSpan={5} className="p-3.5 md:p-4 border-t border-emerald-200/80">
+                            <form
+                              onSubmit={(e) => handleSaveInlineEdit(e, item)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Escape') {
+                                  e.preventDefault();
+                                  cancelEditingPrice();
+                                }
+                              }}
+                              className="space-y-3"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="text-xs font-bold text-emerald-900">
+                                  {loc === 'uk' ? 'Редагування ціни:' : 'Edit price:'}{' '}
+                                  <span className="text-slate-900">{getDisplayFertilizerName(item.fertilizerId)}</span>
+                                </div>
+                                {editConversion.perTon && editUnit !== 'ton' && (
+                                  <div className="text-xs font-semibold text-emerald-700 tabular-nums">
+                                    {loc === 'uk' ? 'Перерахунок за 1 т:' : 'Per 1 t:'}{' '}
+                                    {editConversion.perTon.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[editCurrency]}
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+                                <label className="block text-[11px] font-medium text-slate-700 lg:col-span-2">
+                                  <span className="block mb-1">{loc === 'uk' ? 'Нова ціна *' : 'New Price *'}</span>
+                                  <div className="flex gap-1.5">
+                                    <input
+                                      type="number"
+                                      min="0.01"
+                                      max="100000000"
+                                      step="any"
+                                      required
+                                      autoFocus
+                                      value={editPriceVal}
+                                      onChange={(e) => setEditPriceVal(e.target.value)}
+                                      className="flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                    />
+                                    <select
+                                      value={editCurrency}
+                                      onChange={(e) => setEditCurrency(e.target.value as CurrencyCode)}
+                                      className="px-2 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-semibold focus:outline-none focus:border-emerald-600"
+                                    >
+                                      <option value="UAH">UAH (₴)</option>
+                                      <option value="USD">USD ($)</option>
+                                      <option value="EUR">EUR (€)</option>
+                                    </select>
+                                  </div>
+                                </label>
+
+                                <label className="block text-[11px] font-medium text-slate-700 lg:col-span-2">
+                                  <span className="block mb-1">{loc === 'uk' ? 'Одиниця виміру' : 'Unit'}</span>
+                                  <select
+                                    value={editUnit}
+                                    onChange={(e) => setEditUnit(e.target.value as PackagingUnitKey)}
+                                    className="w-full min-w-0 px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs focus:outline-none focus:border-emerald-600"
+                                  >
+                                    {PACKAGING_UNITS.map((u) => (
+                                      <option key={u.key} value={u.key}>
+                                        {loc === 'uk' ? u.labelUk : u.labelEn}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+
+                                <label className="block text-[11px] font-medium text-slate-700">
+                                  <span className="block mb-1">{loc === 'uk' ? 'Дата' : 'Date'}</span>
+                                  <input
+                                    type="date"
+                                    required
+                                    value={editDate}
+                                    onChange={(e) => setEditDate(e.target.value)}
+                                    className="w-full min-w-0 px-2 py-1.5 bg-white border border-slate-300 rounded-md text-xs focus:outline-none focus:border-emerald-600"
+                                  />
+                                </label>
+
+                                <label className="block text-[11px] font-medium text-slate-700">
+                                  <span className="block mb-1">{loc === 'uk' ? 'Постачальник' : 'Supplier'}</span>
+                                  <input
+                                    type="text"
+                                    value={editSupplier}
+                                    onChange={(e) => setEditSupplier(e.target.value)}
+                                    className="w-full min-w-0 px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs focus:outline-none focus:border-emerald-600"
+                                  />
+                                </label>
+                              </div>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+                                {editUnit === 'custom' && (
+                                  <label className="block text-[11px] font-medium text-slate-700">
+                                    <span className="block mb-1">{loc === 'uk' ? 'Вага упаковки, кг' : 'Pack weight, kg'}</span>
+                                    <input
+                                      type="number"
+                                      min="0.1"
+                                      step="any"
+                                      required
+                                      value={editCustomWeight}
+                                      onChange={(e) => setEditCustomWeight(e.target.value)}
+                                      className="w-full min-w-0 px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs tabular-nums focus:outline-none focus:border-emerald-600"
+                                    />
+                                  </label>
+                                )}
+
+                                <label
+                                  className={`block text-[11px] font-medium text-slate-700 ${
+                                    editUnit === 'custom' ? 'sm:col-span-1' : 'sm:col-span-2'
+                                  }`}
+                                >
+                                  <span className="block mb-1">{loc === 'uk' ? 'Примітка' : 'Notes'}</span>
+                                  <input
+                                    type="text"
+                                    value={editNotes}
+                                    onChange={(e) => setEditNotes(e.target.value)}
+                                    placeholder={loc === 'uk' ? 'Наприклад: самовивіз, ПДВ, біг-бег...' : 'Optional notes...'}
+                                    className="w-full min-w-0 px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs focus:outline-none focus:border-emerald-600"
+                                  />
+                                </label>
+
+                                <div className="flex items-center justify-end gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={cancelEditingPrice}
+                                    className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
+                                  >
+                                    {loc === 'uk' ? 'Скасувати' : 'Cancel'}
+                                  </button>
+                                  <button
+                                    type="submit"
+                                    className="px-4 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors"
+                                  >
+                                    {loc === 'uk' ? 'Зберегти ціну' : 'Save Price'}
+                                  </button>
+                                </div>
+                              </div>
+                            </form>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
                   );
                 })
               )}
@@ -1893,287 +2303,375 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
           </table>
         </div>
 
-          {/* Right: Monitoring, Trend Chart & Two Update Modes */}
-          <div className="xl:col-span-5 border border-slate-200 rounded-xl p-4 md:p-5 bg-slate-50/60 space-y-4">
-            {selectedItem ? (
-              <>
-                <div>
-                  <div className="text-xs text-slate-500 flex items-center justify-between gap-2">
-                    <span>{loc === 'uk' ? 'Моніторинг ціни' : 'Price Monitoring'}</span>
-                    <span className="font-semibold text-slate-700">
-                      {selectedItem.sourceType === 'web_parsed'
-                        ? loc === 'uk'
-                          ? 'Джерело: веб-парсинг'
-                          : 'Source: web parsed'
-                        : loc === 'uk'
-                          ? 'Джерело: введено вручну'
-                          : 'Source: manual'}
-                    </span>
-                  </div>
-                  <h4 className="text-base font-bold text-slate-900 mt-0.5">
-                    {getDisplayFertilizerName(selectedItem.fertilizerId)}
-                  </h4>
-                  <p className="text-xs text-slate-600 mt-0.5">
-                    {selectedItem.supplier}
-                    {selectedItem.notes ? ` · ${selectedItem.notes}` : ''}
-                  </p>
-                  {getSafeExternalUrl(selectedItem.sourceUrl) && (
-                    <a
-                      href={getSafeExternalUrl(selectedItem.sourceUrl)!}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs text-emerald-700 hover:underline mt-1 break-all"
+        {/* Right: Sticky Monitoring, Trend Chart & Two Update Modes */}
+        <aside className="min-w-0 w-full xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto border border-slate-200 rounded-xl p-4 md:p-5 bg-slate-50/80 space-y-4">
+          {selectedItem ? (
+            <>
+              <div className="min-w-0">
+                <div className="text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
+                  <span>{loc === 'uk' ? 'Моніторинг ціни' : 'Price Monitoring'}</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => startEditingPrice(selectedItem)}
+                      className="px-2 py-0.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded transition-colors whitespace-nowrap"
                     >
-                      <span>{selectedItem.sourceUrl}</span>
-                      <span>↗</span>
-                    </a>
-                  )}
+                      {loc === 'uk' ? 'Змінити' : 'Edit'}
+                    </button>
+                    {onDeleteFertilizer && catalogMap.has(selectedItem.fertilizerId) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfirmDeleteKey((prev) =>
+                            prev === `panel:${selectedItem.fertilizerId}` ? null : `panel:${selectedItem.fertilizerId}`
+                          )
+                        }
+                        className="px-2 py-0.5 text-[11px] font-semibold text-rose-600 bg-white hover:bg-rose-50 border border-rose-200 rounded transition-colors whitespace-nowrap"
+                      >
+                        {loc === 'uk' ? 'Видалити' : 'Delete'}
+                      </button>
+                    )}
+                  </div>
                 </div>
-
-                {/* SVG Trend Chart */}
-                {chartData && (
-                  <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
-                    <div className="flex justify-between text-[11px] text-slate-500 tabular-nums">
-                      <span>
-                        Min: {chartData.min.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[selectedItem.currency]}
-                      </span>
-                      <span>
-                        Max: {chartData.max.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[selectedItem.currency]}
-                      </span>
+                <h4 className="text-base font-bold text-slate-900 mt-1 break-words">
+                  {getDisplayFertilizerName(selectedItem.fertilizerId)}
+                </h4>
+                <p className="text-xs text-slate-600 mt-0.5 break-words">
+                  {selectedItem.supplier}
+                  {' · '}
+                  {selectedItem.sourceType === 'web_parsed'
+                    ? loc === 'uk'
+                      ? 'веб-парсинг'
+                      : 'web parsed'
+                    : loc === 'uk'
+                      ? 'вручну'
+                      : 'manual'}
+                  {selectedItem.notes ? ` · ${selectedItem.notes}` : ''}
+                </p>
+                {confirmDeleteKey === `panel:${selectedItem.fertilizerId}` && (
+                  <div className="mt-2.5 p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-xs space-y-2">
+                    <div className="font-semibold text-rose-900">
+                      {loc === 'uk'
+                        ? 'Видалити це добриво та його ціни з бази?'
+                        : 'Delete this fertilizer and its prices?'}
                     </div>
-                    <svg viewBox={`0 0 ${chartData.width} ${chartData.height}`} className="w-full h-36 overflow-visible">
-                      <polyline
-                        fill="none"
-                        stroke="#059669"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        points={chartData.points.map((p) => `${p.x},${p.y}`).join(' ')}
-                      />
-                      {chartData.points.map((pt, idx) => (
-                        <g key={idx}>
-                          <circle cx={pt.x} cy={pt.y} r="4.5" fill="#ffffff" stroke="#059669" strokeWidth="2.5" />
-                          <text
-                            x={pt.x}
-                            y={pt.y - 10}
-                            textAnchor="middle"
-                            className="fill-slate-700 text-[10px] font-semibold"
-                          >
-                            {pt.price.toLocaleString('uk-UA')}
-                          </text>
-                          <text
-                            x={pt.x}
-                            y={chartData.height - 2}
-                            textAnchor="middle"
-                            className="fill-slate-400 text-[9px]"
-                          >
-                            {pt.date.slice(5)}
-                          </text>
-                        </g>
-                      ))}
-                    </svg>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleConfirmDeleteFertilizer(selectedItem.fertilizerId)}
+                        className="px-2.5 py-1 font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded transition-colors"
+                      >
+                        {loc === 'uk' ? 'Видалити добриво' : 'Delete fertilizer'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleConfirmDeletePriceOnly(selectedItem)}
+                        className="px-2.5 py-1 font-semibold text-rose-700 bg-white border border-rose-300 hover:bg-rose-100 rounded transition-colors"
+                      >
+                        {loc === 'uk' ? 'Лише ціну' : 'Price only'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteKey(null)}
+                        className="px-2 py-1 font-semibold text-slate-600 bg-white border border-slate-300 hover:bg-slate-50 rounded transition-colors"
+                      >
+                        {loc === 'uk' ? 'Ні' : 'Cancel'}
+                      </button>
+                    </div>
                   </div>
                 )}
+                {getSafeExternalUrl(selectedItem.sourceUrl) && (
+                  <a
+                    href={getSafeExternalUrl(selectedItem.sourceUrl)!}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-emerald-700 hover:underline mt-1 break-all"
+                  >
+                    <span>{selectedItem.sourceUrl}</span>
+                    <span>↗</span>
+                  </a>
+                )}
+              </div>
 
-                {/* Update Price: Manual OR Parse URL */}
-                <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-800">
-                      {loc === 'uk' ? 'Оновити ціну в моніторингу' : 'Update Price'}
+              {/* SVG Trend Chart */}
+              {chartData && (
+                <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2 overflow-hidden">
+                  <div className="flex justify-between text-[11px] text-slate-500 tabular-nums">
+                    <span>
+                      Min: {chartData.min.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[selectedItem.currency]}
                     </span>
-                    <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md">
-                      <button
-                        type="button"
-                        onClick={() => setUpdateMode('manual')}
-                        className={`px-2.5 py-1 text-[11px] font-semibold rounded ${
-                          updateMode === 'manual' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-                        }`}
-                      >
-                        {loc === 'uk' ? 'Вручну' : 'Manual'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setUpdateMode('url')}
-                        className={`px-2.5 py-1 text-[11px] font-semibold rounded ${
-                          updateMode === 'url' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'
-                        }`}
-                      >
-                        {loc === 'uk' ? 'Парсинг URL' : 'Parse URL'}
-                      </button>
-                    </div>
+                    <span>
+                      Max: {chartData.max.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[selectedItem.currency]}
+                    </span>
                   </div>
-
-                  {updateMode === 'manual' ? (
-                    <form onSubmit={handleLogManualSubmit} className="space-y-2.5">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <input
-                          type="number"
-                          min="0.01"
-                          step="any"
-                          required
-                          value={logPriceVal}
-                          onChange={(e) => setLogPriceVal(e.target.value)}
-                          placeholder={selectedItem.currentPricePerTon.toString()}
-                          className="px-2.5 py-1.5 border border-slate-300 rounded-md text-sm tabular-nums"
-                        />
-                        <select
-                          value={logUnit}
-                          onChange={(e) => setLogUnit(e.target.value as PackagingUnitKey)}
-                          className="px-2 py-1.5 border border-slate-300 rounded-md text-xs bg-white"
+                  <svg viewBox={`0 0 ${chartData.width} ${chartData.height}`} className="w-full h-36 overflow-hidden">
+                    <polyline
+                      fill="none"
+                      stroke="#059669"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      points={chartData.points.map((p) => `${p.x},${p.y}`).join(' ')}
+                    />
+                    {chartData.points.map((pt, idx) => (
+                      <g key={idx}>
+                        <circle cx={pt.x} cy={pt.y} r="4.5" fill="#ffffff" stroke="#059669" strokeWidth="2.5" />
+                        <text
+                          x={pt.x}
+                          y={pt.y - 10}
+                          textAnchor="middle"
+                          className="fill-slate-700 text-[10px] font-semibold"
                         >
-                          {PACKAGING_UNITS.map((u) => (
-                            <option key={u.key} value={u.key}>
-                              {loc === 'uk' ? u.labelUk : u.labelEn}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      {logUnit === 'custom' && (
-                        <input
-                          type="number"
-                          min="0.1"
-                          step="any"
-                          required
-                          value={logCustomWeight}
-                          onChange={(e) => setLogCustomWeight(e.target.value)}
-                          placeholder="Вага упаковки, кг"
-                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs tabular-nums"
-                        />
-                      )}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <input
-                          type="date"
-                          required
-                          value={logDateVal}
-                          onChange={(e) => setLogDateVal(e.target.value)}
-                          className="px-2.5 py-1.5 border border-slate-300 rounded-md text-xs"
-                        />
-                        <input
-                          type="text"
-                          value={logSupplierVal}
-                          onChange={(e) => setLogSupplierVal(e.target.value)}
-                          placeholder={selectedItem.supplier}
-                          className="px-2.5 py-1.5 border border-slate-300 rounded-md text-xs"
-                        />
-                      </div>
-                      {quickLogConversion.perTon && logUnit !== 'ton' && (
-                        <div className="text-xs text-emerald-700 font-semibold tabular-nums">
-                          {loc === 'uk' ? 'За 1 т:' : 'Per ton:'}{' '}
-                          {quickLogConversion.perTon.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[selectedItem.currency]}
-                        </div>
-                      )}
-                      <button
-                        type="submit"
-                        className="w-full py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors"
-                      >
-                        {loc === 'uk' ? 'Зберегти ручне оновлення' : 'Save Manual Update'}
-                      </button>
-                    </form>
-                  ) : (
-                    <div className="space-y-2.5">
+                          {pt.price.toLocaleString('uk-UA')}
+                        </text>
+                        <text
+                          x={pt.x}
+                          y={chartData.height - 4}
+                          textAnchor="middle"
+                          className="fill-slate-400 text-[9px]"
+                        >
+                          {pt.date.slice(5)}
+                        </text>
+                      </g>
+                    ))}
+                  </svg>
+                </div>
+              )}
+
+              {/* Update Price: Manual OR Parse URL */}
+              <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-3 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-800">
+                    {loc === 'uk' ? 'Оновити ціну' : 'Update Price'}
+                  </span>
+                  <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setUpdateMode('manual')}
+                      className={`px-2 py-1 text-[11px] font-semibold rounded whitespace-nowrap ${
+                        updateMode === 'manual' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                      }`}
+                    >
+                      {loc === 'uk' ? 'Вручну' : 'Manual'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUpdateMode('url')}
+                      className={`px-2 py-1 text-[11px] font-semibold rounded whitespace-nowrap ${
+                        updateMode === 'url' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'
+                      }`}
+                    >
+                      {loc === 'uk' ? 'Парсинг URL' : 'Parse URL'}
+                    </button>
+                  </div>
+                </div>
+
+                {updateMode === 'manual' ? (
+                  <form onSubmit={handleLogManualSubmit} className="space-y-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <input
-                        type="url"
-                        value={logParseUrlVal}
-                        onChange={(e) => setLogParseUrlVal(e.target.value)}
-                        placeholder="https://..."
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md text-xs"
+                        type="number"
+                        min="0.01"
+                        step="any"
+                        required
+                        value={logPriceVal}
+                        onChange={(e) => setLogPriceVal(e.target.value)}
+                        placeholder={selectedItem.currentPricePerTon.toString()}
+                        className="w-full min-w-0 px-2.5 py-1.5 border border-slate-300 rounded-md text-sm tabular-nums"
                       />
-                      <button
-                        type="button"
-                        disabled={isUpdatingFromUrl || !logParseUrlVal.trim()}
-                        onClick={() => handleRefreshItemFromUrl(selectedItem, logParseUrlVal)}
-                        className="w-full py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-md transition-colors"
+                      <select
+                        value={logUnit}
+                        onChange={(e) => setLogUnit(e.target.value as PackagingUnitKey)}
+                        className="w-full min-w-0 px-2 py-1.5 border border-slate-300 rounded-md text-xs bg-white"
                       >
-                        {isUpdatingFromUrl
-                          ? loc === 'uk'
-                            ? 'Отримання ціни з сайту...'
-                            : 'Parsing URL...'
-                          : loc === 'uk'
-                            ? 'Спарсити актуальну ціну з URL'
-                            : 'Fetch Latest Price from URL'}
-                      </button>
+                        {PACKAGING_UNITS.map((u) => (
+                          <option key={u.key} value={u.key}>
+                            {loc === 'uk' ? u.labelUk : u.labelEn}
+                          </option>
+                        ))}
+                      </select>
                     </div>
+                    {logUnit === 'custom' && (
+                      <input
+                        type="number"
+                        min="0.1"
+                        step="any"
+                        required
+                        value={logCustomWeight}
+                        onChange={(e) => setLogCustomWeight(e.target.value)}
+                        placeholder="Вага упаковки, кг"
+                        className="w-full min-w-0 px-2.5 py-1.5 border border-slate-300 rounded-md text-xs tabular-nums"
+                      />
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="date"
+                        required
+                        value={logDateVal}
+                        onChange={(e) => setLogDateVal(e.target.value)}
+                        className="w-full min-w-0 px-2.5 py-1.5 border border-slate-300 rounded-md text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={logSupplierVal}
+                        onChange={(e) => setLogSupplierVal(e.target.value)}
+                        placeholder={selectedItem.supplier}
+                        className="w-full min-w-0 px-2.5 py-1.5 border border-slate-300 rounded-md text-xs"
+                      />
+                    </div>
+                    {quickLogConversion.perTon && logUnit !== 'ton' && (
+                      <div className="text-xs text-emerald-700 font-semibold tabular-nums">
+                        {loc === 'uk' ? 'За 1 т:' : 'Per ton:'}{' '}
+                        {quickLogConversion.perTon.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[selectedItem.currency]}
+                      </div>
+                    )}
+                    <button
+                      type="submit"
+                      className="w-full py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors"
+                    >
+                      {loc === 'uk' ? 'Зберегти ручне оновлення' : 'Save Manual Update'}
+                    </button>
+                  </form>
+                ) : (
+                  <div className="space-y-2.5">
+                    <input
+                      type="url"
+                      value={logParseUrlVal}
+                      onChange={(e) => setLogParseUrlVal(e.target.value)}
+                      placeholder="https://..."
+                      className="w-full min-w-0 px-2.5 py-1.5 border border-slate-300 rounded-md text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={isUpdatingFromUrl || !logParseUrlVal.trim()}
+                      onClick={() => handleRefreshItemFromUrl(selectedItem, logParseUrlVal)}
+                      className="w-full py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-md transition-colors"
+                    >
+                      {isUpdatingFromUrl
+                        ? loc === 'uk'
+                          ? 'Отримання ціни з сайту...'
+                          : 'Parsing URL...'
+                        : loc === 'uk'
+                          ? 'Спарсити актуальну ціну з URL'
+                          : 'Fetch Latest Price from URL'}
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* History Table */}
+              <div className="border border-slate-200 rounded-lg bg-white overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th className="py-2 px-3 text-left font-semibold whitespace-nowrap">{loc === 'uk' ? 'Дата' : 'Date'}</th>
+                      <th className="py-2 px-3 text-left font-semibold">{loc === 'uk' ? 'Постачальник' : 'Supplier'}</th>
+                      <th className="py-2 px-3 text-right font-semibold whitespace-nowrap">{loc === 'uk' ? 'Ціна / т' : 'Price / t'}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 tabular-nums">
+                    {[...selectedItem.history]
+                      .sort((a, b) => b.date.localeCompare(a.date))
+                      .map((pt, i) => (
+                        <tr key={i}>
+                          <td className="py-2 px-3 text-slate-600 whitespace-nowrap">{pt.date}</td>
+                          <td className="py-2 px-3 text-slate-700 break-words">
+                            <div>{pt.supplier || selectedItem.supplier}</div>
+                            <div className="text-[10px] text-slate-400">
+                              {pt.sourceType === 'web_parsed' ? 'Веб-парсинг' : 'Вручну'}
+                              {pt.packagingInfo ? ` · ${pt.packagingInfo}` : ''}
+                            </div>
+                          </td>
+                          <td className="py-2 px-3 text-right font-semibold text-slate-900 whitespace-nowrap">
+                            {pt.price.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[selectedItem.currency]}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : selectedMissingFert ? (
+            <div className="py-2 space-y-4">
+              <div>
+                <span className="text-xs font-semibold text-amber-700">
+                  {loc === 'uk' ? 'Ціна ще не задана' : 'Price not set yet'}
+                </span>
+                <h4 className="text-base font-bold text-slate-900 mt-0.5 break-words">
+                  {selectedMissingFert.name}
+                </h4>
+                <p className="text-xs text-slate-600 mt-1">
+                  {loc === 'uk'
+                    ? 'Запустіть веб-парсинг для пошуку актуальних ринкових пропозицій або введіть ціну вручну.'
+                    : 'Run web parsing to find current market offers or enter a price manually.'}
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  disabled={isSearchingWeb}
+                  onClick={() => handleFindPriceForCatalogItem(selectedMissingFert)}
+                  className="flex-1 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-lg transition-colors"
+                >
+                  {isSearchingWeb && searchingFertId === selectedMissingFert.id
+                    ? loc === 'uk'
+                      ? 'Пошук ціни...'
+                      : 'Searching...'
+                    : loc === 'uk'
+                      ? 'Знайти ціну'
+                      : 'Find Price'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleManualEntryForCatalogItem(selectedMissingFert)}
+                  className="flex-1 px-4 py-2 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors"
+                >
+                  {loc === 'uk' ? 'Ввести ціну вручну' : 'Enter Manually'}
+                </button>
+              </div>
+              {onDeleteFertilizer && (
+                <div className="pt-3 border-t border-slate-200">
+                  {confirmDeleteKey === `panel-missing:${selectedMissingFert.id}` ? (
+                    <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-xs space-y-2">
+                      <div className="font-semibold text-rose-900">
+                        {loc === 'uk' ? 'Видалити це добриво з бази?' : 'Delete this fertilizer from database?'}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleConfirmDeleteFertilizer(selectedMissingFert.id)}
+                          className="px-3 py-1 font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded transition-colors"
+                        >
+                          {loc === 'uk' ? 'Так, видалити' : 'Yes, delete'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteKey(null)}
+                          className="px-2.5 py-1 font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded transition-colors"
+                        >
+                          {loc === 'uk' ? 'Ні' : 'Cancel'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteKey(`panel-missing:${selectedMissingFert.id}`)}
+                      className="w-full py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg transition-colors"
+                    >
+                      {loc === 'uk' ? 'Видалити добриво з бази' : 'Delete fertilizer from database'}
+                    </button>
                   )}
                 </div>
-
-                {/* History Table */}
-                <div className="border border-slate-200 rounded-lg bg-white overflow-hidden">
-                  <table className="min-w-full text-xs">
-                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                      <tr>
-                        <th className="py-2 px-3 text-left font-semibold">{loc === 'uk' ? 'Дата' : 'Date'}</th>
-                        <th className="py-2 px-3 text-left font-semibold">{loc === 'uk' ? 'Постачальник / спосіб' : 'Supplier / Mode'}</th>
-                        <th className="py-2 px-3 text-right font-semibold">{loc === 'uk' ? 'Ціна / т' : 'Price / t'}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 tabular-nums">
-                      {[...selectedItem.history]
-                        .sort((a, b) => b.date.localeCompare(a.date))
-                        .map((pt, i) => (
-                          <tr key={i}>
-                            <td className="py-2 px-3 text-slate-600">{pt.date}</td>
-                            <td className="py-2 px-3 text-slate-700">
-                              <div>{pt.supplier || selectedItem.supplier}</div>
-                              <div className="text-[10px] text-slate-400">
-                                {pt.sourceType === 'web_parsed' ? 'Веб-парсинг' : 'Вручну'}
-                                {pt.packagingInfo ? ` · ${pt.packagingInfo}` : ''}
-                              </div>
-                            </td>
-                            <td className="py-2 px-3 text-right font-semibold text-slate-900">
-                              {pt.price.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[selectedItem.currency]}
-                            </td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            ) : selectedMissingFert ? (
-              <div className="py-4 space-y-4">
-                <div>
-                  <span className="text-xs font-semibold text-amber-700">
-                    {loc === 'uk' ? 'Ціна ще не задана' : 'Price not set yet'}
-                  </span>
-                  <h4 className="text-base font-bold text-slate-900 mt-0.5">
-                    {selectedMissingFert.name}
-                  </h4>
-                  <p className="text-xs text-slate-600 mt-1">
-                    {loc === 'uk'
-                      ? 'Запустіть веб-парсинг для пошуку актуальних ринкових пропозицій або введіть ціну вручну.'
-                      : 'Run web parsing to find current market offers or enter a price manually.'}
-                  </p>
-                </div>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <button
-                    type="button"
-                    disabled={isSearchingWeb}
-                    onClick={() => handleFindPriceForCatalogItem(selectedMissingFert)}
-                    className="flex-1 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-lg transition-colors"
-                  >
-                    {isSearchingWeb && searchingFertId === selectedMissingFert.id
-                      ? loc === 'uk'
-                        ? 'Пошук ціни...'
-                        : 'Searching...'
-                      : loc === 'uk'
-                        ? 'Знайти ціну'
-                        : 'Find Price'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleManualEntryForCatalogItem(selectedMissingFert)}
-                    className="flex-1 px-4 py-2 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors"
-                  >
-                    {loc === 'uk' ? 'Ввести ціну вручну' : 'Enter Manually'}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <p className="text-sm text-slate-500 text-center py-8">
-                {loc === 'uk' ? 'Оберіть позицію в таблиці ліворуч для перегляду динаміки цін.' : 'Select an item to view price history.'}
-              </p>
-            )}
-          </div>
-        </div>
+              )}
+            </div>
+          ) : (
+            <p className="text-sm text-slate-500 text-center py-8">
+              {loc === 'uk' ? 'Оберіть позицію в таблиці ліворуч для перегляду динаміки цін.' : 'Select an item to view price history.'}
+            </p>
+          )}
+        </aside>
+      </div>
     </div>
   );
 };

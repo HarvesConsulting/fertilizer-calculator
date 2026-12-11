@@ -1,11 +1,18 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import type { FormData } from '../types';
+import type { FormData, SavedSoilAnalysis } from '../types';
 import { StyledFormField } from './StyledFormField';
 import { DropdownButton, DropdownAction } from './SaveButtonDropdown';
 import { FormulaAdvisorSection } from './FormulaAdvisorSection';
 import { Language, t } from '../i18n';
-import { DEFAULT_FARM_ID, getFarmSoilDraftStorageKey } from '../utils/farmProfiles';
+import {
+    DEFAULT_FARM_ID,
+    getFarmSoilDraftStorageKey,
+    loadFarmSoilAnalyses,
+} from '../utils/farmProfiles';
+import { CLOUD_SYNC_EVENT } from '../utils/cloudSync';
+
+export type SaveFieldSoilPayload = Omit<SavedSoilAnalysis, 'id' | 'updatedAt'> & { id?: string };
 
 interface Step1Props {
     onNext: () => void;
@@ -13,6 +20,8 @@ interface Step1Props {
     data: FormData;
     onDataChange: (newData: Partial<FormData>) => void;
     farmId?: string;
+    onSaveFieldSoilAnalysis?: (payload: SaveFieldSoilPayload) => SavedSoilAnalysis | void;
+    onDeleteFieldSoilAnalysis?: (soilId: string, fieldName?: string) => void;
     lang: Language;
 }
 
@@ -158,14 +167,61 @@ const SavedCheckIcon = () => (
     </svg>
 );
 
-export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, onDataChange, farmId = DEFAULT_FARM_ID, lang }) => {
+export const Step1SoilAnalysis: React.FC<Step1Props> = ({
+    onNext,
+    onBack,
+    data,
+    onDataChange,
+    farmId = DEFAULT_FARM_ID,
+    onSaveFieldSoilAnalysis,
+    onDeleteFieldSoilAnalysis,
+    lang,
+}) => {
     const storageKey = getFarmSoilDraftStorageKey(farmId);
     const [savedSnapshot, setSavedSnapshot] = useState<SavedSoilSnapshot | null>(() => readSavedSnapshot(storageKey));
+    const [savedFields, setSavedFields] = useState<SavedSoilAnalysis[]>(() => loadFarmSoilAnalyses(farmId));
+    const [selectedFieldId, setSelectedFieldId] = useState<string>(() => {
+        const currentName = (data.fieldName || '').trim().toLowerCase();
+        if (!currentName) return '';
+        const match = loadFarmSoilAnalyses(farmId).find(
+            (f) => f.fieldName.trim().toLowerCase() === currentName
+        );
+        return match ? match.id : '';
+    });
+    const [confirmDeleteFieldId, setConfirmDeleteFieldId] = useState<string | null>(null);
     const [justSaved, setJustSaved] = useState(false);
     const [feedback, setFeedback] = useState<{ type: FeedbackType; message: string } | null>(null);
 
     const feedbackTimerRef = useRef<number | null>(null);
     const justSavedTimerRef = useRef<number | null>(null);
+
+    useEffect(() => {
+        setSavedFields(loadFarmSoilAnalyses(farmId));
+        setSavedSnapshot(readSavedSnapshot(storageKey));
+    }, [farmId, storageKey]);
+
+    useEffect(() => {
+        const handleSyncRefresh = () => {
+            setSavedFields(loadFarmSoilAnalyses(farmId));
+        };
+        window.addEventListener(CLOUD_SYNC_EVENT, handleSyncRefresh);
+        return () => {
+            window.removeEventListener(CLOUD_SYNC_EVENT, handleSyncRefresh);
+        };
+    }, [farmId]);
+
+    useEffect(() => {
+        const trimmed = (data.fieldName || '').trim().toLowerCase();
+        if (!trimmed) {
+            setSelectedFieldId('');
+            setConfirmDeleteFieldId(null);
+            return;
+        }
+        const match = savedFields.find(
+            (f) => f.fieldName.trim().toLowerCase() === trimmed
+        );
+        setSelectedFieldId(match ? match.id : '');
+    }, [data.fieldName, savedFields]);
 
     useEffect(() => {
         return () => {
@@ -206,9 +262,74 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, 
     const isCurrentMatchingSaved = savedSnapshot ? areSoilValuesEqual(currentSoilValues, savedSnapshot) : false;
     const isCurrentDefault = areSoilValuesEqual(currentSoilValues, DEFAULT_SOIL_VALUES);
 
+    const matchedFieldByName = useMemo(() => {
+        const trimmed = (data.fieldName || '').trim().toLowerCase();
+        if (!trimmed) return null;
+        return savedFields.find((f) => f.fieldName.trim().toLowerCase() === trimmed) || null;
+    }, [data.fieldName, savedFields]);
+
+    const activeSelectedField = useMemo(
+        () => savedFields.find((f) => f.id === selectedFieldId) || null,
+        [savedFields, selectedFieldId]
+    );
+
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const { name, value } = e.target;
+        if (name === 'fieldName') {
+            const matched = savedFields.find(
+                (f) => f.fieldName.trim().toLowerCase() === value.trim().toLowerCase()
+            );
+            setSelectedFieldId(matched ? matched.id : '');
+            setConfirmDeleteFieldId(null);
+        }
         onDataChange({ [name]: value });
+    };
+
+    const handleSelectSavedField = (e: React.ChangeEvent<HTMLSelectElement>) => {
+        const nextId = e.target.value;
+        setConfirmDeleteFieldId(null);
+        if (!nextId) {
+            setSelectedFieldId('');
+            onDataChange({
+                fieldName: '',
+                ...DEFAULT_SOIL_VALUES,
+            });
+            return;
+        }
+        const found = savedFields.find((f) => f.id === nextId);
+        if (!found) return;
+        setSelectedFieldId(found.id);
+        onDataChange({
+            fieldName: found.fieldName,
+            ...extractSoilValues(found),
+        });
+        showFeedback(
+            'loaded',
+            lang === 'uk'
+                ? `Завантажено збережений аналіз ґрунту для поля «${found.fieldName}»`
+                : lang === 'es'
+                  ? `Análisis de suelo cargado para el campo "${found.fieldName}"`
+                  : `Loaded saved soil analysis for field "${found.fieldName}"`
+        );
+    };
+
+    const handleConfirmDeleteSavedField = () => {
+        if (!confirmDeleteFieldId) return;
+        const target = savedFields.find((f) => f.id === confirmDeleteFieldId);
+        onDeleteFieldSoilAnalysis?.(confirmDeleteFieldId, target?.fieldName);
+        setSavedFields(loadFarmSoilAnalyses(farmId));
+        if (selectedFieldId === confirmDeleteFieldId) {
+            setSelectedFieldId('');
+        }
+        setConfirmDeleteFieldId(null);
+        showFeedback(
+            'cleared',
+            lang === 'uk'
+                ? `Збережене поле «${target?.fieldName || ''}» видалено з БД`
+                : lang === 'es'
+                  ? `Campo guardado "${target?.fieldName || ''}" eliminado de la BD`
+                  : `Saved field "${target?.fieldName || ''}" removed from DB`
+        );
     };
 
     const parseSoilNumber = (raw: string | undefined): number | null => {
@@ -301,6 +422,23 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, 
 
         if (Object.keys(normalizedPatch).length > 0) {
             onDataChange(normalizedPatch);
+        }
+
+        const trimmedFieldName = (data.fieldName || '').trim();
+        if (trimmedFieldName && onSaveFieldSoilAnalysis) {
+            const mergedSoil: SoilValues = {
+                ...currentSoilValues,
+                ...extractSoilValues({ ...currentSoilValues, ...normalizedPatch }),
+            };
+            const savedRecord = onSaveFieldSoilAnalysis({
+                id: matchedFieldByName?.id || selectedFieldId || undefined,
+                fieldName: trimmedFieldName,
+                ...mergedSoil,
+            });
+            setSavedFields(loadFarmSoilAnalyses(farmId));
+            if (savedRecord && savedRecord.id) {
+                setSelectedFieldId(savedRecord.id);
+            }
         }
 
         onNext();
@@ -532,9 +670,166 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({ onNext, onBack, data, 
             ? 'w-full sm:w-auto inline-flex justify-center items-center gap-2 bg-white text-slate-800 font-semibold py-2.5 px-4 rounded-lg hover:bg-slate-50 transition-colors border border-emerald-400'
             : 'w-full sm:w-auto inline-flex justify-center items-center gap-2 bg-white text-slate-700 font-semibold py-2.5 px-4 rounded-lg hover:bg-slate-50 transition-colors border border-slate-300';
 
+    const uiText = {
+        savedFieldLabel:
+            lang === 'uk'
+                ? 'Обрати збережене поле з БД'
+                : lang === 'es'
+                  ? 'Seleccionar campo guardado (BD)'
+                  : 'Select saved field from DB',
+        newFieldOption:
+            lang === 'uk'
+                ? '— Нове поле (ввести вручну) —'
+                : lang === 'es'
+                  ? '— Nuevo campo (ingresar manualmente) —'
+                  : '— New field (enter manually) —',
+        fieldNamePlaceholder:
+            lang === 'uk'
+                ? 'Наприклад: Поле №1 (Північне)'
+                : lang === 'es'
+                  ? 'Ej.: Campo #1 (Norte)'
+                  : 'e.g. Field #1 (North)',
+        autoSaveHintEmpty:
+            lang === 'uk'
+                ? 'Вкажіть назву поля — при переході до Кроку 2 аналіз ґрунту автоматично збережеться в БД.'
+                : lang === 'es'
+                  ? 'Indique el nombre del campo: al pasar al Paso 2, el análisis se guardará automáticamente en la BD.'
+                  : 'Enter a field name — soil analysis will automatically be saved to the DB when moving to Step 2.',
+        autoSaveHintNew:
+            lang === 'uk'
+                ? 'Нове поле: дані аналізу збережуться в БД при натисканні «Далі».'
+                : lang === 'es'
+                  ? 'Nuevo campo: los datos se guardarán en la BD al pulsar «Siguiente».'
+                  : 'New field: soil analysis will be saved to the DB when clicking Next.',
+        autoSaveHintUpdate:
+            lang === 'uk'
+                ? 'Поле вже є в БД: дані оновляться при натисканні «Далі».'
+                : lang === 'es'
+                  ? 'El campo ya existe en la BD: los datos se actualizarán al pulsar «Siguiente».'
+                  : 'Field exists in DB: soil analysis will be updated when clicking Next.',
+        noSavedFieldsYet:
+            lang === 'uk'
+                ? 'Збережених полів ще немає — перше поле зʼявиться тут після переходу в Крок 2.'
+                : lang === 'es'
+                  ? 'Aún no hay campos guardados: aparecerán aquí tras pasar al Paso 2.'
+                  : 'No saved fields yet — your first field will appear here after moving to Step 2.',
+        deleteFieldBtn: lang === 'uk' ? 'Видалити поле з БД' : lang === 'es' ? 'Eliminar campo' : 'Delete saved field',
+        confirmDeleteQ: lang === 'uk' ? 'Видалити?' : lang === 'es' ? '¿Eliminar?' : 'Delete?',
+        yes: lang === 'uk' ? 'Так' : lang === 'es' ? 'Sí' : 'Yes',
+        no: lang === 'uk' ? 'Ні' : lang === 'es' ? 'No' : 'No',
+    };
+
     return (
         <form onSubmit={handleSubmit} noValidate className="space-y-8">
             <h2 className="text-xl font-bold text-slate-900 border-b border-slate-200 pb-4">{t('step1Title', lang)}</h2>
+
+            {/* Field selector from DB + Field Name input */}
+            <div className="bg-slate-50/90 border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                    {/* Saved field dropdown */}
+                    <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <label htmlFor="savedFieldSelector" className="block text-sm font-medium text-slate-700">
+                                {uiText.savedFieldLabel}
+                            </label>
+                            {savedFields.length > 0 && (
+                                <span className="text-xs font-semibold text-emerald-700 tabular-nums">
+                                    {savedFields.length}
+                                </span>
+                            )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <div className="relative flex-1">
+                                <select
+                                    id="savedFieldSelector"
+                                    value={selectedFieldId}
+                                    onChange={handleSelectSavedField}
+                                    className="w-full appearance-none pl-3.5 pr-9 py-2.5 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors cursor-pointer"
+                                >
+                                    <option value="">{uiText.newFieldOption}</option>
+                                    {savedFields.map((field) => (
+                                        <option key={field.id} value={field.id}>
+                                            {field.fieldName} (N:{field.nitrogenAnalysis} · P:{field.phosphorus} · K:{field.potassium} · pH:{field.ph})
+                                        </option>
+                                    ))}
+                                </select>
+                                <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                                    </svg>
+                                </div>
+                            </div>
+                            {activeSelectedField && onDeleteFieldSoilAnalysis && (
+                                confirmDeleteFieldId === activeSelectedField.id ? (
+                                    <div className="flex items-center gap-1 shrink-0 bg-rose-50 border border-rose-200 rounded-lg px-2 py-1.5">
+                                        <span className="text-xs font-medium text-rose-700 mr-1">{uiText.confirmDeleteQ}</span>
+                                        <button
+                                            type="button"
+                                            onClick={handleConfirmDeleteSavedField}
+                                            className="px-2 py-0.5 text-xs font-semibold bg-rose-600 text-white rounded hover:bg-rose-700 transition-colors"
+                                        >
+                                            {uiText.yes}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setConfirmDeleteFieldId(null)}
+                                            className="px-2 py-0.5 text-xs font-semibold bg-white text-slate-600 border border-slate-200 rounded hover:bg-slate-50 transition-colors"
+                                        >
+                                            {uiText.no}
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteFieldId(activeSelectedField.id)}
+                                        title={uiText.deleteFieldBtn}
+                                        aria-label={uiText.deleteFieldBtn}
+                                        className="p-2.5 rounded-lg border border-slate-300 bg-white text-slate-500 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50 transition-colors shrink-0"
+                                    >
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                        </svg>
+                                    </button>
+                                )
+                            )}
+                        </div>
+                        {savedFields.length === 0 && (
+                            <p className="text-xs text-slate-500 leading-snug">{uiText.noSavedFieldsYet}</p>
+                        )}
+                    </div>
+
+                    {/* Field Name text input */}
+                    <div className="space-y-1.5">
+                        <label htmlFor="fieldName" className="block text-sm font-medium text-slate-700">
+                            {t('fieldNameLabel', lang)}
+                        </label>
+                        <input
+                            id="fieldName"
+                            name="fieldName"
+                            type="text"
+                            value={data.fieldName || ''}
+                            onChange={handleChange}
+                            placeholder={uiText.fieldNamePlaceholder}
+                            maxLength={120}
+                            className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors"
+                        />
+                        <p className={`text-xs leading-snug ${
+                            !(data.fieldName || '').trim()
+                                ? 'text-slate-500'
+                                : matchedFieldByName
+                                  ? 'text-emerald-700 font-medium'
+                                  : 'text-sky-700 font-medium'
+                        }`}>
+                            {!(data.fieldName || '').trim()
+                                ? uiText.autoSaveHintEmpty
+                                : matchedFieldByName
+                                  ? uiText.autoSaveHintUpdate
+                                  : uiText.autoSaveHintNew}
+                        </p>
+                    </div>
+                </div>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <StyledFormField label={t('nitrogenAnalysisLabel', lang)} name="nitrogenAnalysis" value={data.nitrogenAnalysis} onChange={handleChange} unit="mg/kg" />
                 <StyledFormField label={t('phosphorusLabel', lang)} name="phosphorus" value={data.phosphorus} onChange={handleChange} unit="mg/kg" />

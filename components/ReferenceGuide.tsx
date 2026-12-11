@@ -7,12 +7,15 @@ import {
 import { Language, t } from '../i18n';
 import { calculateNutrientNeeds } from '../utils/nutrientCalculations';
 import { isNonIrrigatedTopdressingCrop } from '../utils/fertigationCalculator';
-import { getEffectiveCultureParams, type FertigationRatioSettings } from '../utils/fertigationSettings';
+import {
+    getEffectiveCultureParams,
+    getEffectiveSoilUtilization,
+    type FertigationRatioSettings,
+} from '../utils/fertigationSettings';
 import {
     addCustomCrop,
     createDefaultSchedule,
     DEFAULT_NITROGEN_MINERALIZATION,
-    DEFAULT_POTASSIUM_RANGES,
     deleteCustomCrop,
     getEffectiveBaseCultureParams,
     getEffectiveCultures,
@@ -37,13 +40,6 @@ interface ReferenceGuideProps {
 
 type RefTab = 'crops' | 'methodology' | 'fertilizers';
 type CropSubView = 'detail' | 'matrix';
-
-interface EditableKRange {
-    min: string;
-    max: string;
-    isInfinity: boolean;
-    value: string;
-}
 
 interface EditableScheduleRow {
     N: string;
@@ -71,9 +67,13 @@ const FERTIGATION_FERTILIZERS = [
     { key: 'magnesiumSulfate', nutrient: 'MgO', pct: '16%' },
 ] as const;
 
-function formatRangeLabel(min: number, max: number): string {
-    if (max === Infinity) return `> ${Math.max(0, min - 1)}`;
-    return `${min}–${max}`;
+function formatCoeff(val: number): string {
+    return Number.isFinite(val) ? val.toFixed(2) : '0.00';
+}
+
+function formatUtilPct(fraction: number): string {
+    const pct = Math.round(fraction * 10000) / 100;
+    return `${pct}%`;
 }
 
 function parseLocaleNum(raw: string, fallback = 0): number {
@@ -115,10 +115,11 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
     const [isEditing, setIsEditing] = useState(false);
     const [editName, setEditName] = useState('');
     const [editNitrogenFactor, setEditNitrogenFactor] = useState('');
+    const [editPhosphorusFactor, setEditPhosphorusFactor] = useState('');
+    const [editPotassiumFactor, setEditPotassiumFactor] = useState('');
+    const [editCalciumRemovalFactor, setEditCalciumRemovalFactor] = useState('');
+    const [editMagnesiumRemovalFactor, setEditMagnesiumRemovalFactor] = useState('');
     const [editNitrogenMineralization, setEditNitrogenMineralization] = useState(String(DEFAULT_NITROGEN_MINERALIZATION));
-    const [editCalciumFactor, setEditCalciumFactor] = useState('');
-    const [editMagnesiumFactor, setEditMagnesiumFactor] = useState('');
-    const [editKRanges, setEditKRanges] = useState<EditableKRange[]>([]);
     const [editScheduleRows, setEditScheduleRows] = useState<EditableScheduleRow[] | null>(null);
     const [editCreatedNewSchedule, setEditCreatedNewSchedule] = useState(false);
     const [editError, setEditError] = useState<string | null>(null);
@@ -126,10 +127,12 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
     // Add custom crop panel
     const [isAddCropOpen, setIsAddCropOpen] = useState(false);
     const [newCropName, setNewCropName] = useState('');
-    const [newCropN, setNewCropN] = useState('2.5');
+    const [newCropN, setNewCropN] = useState('3.00');
+    const [newCropP, setNewCropP] = useState('1.10');
+    const [newCropK, setNewCropK] = useState('4.20');
+    const [newCropCa, setNewCropCa] = useState('2.00');
+    const [newCropMg, setNewCropMg] = useState('0.60');
     const [newCropNMin, setNewCropNMin] = useState(String(DEFAULT_NITROGEN_MINERALIZATION));
-    const [newCropCa, setNewCropCa] = useState('0.5');
-    const [newCropMg, setNewCropMg] = useState('0.2');
     const [newCropWithSchedule, setNewCropWithSchedule] = useState(true);
     const [newCropWeeks, setNewCropWeeks] = useState('10');
     const [newCropError, setNewCropError] = useState<string | null>(null);
@@ -139,7 +142,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
     const [sampleN, setSampleN] = useState<string>('5');
     const [sampleK, setSampleK] = useState<string>('100');
     const [sampleP, setSampleP] = useState<string>('25');
+    const [sampleCa, setSampleCa] = useState<string>('2000');
+    const [sampleMg, setSampleMg] = useState<string>('100');
     const [sampleCec, setSampleCec] = useState<string>('15');
+    const [samplePh, setSamplePh] = useState<string>('7.0');
 
     useEffect(() => {
         if (!statusBanner) return;
@@ -190,10 +196,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
         [activeScheduleKey, refRevision]
     );
 
-    const sortedPotassiumRanges = useMemo(() => {
-        if (!activeParams) return [];
-        return [...activeParams.potassiumRanges].sort((a, b) => a.min - b.min);
-    }, [activeParams]);
+    const soilUtil = useMemo(() => getEffectiveSoilUtilization(ratioSettings), [ratioSettings]);
 
     const exampleCalc = useMemo(() => {
         if (!activeCrop) return null;
@@ -205,22 +208,17 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                 fieldArea: '1',
                 fieldName: '',
                 nitrogenAnalysis: sampleN || '0',
-                ph: '7.0',
+                ph: samplePh || '7.0',
                 phosphorus: sampleP || '0',
                 potassium: sampleK || '0',
-                calcium: '2000',
-                magnesium: '100',
+                calcium: sampleCa || '0',
+                magnesium: sampleMg || '0',
                 cec: sampleCec || '0',
                 amendment: '',
             },
             ratioSettings
         );
-    }, [activeCrop, sampleYield, sampleN, sampleK, sampleP, sampleCec, ratioSettings, refRevision]);
-
-    const matchedKRange = useMemo(() => {
-        const kVal = parseFloat(sampleK || '0') || 0;
-        return activeParams?.potassiumRanges.find((r) => kVal >= r.min && kVal <= r.max);
-    }, [activeParams, sampleK]);
+    }, [activeCrop, sampleYield, sampleN, sampleK, sampleP, sampleCa, sampleMg, sampleCec, samplePh, ratioSettings, refRevision]);
 
     const scheduleTotals = useMemo(() => {
         if (!activeSchedule) return null;
@@ -265,20 +263,12 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
 
         setEditName(activeCrop.name[lang]);
         setEditNitrogenFactor(String(activeBaseParams.nitrogenFactor));
+        setEditPhosphorusFactor(String(activeBaseParams.phosphorusFactor));
+        setEditPotassiumFactor(String(activeBaseParams.potassiumFactor));
+        setEditCalciumRemovalFactor(String(activeBaseParams.calciumRemovalFactor));
+        setEditMagnesiumRemovalFactor(String(activeBaseParams.magnesiumRemovalFactor));
         setEditNitrogenMineralization(
             String(activeBaseParams.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION)
-        );
-        setEditCalciumFactor(String(activeBaseParams.calciumFactor));
-        setEditMagnesiumFactor(String(activeBaseParams.magnesiumFactor));
-        setEditKRanges(
-            [...activeBaseParams.potassiumRanges]
-                .sort((a, b) => a.min - b.min)
-                .map((r) => ({
-                    min: String(r.min),
-                    max: r.max === Infinity ? '' : String(r.max),
-                    isInfinity: r.max === Infinity,
-                    value: String(r.value),
-                }))
         );
         setEditScheduleRows(
             sched
@@ -331,20 +321,14 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
         }
 
         const nFactor = parseLocaleNum(editNitrogenFactor, activeBaseParams.nitrogenFactor);
+        const pFactor = parseLocaleNum(editPhosphorusFactor, activeBaseParams.phosphorusFactor);
+        const kFactor = parseLocaleNum(editPotassiumFactor, activeBaseParams.potassiumFactor);
+        const caRemFactor = parseLocaleNum(editCalciumRemovalFactor, activeBaseParams.calciumRemovalFactor);
+        const mgRemFactor = parseLocaleNum(editMagnesiumRemovalFactor, activeBaseParams.magnesiumRemovalFactor);
         const nMineralization = parseLocaleNum(
             editNitrogenMineralization,
             activeBaseParams.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION
         );
-        const caFactor = parseLocaleNum(editCalciumFactor, activeBaseParams.calciumFactor);
-        const mgFactor = parseLocaleNum(editMagnesiumFactor, activeBaseParams.magnesiumFactor);
-
-        const parsedRanges = editKRanges
-            .map((r) => ({
-                min: parseLocaleNum(r.min, 0),
-                max: r.isInfinity ? Infinity : parseLocaleNum(r.max, 0),
-                value: parseLocaleNum(r.value, 0),
-            }))
-            .sort((a, b) => b.min - a.min);
 
         let nextSchedule: CropScheduleData | null = null;
         if (editScheduleRows && editScheduleRows.length > 0) {
@@ -361,19 +345,20 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
             };
         }
 
-        const ratiosChanged =
-            caFactor !== activeBaseParams.calciumFactor || mgFactor !== activeBaseParams.magnesiumFactor;
-
         saveCropReferenceChanges({
             cultureKey: activeCrop.key,
             displayName: trimmedName,
             lang,
             params: {
                 nitrogenFactor: nFactor,
+                phosphorusFactor: pFactor,
+                potassiumFactor: kFactor,
+                calciumRemovalFactor: caRemFactor,
+                magnesiumRemovalFactor: mgRemFactor,
                 nitrogenMineralization: nMineralization,
-                calciumFactor: caFactor,
-                magnesiumFactor: mgFactor,
-                potassiumRanges: parsedRanges.length > 0 ? parsedRanges : DEFAULT_POTASSIUM_RANGES,
+                calciumFactor: activeBaseParams.calciumFactor,
+                magnesiumFactor: activeBaseParams.magnesiumFactor,
+                potassiumRanges: activeBaseParams.potassiumRanges,
             },
             scheduleKey: activeScheduleKey,
             schedule: nextSchedule,
@@ -385,7 +370,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
         setConfirmAction(null);
         setRefRevision((v) => v + 1);
         setStatusBanner(t('refCropSavedBanner', lang));
-        onCropReferencesChange?.(activeCrop.key, ratiosChanged);
+        onCropReferencesChange?.(activeCrop.key, false);
     };
 
     const handleResetCurrentCrop = () => {
@@ -448,16 +433,23 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
         const created = addCustomCrop({
             name: trimmed,
             lang,
-            nitrogenFactor: parseLocaleNum(newCropN, 2.5),
+            nitrogenFactor: parseLocaleNum(newCropN, 3.0),
+            phosphorusFactor: parseLocaleNum(newCropP, 1.1),
+            potassiumFactor: parseLocaleNum(newCropK, 4.2),
+            calciumRemovalFactor: parseLocaleNum(newCropCa, 2.0),
+            magnesiumRemovalFactor: parseLocaleNum(newCropMg, 0.6),
             nitrogenMineralization: parseLocaleNum(newCropNMin, DEFAULT_NITROGEN_MINERALIZATION),
-            calciumFactor: parseLocaleNum(newCropCa, 0.5),
-            magnesiumFactor: parseLocaleNum(newCropMg, 0.2),
             createSchedule: newCropWithSchedule,
             weeksCount: Math.max(2, Math.min(30, Math.round(parseLocaleNum(newCropWeeks, 10)))),
         });
 
         setIsAddCropOpen(false);
         setNewCropName('');
+        setNewCropN('3.00');
+        setNewCropP('1.10');
+        setNewCropK('4.20');
+        setNewCropCa('2.00');
+        setNewCropMg('0.60');
         setNewCropNMin(String(DEFAULT_NITROGEN_MINERALIZATION));
         setNewCropError(null);
         setSelectedCropKey(created.key);
@@ -467,18 +459,6 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
         setRefRevision((v) => v + 1);
         setStatusBanner(t('refCropAddedBanner', lang));
         onCropReferencesChange?.(created.key, false);
-    };
-
-    const handleUpdateKRange = (idx: number, patch: Partial<EditableKRange>) => {
-        setEditKRanges((prev) => prev.map((row, i) => (i === idx ? { ...row, ...patch } : row)));
-    };
-
-    const handleAddKRangeRow = () => {
-        setEditKRanges((prev) => [...prev, { min: '0', max: '50', isInfinity: false, value: '150' }]);
-    };
-
-    const handleRemoveKRangeRow = (idx: number) => {
-        setEditKRanges((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx)));
     };
 
     const handleUpdateScheduleCell = (
@@ -556,14 +536,6 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
 
     const getElementNorm = (list: { element: string; norm: number }[] | undefined, el: string) =>
         list?.find((n) => n.element === el)?.norm ?? 0;
-
-    const getMatrixKForSample = (
-        ranges: { min: number; max: number; value: number }[],
-        probeValue: number
-    ) => {
-        const match = ranges.find((r) => probeValue >= r.min && probeValue <= r.max);
-        return match ? match.value : '—';
-    };
 
     const anyModified = hasAnyCropReferenceModifications();
     const currentIsModified = activeCrop ? isCropModified(activeCrop.key) : false;
@@ -751,8 +723,8 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                 <p className="text-xs font-semibold text-rose-700">{newCropError}</p>
                             )}
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                                <label className="block text-xs text-slate-700 sm:col-span-2 lg:col-span-1">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                <label className="block text-xs text-slate-700 sm:col-span-2">
                                     <span className="block mb-1 font-semibold">{t('refCropNameLabel', lang)}</span>
                                     <input
                                         type="text"
@@ -774,20 +746,29 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                     />
                                 </label>
                                 <label className="block text-xs text-slate-700">
-                                    <span className="block mb-1 font-semibold">
-                                        {t('refNitrogenMineralizationLabel', lang)} ({t('refNitrogenMineralizationUnit', lang)})
-                                    </span>
+                                    <span className="block mb-1 font-semibold">P₂O₅ ({t('refNitrogenFactorUnit', lang)})</span>
                                     <input
                                         type="number"
                                         min="0"
                                         step="any"
-                                        value={newCropNMin}
-                                        onChange={(e) => setNewCropNMin(e.target.value)}
+                                        value={newCropP}
+                                        onChange={(e) => setNewCropP(e.target.value)}
                                         className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                     />
                                 </label>
                                 <label className="block text-xs text-slate-700">
-                                    <span className="block mb-1 font-semibold">CaO / K₂O</span>
+                                    <span className="block mb-1 font-semibold">K₂O ({t('refNitrogenFactorUnit', lang)})</span>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        step="any"
+                                        value={newCropK}
+                                        onChange={(e) => setNewCropK(e.target.value)}
+                                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                    />
+                                </label>
+                                <label className="block text-xs text-slate-700">
+                                    <span className="block mb-1 font-semibold">CaO ({t('refNitrogenFactorUnit', lang)})</span>
                                     <input
                                         type="number"
                                         min="0"
@@ -798,13 +779,26 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                     />
                                 </label>
                                 <label className="block text-xs text-slate-700">
-                                    <span className="block mb-1 font-semibold">MgO / K₂O</span>
+                                    <span className="block mb-1 font-semibold">MgO ({t('refNitrogenFactorUnit', lang)})</span>
                                     <input
                                         type="number"
                                         min="0"
                                         step="any"
                                         value={newCropMg}
                                         onChange={(e) => setNewCropMg(e.target.value)}
+                                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                    />
+                                </label>
+                                <label className="block text-xs text-slate-700">
+                                    <span className="block mb-1 font-semibold">
+                                        {t('refNitrogenMineralizationLabel', lang)} ({t('refNitrogenMineralizationUnit', lang)})
+                                    </span>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        step="any"
+                                        value={newCropNMin}
+                                        onChange={(e) => setNewCropNMin(e.target.value)}
                                         className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                     />
                                 </label>
@@ -893,11 +887,11 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                     </div>
                                                     {params && (
                                                         <div
-                                                            className={`text-xs mt-0.5 tabular-nums ${
+                                                            className={`text-[11px] mt-0.5 tabular-nums truncate ${
                                                                 isSelected ? 'text-emerald-100' : 'text-slate-500'
                                                             }`}
                                                         >
-                                                            N ×{params.nitrogenFactor} · Ca {params.calciumFactor} · Mg {params.magnesiumFactor}
+                                                            N {formatCoeff(params.nitrogenFactor)} · P {formatCoeff(params.phosphorusFactor)} · K {formatCoeff(params.potassiumFactor)} · Ca {formatCoeff(params.calciumRemovalFactor)} · Mg {formatCoeff(params.magnesiumRemovalFactor)}
                                                             {schedules.length > 0
                                                                 ? ` · ${schedules[0].weeksCount} ${t('refWeeksUnit', lang)}`
                                                                 : ''}
@@ -1053,171 +1047,94 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                             </div>
                                         )}
 
-                                        {/* Name & Core Coefficients */}
+                                        {/* Name & Removal Coefficients */}
                                         <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-4">
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                                                <label className="block text-xs text-slate-700 sm:col-span-2 lg:col-span-1">
-                                                    <span className="block mb-1 font-semibold">{t('refCropNameLabel', lang)}</span>
-                                                    <input
-                                                        type="text"
-                                                        value={editName}
-                                                        onChange={(e) => setEditName(e.target.value)}
-                                                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold focus:outline-none focus:border-emerald-600"
-                                                    />
-                                                </label>
-                                                <label className="block text-xs text-slate-700">
-                                                    <span className="block mb-1 font-semibold">{t('refNitrogenFactorLabel', lang)}</span>
-                                                    <input
-                                                        type="number"
-                                                        min="0"
-                                                        step="any"
-                                                        value={editNitrogenFactor}
-                                                        onChange={(e) => setEditNitrogenFactor(e.target.value)}
-                                                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
-                                                    />
-                                                </label>
-                                                <label className="block text-xs text-slate-700">
-                                                    <span className="block mb-1 font-semibold">
-                                                        {t('refNitrogenMineralizationLabel', lang)} ({t('refNitrogenMineralizationUnit', lang)})
-                                                    </span>
-                                                    <input
-                                                        type="number"
-                                                        min="0"
-                                                        step="any"
-                                                        value={editNitrogenMineralization}
-                                                        onChange={(e) => setEditNitrogenMineralization(e.target.value)}
-                                                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
-                                                    />
-                                                </label>
-                                                <label className="block text-xs text-slate-700">
-                                                    <span className="block mb-1 font-semibold">{t('refCalciumFactorLabel', lang)}</span>
-                                                    <input
-                                                        type="number"
-                                                        min="0"
-                                                        step="any"
-                                                        value={editCalciumFactor}
-                                                        onChange={(e) => setEditCalciumFactor(e.target.value)}
-                                                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
-                                                    />
-                                                </label>
-                                                <label className="block text-xs text-slate-700">
-                                                    <span className="block mb-1 font-semibold">{t('refMagnesiumFactorLabel', lang)}</span>
-                                                    <input
-                                                        type="number"
-                                                        min="0"
-                                                        step="any"
-                                                        value={editMagnesiumFactor}
-                                                        onChange={(e) => setEditMagnesiumFactor(e.target.value)}
-                                                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
-                                                    />
-                                                </label>
-                                            </div>
-                                            {ratioSettings?.mode === 'global' && (
-                                                <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                                                    {t('refGlobalRatioOverrideNote', lang)}
-                                                </p>
-                                            )}
-                                        </div>
+                                            <label className="block text-xs text-slate-700">
+                                                <span className="block mb-1 font-semibold">{t('refCropNameLabel', lang)}</span>
+                                                <input
+                                                    type="text"
+                                                    value={editName}
+                                                    onChange={(e) => setEditName(e.target.value)}
+                                                    className="w-full max-w-md px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold focus:outline-none focus:border-emerald-600"
+                                                />
+                                            </label>
 
-                                        {/* Editable Potassium Ranges */}
-                                        <div className="space-y-2.5">
-                                            <div className="flex items-center justify-between gap-2">
-                                                <h4 className="text-sm font-semibold text-slate-800">{t('refPotassiumTableTitle', lang)}</h4>
-                                                <button
-                                                    type="button"
-                                                    onClick={handleAddKRangeRow}
-                                                    className="px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors"
-                                                >
-                                                    + {t('refAddRangeRow', lang)}
-                                                </button>
-                                            </div>
-
-                                            <div className="overflow-x-auto border border-slate-200 rounded-lg">
-                                                <table className="min-w-full text-sm">
-                                                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                                                        <tr>
-                                                            <th className="py-2.5 px-3 text-left font-semibold">{t('refMinSoilK', lang)}</th>
-                                                            <th className="py-2.5 px-3 text-left font-semibold">{t('refMaxSoilK', lang)}</th>
-                                                            <th className="py-2.5 px-3 text-center font-semibold">{t('refUnlimitedMax', lang)}</th>
-                                                            <th className="py-2.5 px-3 text-right font-semibold">{t('refFertigationKNeed', lang)}</th>
-                                                            <th className="py-2.5 px-3 text-right font-semibold">CaO</th>
-                                                            <th className="py-2.5 px-3 text-right font-semibold">MgO</th>
-                                                            <th className="py-2.5 px-2 w-10"></th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody className="divide-y divide-slate-200 tabular-nums">
-                                                        {editKRanges.map((row, idx) => {
-                                                            const kVal = parseLocaleNum(row.value, 0);
-                                                            const caPreview = Math.round(kVal * parseLocaleNum(editCalciumFactor, 0.5));
-                                                            const mgPreview = Math.round(kVal * parseLocaleNum(editMagnesiumFactor, 0.2));
-                                                            return (
-                                                                <tr key={idx}>
-                                                                    <td className="py-2 px-3">
-                                                                        <input
-                                                                            type="number"
-                                                                            min="0"
-                                                                            step="any"
-                                                                            value={row.min}
-                                                                            onChange={(e) => handleUpdateKRange(idx, { min: e.target.value })}
-                                                                            className="w-24 px-2 py-1 bg-white border border-slate-300 rounded-md text-sm font-semibold focus:outline-none focus:border-emerald-600"
-                                                                        />
-                                                                    </td>
-                                                                    <td className="py-2 px-3">
-                                                                        {row.isInfinity ? (
-                                                                            <span className="text-sm font-semibold text-slate-500 px-2">∞</span>
-                                                                        ) : (
-                                                                            <input
-                                                                                type="number"
-                                                                                min="0"
-                                                                                step="any"
-                                                                                value={row.max}
-                                                                                onChange={(e) => handleUpdateKRange(idx, { max: e.target.value })}
-                                                                                className="w-24 px-2 py-1 bg-white border border-slate-300 rounded-md text-sm font-semibold focus:outline-none focus:border-emerald-600"
-                                                                            />
-                                                                        )}
-                                                                    </td>
-                                                                    <td className="py-2 px-3 text-center">
-                                                                        <input
-                                                                            type="checkbox"
-                                                                            checked={row.isInfinity}
-                                                                            onChange={(e) =>
-                                                                                handleUpdateKRange(idx, {
-                                                                                    isInfinity: e.target.checked,
-                                                                                    max: e.target.checked ? '' : row.max || '250',
-                                                                                })
-                                                                            }
-                                                                            className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600"
-                                                                        />
-                                                                    </td>
-                                                                    <td className="py-2 px-3 text-right">
-                                                                        <input
-                                                                            type="number"
-                                                                            min="0"
-                                                                            step="any"
-                                                                            value={row.value}
-                                                                            onChange={(e) => handleUpdateKRange(idx, { value: e.target.value })}
-                                                                            className="w-24 px-2 py-1 bg-white border border-slate-300 rounded-md text-right text-sm font-semibold focus:outline-none focus:border-emerald-600"
-                                                                        />
-                                                                    </td>
-                                                                    <td className="py-2 px-3 text-right text-slate-600">{caPreview}</td>
-                                                                    <td className="py-2 px-3 text-right text-slate-600">{mgPreview}</td>
-                                                                    <td className="py-2 px-2 text-right">
-                                                                        {editKRanges.length > 1 && (
-                                                                            <button
-                                                                                type="button"
-                                                                                onClick={() => handleRemoveKRangeRow(idx)}
-                                                                                className="text-xs font-semibold text-slate-400 hover:text-rose-600 px-1.5 py-1"
-                                                                                aria-label="Remove row"
-                                                                            >
-                                                                                ✕
-                                                                            </button>
-                                                                        )}
-                                                                    </td>
-                                                                </tr>
-                                                            );
-                                                        })}
-                                                    </tbody>
-                                                </table>
+                                            <div>
+                                                <div className="text-xs font-semibold text-slate-700 mb-2">
+                                                    {lang === 'uk'
+                                                        ? 'Коефіцієнти виносу елементів живлення (кг/т продукції) та мінералізація N'
+                                                        : 'Nutrient removal coefficients (kg/t yield) & N mineralization'}
+                                                </div>
+                                                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                                                    <label className="block text-xs text-slate-700">
+                                                        <span className="block mb-1 font-semibold">N ({t('refNitrogenFactorUnit', lang)})</span>
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            step="any"
+                                                            value={editNitrogenFactor}
+                                                            onChange={(e) => setEditNitrogenFactor(e.target.value)}
+                                                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                        />
+                                                    </label>
+                                                    <label className="block text-xs text-slate-700">
+                                                        <span className="block mb-1 font-semibold">P₂O₅ ({t('refNitrogenFactorUnit', lang)})</span>
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            step="any"
+                                                            value={editPhosphorusFactor}
+                                                            onChange={(e) => setEditPhosphorusFactor(e.target.value)}
+                                                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                        />
+                                                    </label>
+                                                    <label className="block text-xs text-slate-700">
+                                                        <span className="block mb-1 font-semibold">K₂O ({t('refNitrogenFactorUnit', lang)})</span>
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            step="any"
+                                                            value={editPotassiumFactor}
+                                                            onChange={(e) => setEditPotassiumFactor(e.target.value)}
+                                                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                        />
+                                                    </label>
+                                                    <label className="block text-xs text-slate-700">
+                                                        <span className="block mb-1 font-semibold">CaO ({t('refNitrogenFactorUnit', lang)})</span>
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            step="any"
+                                                            value={editCalciumRemovalFactor}
+                                                            onChange={(e) => setEditCalciumRemovalFactor(e.target.value)}
+                                                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                        />
+                                                    </label>
+                                                    <label className="block text-xs text-slate-700">
+                                                        <span className="block mb-1 font-semibold">MgO ({t('refNitrogenFactorUnit', lang)})</span>
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            step="any"
+                                                            value={editMagnesiumRemovalFactor}
+                                                            onChange={(e) => setEditMagnesiumRemovalFactor(e.target.value)}
+                                                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                        />
+                                                    </label>
+                                                    <label className="block text-xs text-slate-700">
+                                                        <span className="block mb-1 font-semibold">
+                                                            {lang === 'uk' ? 'N мінер. (кг/га)' : 'N miner. (kg/ha)'}
+                                                        </span>
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            step="any"
+                                                            value={editNitrogenMineralization}
+                                                            onChange={(e) => setEditNitrogenMineralization(e.target.value)}
+                                                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                        />
+                                                    </label>
+                                                </div>
                                             </div>
                                         </div>
 
@@ -1377,95 +1294,63 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                 ) : (
                                     /* READ VIEW */
                                     <>
-                                        {ratioSettings?.mode === 'global' && (
-                                            <div className="px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs font-medium text-amber-900">
-                                                {t('refGlobalRatioOverrideNote', lang)}
-                                            </div>
-                                        )}
-
-                                        {/* Key Coefficients */}
-                                        {activeParams && (
-                                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                                                <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/70">
-                                                    <div className="text-xs text-slate-500">{t('refNitrogenFactorLabel', lang)}</div>
-                                                    <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
-                                                        {activeParams.nitrogenFactor}
-                                                    </div>
-                                                    <div className="text-xs text-slate-500 mt-0.5">{t('refNitrogenFactorUnit', lang)}</div>
-                                                </div>
-                                                <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/70">
-                                                    <div className="text-xs text-slate-500">{t('refNitrogenMineralizationLabel', lang)}</div>
-                                                    <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
-                                                        {activeParams.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION}
-                                                    </div>
-                                                    <div className="text-xs text-slate-500 mt-0.5">{t('refNitrogenMineralizationUnit', lang)}</div>
-                                                </div>
-                                                <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/70">
-                                                    <div className="text-xs text-slate-500">{t('refCalciumFactorLabel', lang)}</div>
-                                                    <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
-                                                        {activeParams.calciumFactor}
-                                                    </div>
-                                                    <div className="text-xs text-slate-500 mt-0.5">× K₂O</div>
-                                                </div>
-                                                <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/70">
-                                                    <div className="text-xs text-slate-500">{t('refMagnesiumFactorLabel', lang)}</div>
-                                                    <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
-                                                        {activeParams.magnesiumFactor}
-                                                    </div>
-                                                    <div className="text-xs text-slate-500 mt-0.5">× K₂O</div>
-                                                </div>
-                                                <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/70">
-                                                    <div className="text-xs text-slate-500">{t('refScheduleDurationLabel', lang)}</div>
-                                                    <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
-                                                        {availableSchedules.length > 0 ? availableSchedules[0].weeksCount : '—'}
-                                                    </div>
-                                                    <div className="text-xs text-slate-500 mt-0.5">
-                                                        {availableSchedules.length > 0 ? t('refWeeksUnit', lang) : t('refNoScheduleBadge', lang)}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        )}
-
-                                        {/* Potassium lookup table + CaO / MgO derivative */}
+                                        {/* Key Removal Coefficients (Balance Method) */}
                                         {activeParams && (
                                             <div className="space-y-2.5">
-                                                <h4 className="text-sm font-semibold text-slate-800">{t('refPotassiumTableTitle', lang)}</h4>
-                                                <div className="overflow-x-auto border border-slate-200 rounded-lg">
-                                                    <table className="min-w-full text-sm">
-                                                        <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                                                            <tr>
-                                                                <th className="py-2.5 px-4 text-left font-semibold">{t('refSoilKRange', lang)}</th>
-                                                                <th className="py-2.5 px-4 text-right font-semibold">{t('refFertigationKNeed', lang)}</th>
-                                                                <th className="py-2.5 px-4 text-right font-semibold">CaO (×{activeParams.calciumFactor})</th>
-                                                                <th className="py-2.5 px-4 text-right font-semibold">MgO (×{activeParams.magnesiumFactor})</th>
-                                                            </tr>
-                                                        </thead>
-                                                        <tbody className="divide-y divide-slate-200 tabular-nums">
-                                                            {sortedPotassiumRanges.map((range, idx) => {
-                                                                const ca = Math.round(range.value * activeParams.calciumFactor);
-                                                                const mg = Math.round(range.value * activeParams.magnesiumFactor);
-                                                                const isMatched =
-                                                                    matchedKRange &&
-                                                                    matchedKRange.min === range.min &&
-                                                                    matchedKRange.max === range.max;
-                                                                return (
-                                                                    <tr
-                                                                        key={idx}
-                                                                        className={isMatched ? 'bg-emerald-50/80 font-semibold text-emerald-950' : 'hover:bg-slate-50'}
-                                                                    >
-                                                                        <td className="py-2.5 px-4 text-slate-700">
-                                                                            {formatRangeLabel(range.min, range.max)} mg/kg
-                                                                        </td>
-                                                                        <td className="py-2.5 px-4 text-right font-semibold text-slate-900">
-                                                                            {range.value} kg/ha
-                                                                        </td>
-                                                                        <td className="py-2.5 px-4 text-right text-slate-700">{ca} kg/ha</td>
-                                                                        <td className="py-2.5 px-4 text-right text-slate-700">{mg} kg/ha</td>
-                                                                    </tr>
-                                                                );
-                                                            })}
-                                                        </tbody>
-                                                    </table>
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <h4 className="text-sm font-semibold text-slate-800">
+                                                        {lang === 'uk'
+                                                            ? 'Коефіцієнти виносу елементів (балансовий метод для фертигації)'
+                                                            : 'Nutrient removal coefficients (fertigation balance method)'}
+                                                    </h4>
+                                                    <span className="text-xs text-slate-500 tabular-nums">
+                                                        {lang === 'uk' ? 'Засвоєння з ґрунту:' : 'Soil uptake:'}{' '}
+                                                        N {formatUtilPct(soilUtil.N)} · P {formatUtilPct(soilUtil.P2O5)} · K {formatUtilPct(soilUtil.K2O)} · Ca {formatUtilPct(soilUtil.CaO)} · Mg {formatUtilPct(soilUtil.MgO)}
+                                                    </span>
+                                                </div>
+                                                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                                                    <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70">
+                                                        <div className="text-xs font-semibold text-indigo-700">N</div>
+                                                        <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+                                                            {formatCoeff(activeParams.nitrogenFactor)}
+                                                        </div>
+                                                        <div className="text-xs text-slate-500 mt-0.5">{t('refNitrogenFactorUnit', lang)}</div>
+                                                    </div>
+                                                    <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70">
+                                                        <div className="text-xs font-semibold text-amber-700">P₂O₅</div>
+                                                        <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+                                                            {formatCoeff(activeParams.phosphorusFactor)}
+                                                        </div>
+                                                        <div className="text-xs text-slate-500 mt-0.5">{t('refNitrogenFactorUnit', lang)}</div>
+                                                    </div>
+                                                    <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70">
+                                                        <div className="text-xs font-semibold text-purple-700">K₂O</div>
+                                                        <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+                                                            {formatCoeff(activeParams.potassiumFactor)}
+                                                        </div>
+                                                        <div className="text-xs text-slate-500 mt-0.5">{t('refNitrogenFactorUnit', lang)}</div>
+                                                    </div>
+                                                    <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70">
+                                                        <div className="text-xs font-semibold text-sky-700">CaO</div>
+                                                        <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+                                                            {formatCoeff(activeParams.calciumRemovalFactor)}
+                                                        </div>
+                                                        <div className="text-xs text-slate-500 mt-0.5">{t('refNitrogenFactorUnit', lang)}</div>
+                                                    </div>
+                                                    <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70">
+                                                        <div className="text-xs font-semibold text-teal-700">MgO</div>
+                                                        <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+                                                            {formatCoeff(activeParams.magnesiumRemovalFactor)}
+                                                        </div>
+                                                        <div className="text-xs text-slate-500 mt-0.5">{t('refNitrogenFactorUnit', lang)}</div>
+                                                    </div>
+                                                    <div className="p-3.5 rounded-lg border border-emerald-200 bg-emerald-50/50">
+                                                        <div className="text-xs font-semibold text-emerald-800">{t('refNitrogenMineralizationLabel', lang)}</div>
+                                                        <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+                                                            {activeParams.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION}
+                                                        </div>
+                                                        <div className="text-xs text-slate-500 mt-0.5">{t('refNitrogenMineralizationUnit', lang)}</div>
+                                                    </div>
                                                 </div>
                                             </div>
                                         )}
@@ -1488,7 +1373,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                     </p>
                                                 </div>
 
-                                                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                                                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
                                                     <label className="block text-xs text-slate-600">
                                                         <span className="block mb-1 font-medium">{t('plannedYieldLabel', lang)} (t/ha)</span>
                                                         <input
@@ -1534,6 +1419,28 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                         />
                                                     </label>
                                                     <label className="block text-xs text-slate-600">
+                                                        <span className="block mb-1 font-medium">CaO (mg/kg)</span>
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            step="any"
+                                                            value={sampleCa}
+                                                            onChange={(e) => setSampleCa(e.target.value)}
+                                                            className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                        />
+                                                    </label>
+                                                    <label className="block text-xs text-slate-600">
+                                                        <span className="block mb-1 font-medium">MgO (mg/kg)</span>
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            step="any"
+                                                            value={sampleMg}
+                                                            onChange={(e) => setSampleMg(e.target.value)}
+                                                            className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                        />
+                                                    </label>
+                                                    <label className="block text-xs text-slate-600">
                                                         <span className="block mb-1 font-medium">{lang === 'uk' ? 'ЄКО' : lang === 'es' ? 'CIC' : 'CEC'}</span>
                                                         <input
                                                             type="number"
@@ -1562,13 +1469,13 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             </span>
                                                         </div>
                                                         <div className="flex justify-between gap-2 text-slate-600">
-                                                            <span>CaO = max(0, (130 × {sampleCec || 0}) − 2000):</span>
+                                                            <span>CaO = max(0, (130 × {sampleCec || 0}) − {sampleCa || 0}):</span>
                                                             <span className="font-semibold text-slate-900">
                                                                 {getElementNorm(exampleCalc.basic, 'CaO')} kg/ha
                                                             </span>
                                                         </div>
                                                         <div className="flex justify-between gap-2 text-slate-600">
-                                                            <span>MgO = max(0, (8 × {sampleCec || 0}) − 100):</span>
+                                                            <span>MgO = max(0, (8 × {sampleCec || 0}) − {sampleMg || 0}):</span>
                                                             <span className="font-semibold text-slate-900">
                                                                 {getElementNorm(exampleCalc.basic, 'MgO')} kg/ha
                                                             </span>
@@ -1576,43 +1483,47 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                     </div>
 
                                                     <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-2">
-                                                        <div className="font-semibold text-slate-800">{t('fertigationProgramHeader', lang)}</div>
+                                                        <div className="font-semibold text-slate-800">
+                                                            {t('fertigationProgramHeader', lang)} ({lang === 'uk' ? 'балансовий метод' : 'balance method'})
+                                                        </div>
                                                         <div className="flex justify-between gap-2 text-slate-600">
                                                             <span>
-                                                                N = max(0, ({activeParams.nitrogenFactor} × {sampleYield || 0}) − ({sampleN || 0} × 3) −{' '}
-                                                                {activeParams.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION}):
+                                                                N = ({formatCoeff(activeParams.nitrogenFactor)} × {sampleYield || 0}) − ({sampleN || 0} × 3 × {formatUtilPct(soilUtil.N)}) −{' '}
+                                                                {activeParams.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION}:
                                                             </span>
-                                                            <span className="font-semibold text-slate-900">
+                                                            <span className="font-semibold text-slate-900 whitespace-nowrap">
                                                                 {getElementNorm(exampleCalc.fertigation, 'N')} kg/ha
                                                             </span>
                                                         </div>
                                                         <div className="flex justify-between gap-2 text-slate-600">
-                                                            <span>P₂O₅ (30 kg H₃PO₄ × 68%):</span>
-                                                            <span className="font-semibold text-slate-900">
+                                                            <span>
+                                                                P₂O₅ = ({formatCoeff(activeParams.phosphorusFactor)} × {sampleYield || 0}) − ({sampleP || 0} × 3 × {formatUtilPct(soilUtil.P2O5)}):
+                                                            </span>
+                                                            <span className="font-semibold text-slate-900 whitespace-nowrap">
                                                                 {getElementNorm(exampleCalc.fertigation, 'P2O5')} kg/ha
                                                             </span>
                                                         </div>
                                                         <div className="flex justify-between gap-2 text-slate-600">
                                                             <span>
-                                                                K₂O ({matchedKRange ? `${formatRangeLabel(matchedKRange.min, matchedKRange.max)} mg/kg` : '—'}):
+                                                                K₂O = ({formatCoeff(activeParams.potassiumFactor)} × {sampleYield || 0}) − ({sampleK || 0} × 3 × {formatUtilPct(soilUtil.K2O)}):
                                                             </span>
-                                                            <span className="font-semibold text-slate-900">
+                                                            <span className="font-semibold text-slate-900 whitespace-nowrap">
                                                                 {getElementNorm(exampleCalc.fertigation, 'K2O')} kg/ha
                                                             </span>
                                                         </div>
                                                         <div className="flex justify-between gap-2 text-slate-600">
                                                             <span>
-                                                                CaO ({getElementNorm(exampleCalc.fertigation, 'K2O')} × {activeParams.calciumFactor}):
+                                                                CaO = ({formatCoeff(activeParams.calciumRemovalFactor)} × {sampleYield || 0}) − ({sampleCa || 0} × 3 × {formatUtilPct(soilUtil.CaO)}):
                                                             </span>
-                                                            <span className="font-semibold text-slate-900">
+                                                            <span className="font-semibold text-slate-900 whitespace-nowrap">
                                                                 {getElementNorm(exampleCalc.fertigation, 'CaO')} kg/ha
                                                             </span>
                                                         </div>
                                                         <div className="flex justify-between gap-2 text-slate-600">
                                                             <span>
-                                                                MgO ({getElementNorm(exampleCalc.fertigation, 'K2O')} × {activeParams.magnesiumFactor}):
+                                                                MgO = ({formatCoeff(activeParams.magnesiumRemovalFactor)} × {sampleYield || 0}) − ({sampleMg || 0} × 3 × {formatUtilPct(soilUtil.MgO)}):
                                                             </span>
-                                                            <span className="font-semibold text-slate-900">
+                                                            <span className="font-semibold text-slate-900 whitespace-nowrap">
                                                                 {getElementNorm(exampleCalc.fertigation, 'MgO')} kg/ha
                                                             </span>
                                                         </div>
@@ -1732,17 +1643,14 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                     <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                                         <tr>
                                             <th className="py-3 px-3 text-left font-semibold">{t('cultureLabel', lang)}</th>
-                                            <th className="py-3 px-3 text-right font-semibold">N (kg/t)</th>
+                                            <th className="py-3 px-3 text-right font-semibold">N ({t('refNitrogenFactorUnit', lang)})</th>
+                                            <th className="py-3 px-3 text-right font-semibold">P₂O₅ ({t('refNitrogenFactorUnit', lang)})</th>
+                                            <th className="py-3 px-3 text-right font-semibold">K₂O ({t('refNitrogenFactorUnit', lang)})</th>
+                                            <th className="py-3 px-3 text-right font-semibold">CaO ({t('refNitrogenFactorUnit', lang)})</th>
+                                            <th className="py-3 px-3 text-right font-semibold">MgO ({t('refNitrogenFactorUnit', lang)})</th>
                                             <th className="py-3 px-3 text-right font-semibold">
-                                                {lang === 'uk' ? 'N мінер. (кг/га)' : lang === 'es' ? 'N miner. (kg/ha)' : 'N miner. (kg/ha)'}
+                                                {lang === 'uk' ? 'N мінер. (кг/га)' : 'N miner. (kg/ha)'}
                                             </th>
-                                            <th className="py-3 px-3 text-right font-semibold">K₂O (0–59)</th>
-                                            <th className="py-3 px-3 text-right font-semibold">K₂O (60–120)</th>
-                                            <th className="py-3 px-3 text-right font-semibold">K₂O (121–200)</th>
-                                            <th className="py-3 px-3 text-right font-semibold">K₂O (201–250)</th>
-                                            <th className="py-3 px-3 text-right font-semibold">K₂O (&gt;250)</th>
-                                            <th className="py-3 px-3 text-right font-semibold">CaO / K₂O</th>
-                                            <th className="py-3 px-3 text-right font-semibold">MgO / K₂O</th>
                                             <th className="py-3 px-3 text-right font-semibold">{t('refScheduleDurationLabel', lang)}</th>
                                         </tr>
                                     </thead>
@@ -1776,17 +1684,14 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             </span>
                                                         )}
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right font-medium text-slate-900">{p.nitrogenFactor}</td>
+                                                    <td className="py-2.5 px-3 text-right font-medium text-slate-900">{formatCoeff(p.nitrogenFactor)}</td>
+                                                    <td className="py-2.5 px-3 text-right text-slate-700">{formatCoeff(p.phosphorusFactor)}</td>
+                                                    <td className="py-2.5 px-3 text-right text-slate-700">{formatCoeff(p.potassiumFactor)}</td>
+                                                    <td className="py-2.5 px-3 text-right text-slate-700">{formatCoeff(p.calciumRemovalFactor)}</td>
+                                                    <td className="py-2.5 px-3 text-right text-slate-700">{formatCoeff(p.magnesiumRemovalFactor)}</td>
                                                     <td className="py-2.5 px-3 text-right text-slate-700">
                                                         {p.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION}
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right text-slate-700">{getMatrixKForSample(p.potassiumRanges, 30)}</td>
-                                                    <td className="py-2.5 px-3 text-right text-slate-700">{getMatrixKForSample(p.potassiumRanges, 90)}</td>
-                                                    <td className="py-2.5 px-3 text-right text-slate-700">{getMatrixKForSample(p.potassiumRanges, 160)}</td>
-                                                    <td className="py-2.5 px-3 text-right text-slate-700">{getMatrixKForSample(p.potassiumRanges, 225)}</td>
-                                                    <td className="py-2.5 px-3 text-right text-slate-700">{getMatrixKForSample(p.potassiumRanges, 300)}</td>
-                                                    <td className="py-2.5 px-3 text-right text-slate-700">{p.calciumFactor}</td>
-                                                    <td className="py-2.5 px-3 text-right text-slate-700">{p.magnesiumFactor}</td>
                                                     <td className="py-2.5 px-3 text-right text-slate-600 whitespace-nowrap">
                                                         {schedules.length > 0
                                                             ? schedules.map((s) => `${s.weeksCount}`).join(' / ') + ` ${t('refWeeksUnit', lang)}`
@@ -1807,10 +1712,82 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
             {activeTab === 'methodology' && (
                 <div className="space-y-8">
                     {/* Section 1: Basic Application */}
-                    <section className="space-y-4">
+                    <section className="space-y-5">
                         <div>
                             <h3 className="text-lg font-bold text-slate-900">{t('refBasicAppMethodologyTitle', lang)}</h3>
                             <p className="text-sm text-slate-600 mt-0.5">{t('refBasicAppMethodologyDesc', lang)}</p>
+                        </div>
+
+                        {/* Summary Table of Basic Application Element Formulas */}
+                        <div className="overflow-x-auto border border-slate-200 rounded-xl bg-white">
+                            <table className="min-w-full text-xs md:text-sm text-left border-collapse">
+                                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-[11px] uppercase tracking-wider">
+                                    <tr>
+                                        <th className="py-2.5 px-4 font-semibold">
+                                            {lang === 'uk' ? 'Елемент' : lang === 'es' ? 'Elemento' : 'Element'}
+                                        </th>
+                                        <th className="py-2.5 px-4 font-semibold">
+                                            {lang === 'uk' ? 'Формула розрахунку потреби (кг/га д.р.)' : lang === 'es' ? 'Fórmula de necesidad (kg/ha i.a.)' : 'Need Formula (kg/ha a.i.)'}
+                                        </th>
+                                        <th className="py-2.5 px-4 font-semibold">
+                                            {lang === 'uk' ? 'Вхідні показники ґрунту' : lang === 'es' ? 'Datos del suelo' : 'Soil Inputs'}
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-200 text-slate-700">
+                                    <tr>
+                                        <td className="py-3 px-4 font-bold text-amber-700 whitespace-nowrap">P₂O₅</td>
+                                        <td className="py-3 px-4 font-mono text-xs text-slate-900">
+                                            {lang === 'uk'
+                                                ? 'Ступінчаста шкала за вмістом P₂O₅ (див. таблицю нижче): 250 / 200 / 150 / 100 / 0'
+                                                : lang === 'es'
+                                                    ? 'Escala por tramos de P₂O₅: 250 / 200 / 150 / 100 / 0'
+                                                    : 'Step-based scale by soil P₂O₅: 250 / 200 / 150 / 100 / 0'}
+                                        </td>
+                                        <td className="py-3 px-4 text-xs text-slate-600">
+                                            P₂O₅ ({lang === 'uk' ? 'мг/кг' : 'mg/kg'})
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td className="py-3 px-4 font-bold text-purple-700 whitespace-nowrap">K₂O</td>
+                                        <td className="py-3 px-4 font-mono text-xs text-slate-900">
+                                            K₂O = round(max(0, (110 + 2.5 × {lang === 'uk' ? 'ЄКО' : lang === 'es' ? 'CIC' : 'CEC'}) − K₂O_{lang === 'uk' ? 'ґрунт' : 'soil'}))
+                                        </td>
+                                        <td className="py-3 px-4 text-xs text-slate-600">
+                                            {lang === 'uk' ? 'ЄКО (мг-екв/100 г), K₂O (мг/кг)' : lang === 'es' ? 'CIC (meq/100 g), K₂O (mg/kg)' : 'CEC (meq/100 g), K₂O (mg/kg)'}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td className="py-3 px-4 font-bold text-sky-700 whitespace-nowrap">CaO</td>
+                                        <td className="py-3 px-4 font-mono text-xs text-slate-900">
+                                            CaO = round(max(0, (130 × {lang === 'uk' ? 'ЄКО' : lang === 'es' ? 'CIC' : 'CEC'}) − CaO_{lang === 'uk' ? 'ґрунт' : 'soil'}))
+                                        </td>
+                                        <td className="py-3 px-4 text-xs text-slate-600">
+                                            {lang === 'uk' ? 'ЄКО (мг-екв/100 г), CaO (мг/кг), pH' : lang === 'es' ? 'CIC (meq/100 g), CaO (mg/kg), pH' : 'CEC (meq/100 g), CaO (mg/kg), pH'}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td className="py-3 px-4 font-bold text-teal-700 whitespace-nowrap">MgO</td>
+                                        <td className="py-3 px-4 font-mono text-xs text-slate-900">
+                                            MgO = round(max(0, (8 × {lang === 'uk' ? 'ЄКО' : lang === 'es' ? 'CIC' : 'CEC'}) − MgO_{lang === 'uk' ? 'ґрунт' : 'soil'}))
+                                        </td>
+                                        <td className="py-3 px-4 text-xs text-slate-600">
+                                            {lang === 'uk' ? 'ЄКО (мг-екв/100 г), MgO (мг/кг), pH' : lang === 'es' ? 'CIC (meq/100 g), MgO (mg/kg), pH' : 'CEC (meq/100 g), MgO (mg/kg), pH'}
+                                        </td>
+                                    </tr>
+                                    <tr className="bg-slate-50/50">
+                                        <td className="py-3 px-4 font-bold text-indigo-700 whitespace-nowrap">N</td>
+                                        <td className="py-3 px-4 text-xs text-slate-700">
+                                            {lang === 'uk'
+                                                ? 'Окремо в основному не нормується (потреба N розраховується на планову врожайність у фертигації; супутній N з осінніх NPK враховується у загальному балансі).'
+                                                : lang === 'es'
+                                                    ? 'No se calcula como base separada (el N se calcula por rendimiento en fertirrigación; el N aportado por NPK de fondo se descuenta en el balance).'
+                                                    : 'Not dosed separately in basic stage (N is calculated from target yield in fertigation; any N supplied by basic NPK is credited in the balance).'}
+                                        </td>
+                                        <td className="py-3 px-4 text-xs text-slate-500">—</td>
+                                    </tr>
+                                </tbody>
+                            </table>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1819,8 +1796,8 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                 <table className="w-full text-xs tabular-nums">
                                     <thead className="text-slate-500 border-b border-slate-200">
                                         <tr>
-                                            <th className="py-1.5 text-left font-medium">P₂O₅ (mg/kg)</th>
-                                            <th className="py-1.5 text-right font-medium">{t('need', lang)} (kg/ha)</th>
+                                            <th className="py-1.5 text-left font-medium">P₂O₅ ({lang === 'uk' ? 'мг/кг ґрунту' : 'mg/kg'})</th>
+                                            <th className="py-1.5 text-right font-medium">{t('need', lang)} ({lang === 'uk' ? 'кг/га д.р.' : 'kg/ha a.i.'})</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -1833,19 +1810,34 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                 </table>
                             </div>
 
-                            <div className="p-4 border border-slate-200 rounded-lg space-y-3 text-sm">
-                                <h4 className="font-semibold text-slate-900">K₂O, CaO, MgO ({lang === 'uk' ? 'за формулою ЄКО' : lang === 'es' ? 'por fórmula CIC' : 'CEC-based'})</h4>
-                                <div className="space-y-2 text-xs text-slate-700 font-mono bg-slate-50 p-3 rounded-md border border-slate-200">
-                                    <div>K₂O = max(0, (110 + 2.5 × CEC) − K₂O_soil)</div>
-                                    <div>CaO = max(0, (130 × CEC) − CaO_soil)</div>
-                                    <div>MgO = max(0, (8 × CEC) − MgO_soil)</div>
-                                </div>
-                                <p className="text-xs text-slate-600 leading-relaxed">
+                            <div className="p-4 border border-slate-200 rounded-lg space-y-3 text-xs text-slate-700">
+                                <h4 className="font-semibold text-slate-900 text-sm">
                                     {lang === 'uk'
-                                        ? 'Норма простого добрива (фіз. вага, кг/га) = (Залишкова потреба д.р. / % діючої речовини) × 100.'
+                                        ? 'Перерахунок у фізичну вагу та перенесення дефіциту'
                                         : lang === 'es'
-                                            ? 'Dosis física (kg/ha) = (Necesidad restante / % ingrediente activo) × 100.'
-                                            : 'Physical fertilizer rate (kg/ha) = (Remaining nutrient need / % active ingredient) × 100.'}
+                                            ? 'Conversión a peso físico y transferencia de déficit'
+                                            : 'Physical Weight Conversion & Deficit Carryover'}
+                                </h4>
+                                <div className="space-y-2 font-mono bg-slate-50 p-3 rounded-md border border-slate-200">
+                                    <div>
+                                        {lang === 'uk'
+                                            ? 'Норма простого добрива (кг/га) = round((Потреба_залишок / %_д.р.) × 100)'
+                                            : lang === 'es'
+                                                ? 'Dosis simple (kg/ha) = round((Necesidad_restante / %_i.a.) × 100)'
+                                                : 'Simple rate (kg/ha) = round((Remaining_need / %_a.i.) × 100)'}
+                                    </div>
+                                    <div>
+                                        {lang === 'uk'
+                                            ? 'Внесено д.р. (кг/га) = Норма_фіз × (%_д.р. / 100)'
+                                            : 'Active supplied (kg/ha) = Physical_rate × (%_a.i. / 100)'}
+                                    </div>
+                                </div>
+                                <p className="text-slate-600 leading-relaxed">
+                                    {lang === 'uk'
+                                        ? 'Якщо в основному внесенні не покрито дефіцит K₂O, CaO або MgO (добриво не обране або норма зменшена вручну), непокритий залишок автоматично переноситься на наступні етапи: K₂O — у стартове добриво (і далі на фертигацію), а CaO та MgO — на фертигацію.'
+                                        : lang === 'es'
+                                            ? 'Si el déficit de K₂O, CaO o MgO no se cubre en la aplicación de fondo, el remanente se transfiere al arranque (K₂O) y a la fertirrigación (K₂O, CaO, MgO).'
+                                            : 'If basic K₂O, CaO, or MgO deficits are not covered in the basic stage, the remainder automatically carries over to starter (K₂O) and fertigation (K₂O, CaO, MgO).'}
                                 </p>
                             </div>
                         </div>
@@ -1853,31 +1845,198 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-700">
                             <div className="p-4 border border-slate-200 rounded-lg space-y-2">
                                 <h4 className="font-semibold text-slate-900 text-sm">{t('amendmentLabel', lang)} (pH ≤ 6.8)</h4>
-                                <p className="font-mono bg-slate-50 p-2.5 rounded border border-slate-200">
-                                    {lang === 'uk' ? 'Норма (т/га)' : lang === 'es' ? 'Dosis (t/ha)' : 'Rate (t/ha)'} = round((7 − pH) × 5)
-                                </p>
+                                <div className="space-y-1.5 font-mono bg-slate-50 p-2.5 rounded border border-slate-200">
+                                    <div>
+                                        {lang === 'uk' ? 'Норма (т/га)' : lang === 'es' ? 'Dosis (t/ha)' : 'Rate (t/ha)'} = round((7 − pH) × 5)
+                                    </div>
+                                    <div>
+                                        CaO_{lang === 'uk' ? 'після_мел' : 'after'} = max(0, CaO − CaO_{lang === 'uk' ? 'т' : 'per_t'} × K_Ca × {lang === 'uk' ? 'Норма' : 'Rate'})
+                                    </div>
+                                    <div>
+                                        MgO_{lang === 'uk' ? 'після_мел' : 'after'} = max(0, MgO − MgO_{lang === 'uk' ? 'т' : 'per_t'} × K_Mg × {lang === 'uk' ? 'Норма' : 'Rate'})
+                                    </div>
+                                </div>
                                 <p className="text-slate-600 leading-relaxed">
                                     {lang === 'uk'
-                                        ? 'Кожна тонна внесеного меліоранту автоматично постачає CaO та MgO (див. вкладку «Добрива та меліоранти»), що зменшує основну потребу в кальції та магнії.'
+                                        ? 'Кожна тонна внесеного меліоранту постачає CaO та MgO з урахуванням коефіцієнта використання (дефекат та вапно/крейда — 30%, доломітове борошно — 15% CaO та 15% MgO; див. вкладку «Добрива та меліоранти»), зменшуючи потребу ґрунту перед розрахунком мінеральних добрив.'
                                         : lang === 'es'
-                                            ? 'Cada tonelada de enmienda aporta CaO y MgO, reduciendo la necesidad restante de calcio y magnesio en la aplicación de fondo.'
-                                            : 'Each ton of applied amendment contributes CaO and MgO, reducing the basic CaO and MgO requirement accordingly.'}
+                                            ? 'Cada tonelada de enmienda aporta CaO y MgO aplicando el coeficiente de aprovechamiento (defecado y cal/creta 30%, dolomita 15% CaO y 15% MgO), reduciendo la necesidad restante en fondo.'
+                                            : 'Each ton of applied amendment contributes CaO and MgO multiplied by its utilization coefficient (defecate & lime/chalk 30%, dolomite flour 15% CaO & 15% MgO), reducing the basic CaO and MgO requirement.'}
                                 </p>
                             </div>
                             <div className="p-4 border border-slate-200 rounded-lg space-y-2">
                                 <h4 className="font-semibold text-slate-900 text-sm">{t('complexFertilizer', lang)}</h4>
-                                <p className="font-mono bg-slate-50 p-2.5 rounded border border-slate-200">
-                                    Rate = max(Need_i / Content_i% × 100)
-                                </p>
+                                <div className="space-y-1.5 font-mono bg-slate-50 p-2.5 rounded border border-slate-200">
+                                    <div>
+                                        {lang === 'uk'
+                                            ? '1) Якщо K₂O_потр > 0 і K₂O% > 0: Норма = round(K₂O_потр / K₂O% × 100)'
+                                            : '1) If K₂O_need > 0 & K₂O% > 0: Rate = round(K₂O_need / K₂O% × 100)'}
+                                    </div>
+                                    <div>
+                                        {lang === 'uk'
+                                            ? '2) Інакше по P₂O₅: Норма = round(P₂O₅_потр / P₂O₅% × 100)'
+                                            : '2) Else by P₂O₅: Rate = round(P₂O₅_need / P₂O₅% × 100)'}
+                                    </div>
+                                    <div>
+                                        {lang === 'uk'
+                                            ? '3) Інакше: max(CaO_потр / CaO%, MgO_потр / MgO%) × 100'
+                                            : '3) Else: max(CaO_need / CaO%, MgO_need / MgO%) × 100'}
+                                    </div>
+                                </div>
                                 <p className="text-slate-600 leading-relaxed">
                                     {lang === 'uk'
-                                        ? 'Норма комплексного добрива визначається по лімітуючому елементу (найбільша потреба відносно вмісту). Внесені з ним P₂O₅, K₂O, CaO, MgO віднімаються від потреби, а залишок покривається простими добривами.'
+                                        ? 'Після вибору осіннього комплексного добрива норма автоматично розраховується на покриття дефіциту K₂O (або P₂O₅ / CaO / MgO за відсутності дефіциту K₂O). Внесені елементи віднімаються від потреби ґрунту; норму завжди можна змінити вручну.'
                                         : lang === 'es'
-                                            ? 'La dosis se calcula por el elemento limitante (mayor relación necesidad/%). Los nutrientes aportados se restan de la necesidad base.'
-                                            : 'Rate is determined by the limiting nutrient (highest need-to-content ratio). Supplied P₂O₅, K₂O, CaO, MgO are subtracted from remaining basic needs.'}
+                                            ? 'Al elegir un fertilizante complejo de fondo, la dosis se calcula automáticamente para cubrir K₂O primero (o P₂O₅ / CaO / MgO como respaldo), con edición manual.'
+                                            : 'When selecting a basic complex fertilizer, the rate auto-calculates to cover K₂O first (falling back to P₂O₅, then CaO/MgO). Supplied nutrients are subtracted from soil needs, with manual override.'}
                                 </p>
                             </div>
                         </div>
+
+                        {/* Interactive Basic Formula Check */}
+                        {(() => {
+                            const pVal = parseLocaleNum(sampleP, 0);
+                            const kVal = parseLocaleNum(sampleK, 0);
+                            const caVal = parseLocaleNum(sampleCa, 0);
+                            const mgVal = parseLocaleNum(sampleMg, 0);
+                            const cecVal = parseLocaleNum(sampleCec, 0);
+                            const phVal = parseLocaleNum(samplePh, 7.0);
+
+                            const pNorm = pVal > 30 ? 0 : pVal > 20 ? 100 : pVal > 10 ? 150 : pVal >= 5 ? 200 : 250;
+                            const kTarget = Math.round((110 + 2.5 * cecVal) * 10) / 10;
+                            const kNorm = Math.round(Math.max(0, 110 + 2.5 * cecVal - kVal));
+                            const caTarget = Math.round(130 * cecVal * 10) / 10;
+                            const caNorm = Math.round(Math.max(0, 130 * cecVal - caVal));
+                            const mgTarget = Math.round(8 * cecVal * 10) / 10;
+                            const mgNorm = Math.round(Math.max(0, 8 * cecVal - mgVal));
+                            const amendTons = phVal <= 6.8 ? Math.round((7 - phVal) * 5) : 0;
+
+                            return (
+                                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-4">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div>
+                                            <h4 className="text-sm font-bold text-slate-900">
+                                                {lang === 'uk'
+                                                    ? 'Приклад розрахунку основного внесення за вашими даними ґрунту'
+                                                    : lang === 'es'
+                                                        ? 'Ejemplo interactivo de aplicación de fondo'
+                                                        : 'Interactive Basic Application Formula Check'}
+                                            </h4>
+                                            <p className="text-xs text-slate-500 mt-0.5">
+                                                {lang === 'uk'
+                                                    ? 'Підставте показники аналізу ґрунту, щоб побачити покрокове обчислення кожного елемента.'
+                                                    : 'Enter soil analysis values to verify each element calculation step by step.'}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                                        <label className="block text-xs text-slate-600">
+                                            <span className="block mb-1 font-semibold">{lang === 'uk' ? 'ЄКО (мг-екв/100 г)' : 'CEC (meq/100 g)'}</span>
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                step="any"
+                                                value={sampleCec}
+                                                onChange={(e) => setSampleCec(e.target.value)}
+                                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                            />
+                                        </label>
+                                        <label className="block text-xs text-slate-600">
+                                            <span className="block mb-1 font-semibold">pH</span>
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                max="14"
+                                                step="0.1"
+                                                value={samplePh}
+                                                onChange={(e) => setSamplePh(e.target.value)}
+                                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                            />
+                                        </label>
+                                        <label className="block text-xs text-slate-600">
+                                            <span className="block mb-1 font-semibold">P₂O₅ ({lang === 'uk' ? 'мг/кг' : 'mg/kg'})</span>
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                step="any"
+                                                value={sampleP}
+                                                onChange={(e) => setSampleP(e.target.value)}
+                                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                            />
+                                        </label>
+                                        <label className="block text-xs text-slate-600">
+                                            <span className="block mb-1 font-semibold">K₂O ({lang === 'uk' ? 'мг/кг' : 'mg/kg'})</span>
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                step="any"
+                                                value={sampleK}
+                                                onChange={(e) => setSampleK(e.target.value)}
+                                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                            />
+                                        </label>
+                                        <label className="block text-xs text-slate-600">
+                                            <span className="block mb-1 font-semibold">CaO ({lang === 'uk' ? 'мг/кг' : 'mg/kg'})</span>
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                step="any"
+                                                value={sampleCa}
+                                                onChange={(e) => setSampleCa(e.target.value)}
+                                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                            />
+                                        </label>
+                                        <label className="block text-xs text-slate-600">
+                                            <span className="block mb-1 font-semibold">MgO ({lang === 'uk' ? 'мг/кг' : 'mg/kg'})</span>
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                step="any"
+                                                value={sampleMg}
+                                                onChange={(e) => setSampleMg(e.target.value)}
+                                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                            />
+                                        </label>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs tabular-nums">
+                                        <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
+                                            <span className="font-mono text-slate-600">
+                                                P₂O₅ ({pVal} {lang === 'uk' ? 'мг/кг' : 'mg/kg'}) → {lang === 'uk' ? 'шкала' : 'tier'}
+                                            </span>
+                                            <strong className="text-slate-900 whitespace-nowrap">{pNorm} {lang === 'uk' ? 'кг/га д.р.' : 'kg/ha'}</strong>
+                                        </div>
+                                        <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
+                                            <span className="font-mono text-slate-600">
+                                                K₂O = max(0, (110 + 2.5 × {cecVal} = {kTarget}) − {kVal})
+                                            </span>
+                                            <strong className="text-slate-900 whitespace-nowrap">{kNorm} {lang === 'uk' ? 'кг/га д.р.' : 'kg/ha'}</strong>
+                                        </div>
+                                        <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
+                                            <span className="font-mono text-slate-600">
+                                                CaO = max(0, (130 × {cecVal} = {caTarget}) − {caVal})
+                                            </span>
+                                            <strong className="text-slate-900 whitespace-nowrap">{caNorm} {lang === 'uk' ? 'кг/га д.р.' : 'kg/ha'}</strong>
+                                        </div>
+                                        <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
+                                            <span className="font-mono text-slate-600">
+                                                MgO = max(0, (8 × {cecVal} = {mgTarget}) − {mgVal})
+                                            </span>
+                                            <strong className="text-slate-900 whitespace-nowrap">{mgNorm} {lang === 'uk' ? 'кг/га д.р.' : 'kg/ha'}</strong>
+                                        </div>
+                                        {amendTons > 0 && (
+                                            <div className="md:col-span-2 bg-amber-50/70 border border-amber-200 rounded-lg px-3.5 py-2 flex items-center justify-between gap-2 text-amber-900">
+                                                <span className="font-mono">
+                                                    {lang === 'uk' ? 'Меліорант' : 'Amendment'} (pH {phVal} ≤ 6.8): round((7 − {phVal}) × 5)
+                                                </span>
+                                                <strong className="whitespace-nowrap">{amendTons} {lang === 'uk' ? 'т/га' : 't/ha'}</strong>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        })()}
                     </section>
 
                     {/* Section 2: Fertigation */}
@@ -1890,21 +2049,23 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-700">
                             <div className="p-4 border border-slate-200 rounded-lg space-y-2.5">
                                 <h4 className="font-semibold text-slate-900 text-sm">
-                                    {lang === 'uk' ? 'Формули сезонної потреби (д.р., кг/га)' : lang === 'es' ? 'Fórmulas de necesidad estacional (kg/ha)' : 'Seasonal Nutrient Formulas (kg/ha a.i.)'}
+                                    {lang === 'uk'
+                                        ? 'Балансовий метод розрахунку фертигації (кг/га д.р.)'
+                                        : lang === 'es'
+                                            ? 'Método de balance para fertirrigación (kg/ha i.a.)'
+                                            : 'Balance Method for Fertigation (kg/ha a.i.)'}
                                 </h4>
-                                <div className="space-y-2 font-mono bg-slate-50 p-3 rounded border border-slate-200">
-                                    <div>N = max(0, (N_factor × Yield) − (N_soil × 3) − N_mineralization)</div>
-                                    <div>P₂O₅ = 20.4 kg/ha (30 kg H₃PO₄ 68%)</div>
-                                    <div>K₂O = CropRangeLookup(K₂O_soil)</div>
-                                    <div>CaO = K₂O_fertigation × Ca_factor</div>
-                                    <div>MgO = K₂O_fertigation × Mg_factor</div>
+                                <div className="space-y-1.5 font-mono bg-slate-50 p-3 rounded border border-slate-200">
+                                    <div>N = max(0, (K_N × Врожай) − (N_ґрунт × 3 × {formatUtilPct(soilUtil.N)}) − N_мінер)</div>
+                                    <div>P₂O₅ = max(0, (K_P × Врожай) − (P₂O₅_ґрунт × 3 × {formatUtilPct(soilUtil.P2O5)}))</div>
+                                    <div>K₂O = max(0, (K_K × Врожай) − (K₂O_ґрунт × 3 × {formatUtilPct(soilUtil.K2O)}))</div>
+                                    <div>CaO = max(0, (K_Ca × Врожай) − (CaO_ґрунт × 3 × {formatUtilPct(soilUtil.CaO)}))</div>
+                                    <div>MgO = max(0, (K_Mg × Врожай) − (MgO_ґрунт × 3 × {formatUtilPct(soilUtil.MgO)}))</div>
                                 </div>
                                 <p className="text-slate-600 leading-relaxed">
                                     {lang === 'uk'
-                                        ? `N_mineralization — мінералізація азоту з ґрунту за сезон (за замовчуванням ${DEFAULT_NITROGEN_MINERALIZATION} кг/га д.р., змінюється індивідуально для кожної культури у вкладці «Культури та коефіцієнти»).`
-                                        : lang === 'es'
-                                            ? `N_mineralization es la mineralización estacional de nitrógeno del suelo (${DEFAULT_NITROGEN_MINERALIZATION} kg/ha i.a. por defecto, editable por cultivo).`
-                                            : `N_mineralization is seasonal soil nitrogen mineralization (default ${DEFAULT_NITROGEN_MINERALIZATION} kg/ha a.i., customizable per crop in the Crops tab).`}
+                                        ? `Запаси елемента в орному шарі ґрунту (0–25 см) обчислюються як вміст (мг/кг) × 3 (кг/га) з урахуванням коефіцієнта засвоєння з ґрунту (налаштовується кнопкою «Засвоєння з ґрунту» у налаштуваннях). N_мінер — сезонна мінералізація азоту (за замовчуванням ${DEFAULT_NITROGEN_MINERALIZATION} кг/га, редагується для кожної культури).`
+                                        : `Topsoil reserves are calculated as soil test (mg/kg) × 3 (kg/ha) multiplied by the seasonal soil uptake percentage (configurable in Settings). N_miner is seasonal soil nitrogen mineralization (default ${DEFAULT_NITROGEN_MINERALIZATION} kg/ha, editable per crop).`}
                                 </p>
                             </div>
 
@@ -1922,24 +2083,24 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                     </li>
                                     <li>
                                         {lang === 'uk'
-                                            ? 'Стартове добриво автоматично покриває задану частку K₂O (за замовчуванням 50%): Норма = (Потреба_K₂O × %_комп / %_K_добрива).'
+                                            ? 'Стартове добриво автоматично розраховується за K₂O (за замовчуванням 50% від потреби фертигації + непокритий дефіцит K₂O з основного): Норма = round((Ціль_K₂O / %_K_добрива) × 100).'
                                             : lang === 'es'
-                                                ? 'El fertilizante de arranque cubre por defecto el 50% de la necesidad de K₂O y recalcula CaO y MgO según el K₂O restante.'
-                                                : 'Starter fertilizer defaults to covering 50% of K₂O need: Rate = (K₂O_need × comp% / K_content%).'}
+                                                ? 'El fertilizante de arranque se calcula por K₂O (50% por defecto de la fertirrigación + déficit de K₂O de fondo).'
+                                                : 'Starter fertilizer auto-calculates by K₂O (default 50% of fertigation K₂O + uncovered basic K₂O deficit): Rate = round((Target_K₂O / K_content%) × 100).'}
                                     </li>
                                     <li>
                                         {lang === 'uk'
-                                            ? 'Після стартового внесення залишкова потреба CaO та MgO перераховується від залишку K₂O мінус внесені CaO і MgO зі стартового добрива.'
+                                            ? 'Усі елементи, внесені в основному та стартовому етапах, віднімаються від загальної потреби перед розрахунком фертигації; непокритий дефіцит CaO та MgO переноситься на фертигацію.'
                                             : lang === 'es'
-                                                ? 'Después del arranque, CaO y MgO se recalculan a partir del K₂O restante menos lo aportado por el arranque.'
-                                                : 'After starter deduction, remaining CaO and MgO are recalculated from remaining K₂O minus starter CaO/MgO.'}
+                                                ? 'Todos los nutrientes del fondo y arranque se descuentan antes de la fertirrigación; los déficits de CaO y MgO se transfieren a la fertirrigación.'
+                                                : 'All nutrients from basic and starter stages are subtracted before fertigation; any uncovered CaO and MgO deficit transfers to fertigation.'}
                                     </li>
                                     <li>
                                         {lang === 'uk'
-                                            ? 'Нітрат кальцію (26% CaO) додатково містить 15.5% N. Цей азот віднімається від загальної потреби N перед розрахунком селітри (34%) чи карбаміду (46%).'
+                                            ? 'Нітрат кальцію (26% CaO) містить 15.5% N, а калійна селітра (46% K₂O) — 13.5% N. Цей супутній азот автоматично віднімається перед розрахунком аміачної селітри (34%) чи карбаміду (46%).'
                                             : lang === 'es'
-                                                ? 'El nitrato de calcio (26% CaO) aporta 15.5% de N, que se descuenta antes de calcular nitrato de amonio (34%) o urea (46%).'
-                                                : 'Calcium nitrate (26% CaO) supplies 15.5% N, which is deducted from N need before calculating ammonium nitrate (34%) or urea (46%).'}
+                                                ? 'El nitrato de calcio aporta 15.5% N y el nitrato de potasio 13.5% N; ambos se descuentan antes de calcular nitrato de amonio (34%) o urea (46%).'
+                                                : 'Calcium nitrate supplies 15.5% N and potassium nitrate supplies 13.5% N; both are automatically deducted before calculating ammonium nitrate (34%) or urea (46%).'}
                                     </li>
                                 </ul>
                             </div>
@@ -2040,7 +2201,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                         {/* Amendments */}
                         <section className="space-y-2.5">
                             <h3 className="text-base font-bold text-slate-900">{t('refAmendmentsTitle', lang)}</h3>
-                            <div className="border border-slate-200 rounded-lg overflow-hidden">
+                            <div className="border border-slate-200 rounded-lg overflow-x-auto">
                                 <table className="min-w-full text-sm">
                                     <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                                         <tr>
@@ -2051,12 +2212,26 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                     </thead>
                                     <tbody className="divide-y divide-slate-200 tabular-nums">
                                         {AMENDMENTS.map((amend) => {
-                                            const effect = AMENDMENT_EFFECTS[amend.value as keyof typeof AMENDMENT_EFFECTS];
+                                            const effect = AMENDMENT_EFFECTS[amend.value];
+                                            const availCa = Math.round(effect.calcium * effect.calciumUtilization);
+                                            const availMg = Math.round(effect.magnesium * effect.magnesiumUtilization);
+                                            const caPct = Math.round(effect.calciumUtilization * 100);
+                                            const mgPct = Math.round(effect.magnesiumUtilization * 100);
                                             return (
                                                 <tr key={amend.value} className="hover:bg-slate-50">
                                                     <td className="py-2.5 px-4 font-medium text-slate-800">{amend.label[lang]}</td>
-                                                    <td className="py-2.5 px-4 text-right font-semibold text-slate-700">+{effect.calcium} kg</td>
-                                                    <td className="py-2.5 px-4 text-right font-semibold text-slate-700">+{effect.magnesium} kg</td>
+                                                    <td className="py-2.5 px-4 text-right">
+                                                        <span className="font-semibold text-emerald-700">+{availCa} {lang === 'uk' ? 'кг' : 'kg'}</span>
+                                                        <span className="block text-[11px] text-slate-500">
+                                                            {effect.calcium} {lang === 'uk' ? 'кг' : 'kg'} × {caPct}%
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-2.5 px-4 text-right">
+                                                        <span className="font-semibold text-emerald-700">+{availMg} {lang === 'uk' ? 'кг' : 'kg'}</span>
+                                                        <span className="block text-[11px] text-slate-500">
+                                                            {effect.magnesium} {lang === 'uk' ? 'кг' : 'kg'} × {mgPct}%
+                                                        </span>
+                                                    </td>
                                                 </tr>
                                             );
                                         })}

@@ -18,7 +18,6 @@ import type {
 } from '../types';
 import {
   AMENDMENTS,
-  AMENDMENT_EFFECTS,
   SIMPLE_FERTILIZERS,
 } from '../constants';
 import {
@@ -37,11 +36,13 @@ import {
 import { DEFAULT_FARM_ID, loadFarmStock } from '../utils/farmProfiles';
 import { calculateNutrientNeeds } from '../utils/nutrientCalculations';
 import {
+  calculateAmendmentSuppliedNutrients,
   calculateBasicCarryoverToStarter,
   calculateBasicComplexAutoRate,
   calculateFertigationPlan,
   calculateNonIrrigatedNitrogenPlan,
   calculateStarterFertilizerAutoRate,
+  getEffectiveAmendmentRateTons,
   isNonIrrigatedTopdressingCrop,
   subtractBasicSuppliedFromFertigationNeeds,
   type SuppliedNutrients,
@@ -330,9 +331,9 @@ export function extractSystemBreakdown(
   // 1. Soil Amendment + Basic Application
   let displayNeeds = results.basic.map((n) => ({ ...n }));
   if ((showBasic || Boolean(effectiveAmendmentKey)) && effectiveAmendmentKey && needsAmendment) {
-    const eff = AMENDMENT_EFFECTS[effectiveAmendmentKey as keyof typeof AMENDMENT_EFFECTS];
-    const amendRateTons = Math.round((7 - phVal) * 5);
-    const amendRateKg = amendRateTons * 1000;
+    const amendRateTons = getEffectiveAmendmentRateTons(formData);
+    const amendSupplied = calculateAmendmentSuppliedNutrients(effectiveAmendmentKey, amendRateTons);
+    const amendRateKg = Math.round(amendRateTons * 1000);
     const amendLabel =
       AMENDMENTS.find((a) => a.value === effectiveAmendmentKey)?.label[lang] ||
       effectiveAmendmentKey;
@@ -346,18 +347,18 @@ export function extractSystemBreakdown(
         rateKgPerHa: amendRateKg,
         note: `pH ${phVal.toFixed(1)} → норма ${amendRateTons} т/га`,
       });
-      if (eff) {
-        suppliedActive.CaO += eff.calcium * amendRateTons;
-        suppliedActive.MgO += eff.magnesium * amendRateTons;
+      if (amendSupplied.CaO > 0 || amendSupplied.MgO > 0) {
+        suppliedActive.CaO += amendSupplied.CaO;
+        suppliedActive.MgO += amendSupplied.MgO;
       }
     }
-    if (showBasic && eff) {
+    if (showBasic && (amendSupplied.CaO > 0 || amendSupplied.MgO > 0)) {
       displayNeeds = displayNeeds.map((need) => {
         if (need.element === 'CaO') {
-          return { ...need, norm: Math.round(Math.max(0, need.norm - eff.calcium * amendRateTons)) };
+          return { ...need, norm: Math.round(Math.max(0, need.norm - amendSupplied.CaO)) };
         }
         if (need.element === 'MgO') {
-          return { ...need, norm: Math.round(Math.max(0, need.norm - eff.magnesium * amendRateTons)) };
+          return { ...need, norm: Math.round(Math.max(0, need.norm - amendSupplied.MgO)) };
         }
         return need;
       });

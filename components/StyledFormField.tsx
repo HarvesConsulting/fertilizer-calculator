@@ -15,6 +15,7 @@ interface StyledFormFieldProps {
     disabled?: boolean;
     tooltipText?: string;
     required?: boolean;
+    hasError?: boolean;
 }
 
 export const StyledFormField: React.FC<StyledFormFieldProps> = ({
@@ -30,6 +31,7 @@ export const StyledFormField: React.FC<StyledFormFieldProps> = ({
     disabled = false,
     tooltipText,
     required = true,
+    hasError = false,
 }) => {
     return (
         <div className="relative group">
@@ -39,11 +41,17 @@ export const StyledFormField: React.FC<StyledFormFieldProps> = ({
                 name={name}
                 value={value}
                 onChange={onChange}
+                onWheel={type === 'number' ? (e) => e.currentTarget.blur() : undefined}
                 step={step}
                 min={min}
                 max={max}
                 disabled={disabled}
-                className="block w-full px-4 py-3 text-slate-900 bg-slate-50 border border-slate-300 rounded-lg appearance-none focus:outline-none focus:ring-0 focus:border-emerald-600 peer disabled:bg-slate-200 disabled:cursor-not-allowed disabled:text-slate-500"
+                aria-invalid={hasError || undefined}
+                className={`block w-full px-4 py-3 text-slate-900 border rounded-lg appearance-none focus:outline-none focus:ring-0 peer disabled:bg-slate-200 disabled:cursor-not-allowed disabled:text-slate-500 transition-colors ${
+                    hasError
+                        ? 'bg-rose-50/40 border-rose-400 focus:border-rose-600'
+                        : 'bg-slate-50 border-slate-300 focus:border-emerald-600'
+                }`}
                 placeholder=" "
                 required={required}
             />

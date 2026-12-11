@@ -6,7 +6,7 @@ import type {
     ComplexFertilizer,
     FertilizerCatalogItem,
 } from '../types';
-import { AMENDMENTS, SIMPLE_FERTILIZERS, AMENDMENT_EFFECTS } from '../constants';
+import { AMENDMENTS, SIMPLE_FERTILIZERS } from '../constants';
 import { Language, t } from '../i18n';
 import { loadCatalogFromStorage } from '../data/fertilizerDatabases';
 import {
@@ -14,7 +14,12 @@ import {
     findMatchingCatalogFertilizer,
 } from '../utils/catalogStorage';
 import { AddCatalogFertilizerModal } from './AddCatalogFertilizerModal';
-import { calculateBasicComplexAutoRate } from '../utils/fertigationCalculator';
+import {
+    calculateAmendmentSuppliedNutrients,
+    calculateBasicComplexAutoRate,
+    getAutoAmendmentRateTons,
+    getEffectiveAmendmentRateTons,
+} from '../utils/fertigationCalculator';
 
 interface BasicApplicationCalculatorProps {
     needs: NutrientNeeds[];
@@ -23,6 +28,7 @@ interface BasicApplicationCalculatorProps {
     onSelectionsChange: React.Dispatch<React.SetStateAction<BasicFertilizerSelections>>;
     amendment: string;
     onAmendmentChange: React.Dispatch<React.SetStateAction<string>>;
+    onAmendmentRateChange?: (rate: string | undefined) => void;
     complexFertilizer: ComplexFertilizer;
     onComplexFertilizerChange: React.Dispatch<React.SetStateAction<ComplexFertilizer>>;
     readOnly?: boolean;
@@ -59,6 +65,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
     onSelectionsChange,
     amendment,
     onAmendmentChange,
+    onAmendmentRateChange,
     complexFertilizer,
     onComplexFertilizerChange,
     readOnly = false,
@@ -88,7 +95,10 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
 
     const phVal = parseFloat(formData.ph || '7.0');
     const needsAmendment = !isNaN(phVal) && phVal <= 6.8;
-    const amendmentRateTons = needsAmendment ? Math.round((7 - phVal) * 5) : 0;
+    const autoAmendmentRateTons = getAutoAmendmentRateTons(formData.ph);
+    const hasManualAmendmentRate =
+        formData.amendmentRate !== undefined && formData.amendmentRate.trim() !== '';
+    const amendmentRateTons = getEffectiveAmendmentRateTons(formData);
 
     // Catalog filters
     const complexCatalogOptions = useMemo(
@@ -154,17 +164,12 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
         (parseFloat(complexFertilizer.cao || '0') || 0) > 0 ||
         (parseFloat(complexFertilizer.mg || '0') || 0) > 0;
 
-    // Amendment contribution
+    // Amendment contribution (accounting for first-year CaO/MgO utilization coefficients)
     const amendmentEffect = useMemo(() => {
         if (!amendment || !needsAmendment || amendmentRateTons <= 0) {
-            return { CaO: 0, MgO: 0 };
+            return { CaO: 0, MgO: 0, totalCaO: 0, totalMgO: 0, caUtilizationPct: 0, mgUtilizationPct: 0 };
         }
-        const eff = AMENDMENT_EFFECTS[amendment as keyof typeof AMENDMENT_EFFECTS];
-        if (!eff) return { CaO: 0, MgO: 0 };
-        return {
-            CaO: eff.calcium * amendmentRateTons,
-            MgO: eff.magnesium * amendmentRateTons,
-        };
+        return calculateAmendmentSuppliedNutrients(amendment, amendmentRateTons);
     }, [amendment, needsAmendment, amendmentRateTons]);
 
     // Soil needs after amendment (used to auto-calculate complex basic fertilizer rate)
@@ -577,6 +582,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
     const handleClearBasic = () => {
         onSelectionsChange({});
         onAmendmentChange('');
+        onAmendmentRateChange?.(undefined);
         onComplexFertilizerChange({
             n: '',
             p2o5: '',
@@ -626,9 +632,9 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
             {/* 1. Soil Amendment (only when pH <= 6.8) */}
             {needsAmendment && (
                 <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                        <div className="space-y-0.5">
-                            <div className="flex items-center gap-2 text-sm font-bold text-amber-900">
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                        <div className="space-y-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-bold text-amber-900">
                                 <span>
                                     {loc === 'uk'
                                         ? 'Меліорація ґрунту'
@@ -637,27 +643,38 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                           : 'Soil Amendment'}
                                 </span>
                                 <span className="text-xs font-medium text-amber-700 tabular-nums">
-                                    · pH {phVal.toFixed(1)} → орієнтовна норма {amendmentRateTons} т/га
+                                    · pH {phVal.toFixed(1)} →{' '}
+                                    {loc === 'uk' ? 'орієнтовна норма' : 'suggested rate'}{' '}
+                                    {autoAmendmentRateTons} {loc === 'uk' ? 'т/га' : 't/ha'}
                                 </span>
                             </div>
-                            {amendment && (amendmentEffect.CaO > 0 || amendmentEffect.MgO > 0) && (
+                            {amendment && amendmentRateTons > 0 && (amendmentEffect.CaO > 0 || amendmentEffect.MgO > 0) && (
                                 <p className="text-xs text-amber-800 tabular-nums">
-                                    {loc === 'uk' ? 'Додатково внесе:' : 'Supplies:'}{' '}
-                                    {amendmentEffect.CaO > 0 && <strong>CaO {Math.round(amendmentEffect.CaO)} кг/га</strong>}
+                                    {loc === 'uk' ? 'Доступно (з урахуванням Квик):' : 'Available (with util. coeff.):'}{' '}
+                                    {amendmentEffect.CaO > 0 && (
+                                        <strong>
+                                            CaO {Math.round(amendmentEffect.CaO)} кг/га ({amendmentEffect.caUtilizationPct}%)
+                                        </strong>
+                                    )}
                                     {amendmentEffect.CaO > 0 && amendmentEffect.MgO > 0 && ' · '}
-                                    {amendmentEffect.MgO > 0 && <strong>MgO {Math.round(amendmentEffect.MgO)} кг/га</strong>}
+                                    {amendmentEffect.MgO > 0 && (
+                                        <strong>
+                                            MgO {Math.round(amendmentEffect.MgO)} кг/га ({amendmentEffect.mgUtilizationPct}%)
+                                        </strong>
+                                    )}
                                     {' · '}
                                     {loc === 'uk' ? 'Всього на поле:' : 'Field total:'}{' '}
-                                    <strong>{formatNum(amendmentRateTons * fieldArea, 1)} т</strong>
+                                    <strong>{formatNum(amendmentRateTons * fieldArea, 2)} т</strong>
                                 </p>
                             )}
                         </div>
-                        <div className="w-full md:w-64 shrink-0">
+
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
                             <select
                                 value={amendment}
                                 onChange={(e) => onAmendmentChange(e.target.value)}
                                 disabled={readOnly}
-                                className="w-full px-3 py-2 text-sm bg-white border border-amber-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:bg-slate-100"
+                                className="w-full sm:w-56 px-3 py-2 text-sm bg-white border border-amber-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:bg-slate-100"
                             >
                                 <option value="">
                                     {loc === 'uk' ? '— Не вносити меліорант —' : '— No amendment —'}
@@ -668,6 +685,64 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                     </option>
                                 ))}
                             </select>
+
+                            {amendment && (
+                                <div className="flex items-center gap-1.5">
+                                    <div className="relative flex items-center">
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            max="50"
+                                            step="0.1"
+                                            disabled={readOnly || !onAmendmentRateChange}
+                                            value={
+                                                formData.amendmentRate !== undefined
+                                                    ? formData.amendmentRate
+                                                    : String(autoAmendmentRateTons)
+                                            }
+                                            onChange={(e) => {
+                                                const raw = e.target.value;
+                                                if (raw === '') {
+                                                    onAmendmentRateChange?.('');
+                                                    return;
+                                                }
+                                                const parsed = parseFloat(raw);
+                                                if (!isNaN(parsed) && parsed < 0) return;
+                                                onAmendmentRateChange?.(raw);
+                                            }}
+                                            onBlur={() => {
+                                                if (formData.amendmentRate !== undefined && formData.amendmentRate.trim() === '') {
+                                                    onAmendmentRateChange?.(undefined);
+                                                }
+                                            }}
+                                            placeholder={String(autoAmendmentRateTons)}
+                                            aria-label={loc === 'uk' ? 'Норма меліоранту, т/га' : 'Amendment rate, t/ha'}
+                                            className={`w-28 pl-3 pr-11 py-2 text-sm font-semibold text-right tabular-nums bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:bg-slate-100 ${
+                                                hasManualAmendmentRate
+                                                    ? 'border-amber-500 text-amber-950'
+                                                    : 'border-amber-300 text-slate-900'
+                                            }`}
+                                        />
+                                        <span className="pointer-events-none absolute right-2.5 text-xs font-medium text-slate-500">
+                                            {loc === 'uk' ? 'т/га' : 't/ha'}
+                                        </span>
+                                    </div>
+                                    {!readOnly && hasManualAmendmentRate && onAmendmentRateChange && (
+                                        <button
+                                            type="button"
+                                            onClick={() => onAmendmentRateChange(undefined)}
+                                            title={
+                                                loc === 'uk'
+                                                    ? `Повернути автонорму (${autoAmendmentRateTons} т/га)`
+                                                    : `Reset to auto rate (${autoAmendmentRateTons} t/ha)`
+                                            }
+                                            className="px-2.5 py-2 text-xs font-semibold text-amber-800 bg-white hover:bg-amber-100 border border-amber-300 rounded-lg transition-colors whitespace-nowrap"
+                                        >
+                                            {loc === 'uk' ? 'Авто' : 'Auto'}
+                                        </button>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>

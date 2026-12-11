@@ -1,13 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { getEffectiveBaseCultureParams, getEffectiveCultures } from '../utils/cropReferenceStorage';
+import React, { useEffect, useState } from 'react';
 import { Language, t } from '../i18n';
 import {
-  DEFAULT_CALCIUM_FACTOR,
-  DEFAULT_FERTIGATION_RATIO_SETTINGS,
-  DEFAULT_MAGNESIUM_FACTOR,
-  type CropRatioOverride,
+  DEFAULT_SOIL_UTILIZATION,
+  getEffectiveSoilUtilization,
   type FertigationRatioSettings,
+  type SoilUtilizationSettings,
 } from '../utils/fertigationSettings';
+import {
+  DEFAULT_NITROGEN_MINERALIZATION,
+  getEffectiveBaseCultureParams,
+} from '../utils/cropReferenceStorage';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -17,17 +19,84 @@ interface SettingsModalProps {
   lang: Language;
 }
 
-const formatExampleValue = (factor: number) => {
-  const val = Math.round(100 * factor * 10) / 10;
-  return Number.isInteger(val) ? String(val) : val.toFixed(1);
-};
+type ElementKey = keyof SoilUtilizationSettings;
 
-function parseFactor(raw: string, fallback: number): number {
+const ELEMENT_META: {
+  key: ElementKey;
+  symbol: string;
+  label: { uk: string; en: string; es: string };
+  hint: { uk: string; en: string; es: string };
+  exampleSoilMgKg: number;
+}[] = [
+  {
+    key: 'N',
+    symbol: 'N',
+    label: { uk: 'Азот (N)', en: 'Nitrogen (N)', es: 'Nitrógeno (N)' },
+    hint: {
+      uk: 'Мінеральний азот у ґрунті засвоюється повністю (+ мінералізація)',
+      en: 'Mineral soil N is fully available (+ seasonal mineralization)',
+      es: 'El N mineral del suelo es totalmente disponible (+ mineralización)',
+    },
+    exampleSoilMgKg: 5,
+  },
+  {
+    key: 'P2O5',
+    symbol: 'P₂O₅',
+    label: { uk: 'Фосфор (P₂O₅)', en: 'Phosphorus (P₂O₅)', es: 'Fósforo (P₂O₅)' },
+    hint: {
+      uk: 'Типове засвоєння рухомого фосфору з ґрунту за сезон: 10–20%',
+      en: 'Typical seasonal uptake of available soil P: 10–20%',
+      es: 'Aprovechamiento estacional típico de P del suelo: 10–20%',
+    },
+    exampleSoilMgKg: 50,
+  },
+  {
+    key: 'K2O',
+    symbol: 'K₂O',
+    label: { uk: 'Калій (K₂O)', en: 'Potassium (K₂O)', es: 'Potasio (K₂O)' },
+    hint: {
+      uk: 'Типове засвоєння обмінного калію з ґрунту за сезон: 20–40%',
+      en: 'Typical seasonal uptake of exchangeable soil K: 20–40%',
+      es: 'Aprovechamiento estacional típico de K del suelo: 20–40%',
+    },
+    exampleSoilMgKg: 100,
+  },
+  {
+    key: 'CaO',
+    symbol: 'CaO',
+    label: { uk: 'Кальцій (CaO)', en: 'Calcium (CaO)', es: 'Calcio (CaO)' },
+    hint: {
+      uk: 'Частка обмінного кальцію, доступна кореневій системі за сезон: 1–5%',
+      en: 'Fraction of exchangeable soil Ca accessible in one season: 1–5%',
+      es: 'Fracción de Ca intercambiable disponible por ciclo: 1–5%',
+    },
+    exampleSoilMgKg: 2000,
+  },
+  {
+    key: 'MgO',
+    symbol: 'MgO',
+    label: { uk: 'Магній (MgO)', en: 'Magnesium (MgO)', es: 'Magnesio (MgO)' },
+    hint: {
+      uk: 'Частка обмінного магнію, доступна за сезон: 8–15%',
+      en: 'Fraction of exchangeable soil Mg accessible in one season: 8–15%',
+      es: 'Fracción de Mg intercambiable disponible por ciclo: 8–15%',
+    },
+    exampleSoilMgKg: 100,
+  },
+];
+
+function pctToString(fraction: number): string {
+  const pct = Math.round(fraction * 10000) / 100;
+  return String(pct);
+}
+
+function parsePctToFraction(raw: string, fallbackFraction: number): number {
   const normalized = raw.trim().replace(',', '.');
-  if (!normalized) return fallback;
+  if (!normalized) return fallbackFraction;
   const parsed = parseFloat(normalized);
-  if (!Number.isFinite(parsed) || parsed < 0) return fallback;
-  return Math.round(parsed * 1000) / 1000;
+  if (!Number.isFinite(parsed) || parsed < 0) return fallbackFraction;
+  const clampedPct = Math.min(100, Math.max(0, parsed));
+  return Math.round((clampedPct / 100) * 10000) / 10000;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -37,36 +106,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSave,
   lang,
 }) => {
-  const [mode, setMode] = useState<'global' | 'per_crop'>(settings.mode);
-  const [globalCaInput, setGlobalCaInput] = useState<string>(String(settings.globalCalciumFactor));
-  const [globalMgInput, setGlobalMgInput] = useState<string>(String(settings.globalMagnesiumFactor));
-  const [perCropInputs, setPerCropInputs] = useState<Record<string, { ca: string; mg: string }>>({});
-  const [batchCa, setBatchCa] = useState<string>(String(settings.globalCalciumFactor));
-  const [batchMg, setBatchMg] = useState<string>(String(settings.globalMagnesiumFactor));
+  const loc: 'uk' | 'en' | 'es' = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
 
-  const effectiveCultures = useMemo(() => (isOpen ? getEffectiveCultures() : []), [isOpen]);
-
-  const buildPerCropInputs = (src: FertigationRatioSettings) => {
-    const map: Record<string, { ca: string; mg: string }> = {};
-    getEffectiveCultures().forEach(crop => {
-      const base = getEffectiveBaseCultureParams(crop.key);
-      const ov = src.perCrop[crop.key];
-      map[crop.key] = {
-        ca: String(ov?.calciumFactor ?? base?.calciumFactor ?? DEFAULT_CALCIUM_FACTOR),
-        mg: String(ov?.magnesiumFactor ?? base?.magnesiumFactor ?? DEFAULT_MAGNESIUM_FACTOR),
-      };
-    });
-    return map;
-  };
+  const [inputs, setInputs] = useState<Record<ElementKey, string>>(() => {
+    const util = getEffectiveSoilUtilization(settings);
+    return {
+      N: pctToString(util.N),
+      P2O5: pctToString(util.P2O5),
+      K2O: pctToString(util.K2O),
+      CaO: pctToString(util.CaO),
+      MgO: pctToString(util.MgO),
+    };
+  });
 
   useEffect(() => {
     if (isOpen) {
-      setMode(settings.mode);
-      setGlobalCaInput(String(settings.globalCalciumFactor));
-      setGlobalMgInput(String(settings.globalMagnesiumFactor));
-      setPerCropInputs(buildPerCropInputs(settings));
-      setBatchCa(String(settings.globalCalciumFactor));
-      setBatchMg(String(settings.globalMagnesiumFactor));
+      const util = getEffectiveSoilUtilization(settings);
+      setInputs({
+        N: pctToString(util.N),
+        P2O5: pctToString(util.P2O5),
+        K2O: pctToString(util.K2O),
+        CaO: pctToString(util.CaO),
+        MgO: pctToString(util.MgO),
+      });
     }
   }, [isOpen, settings]);
 
@@ -81,72 +143,89 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   if (!isOpen) return null;
 
-  const globalCaNum = parseFactor(globalCaInput, DEFAULT_CALCIUM_FACTOR);
-  const globalMgNum = parseFactor(globalMgInput, DEFAULT_MAGNESIUM_FACTOR);
+  const currentUtil: SoilUtilizationSettings = {
+    N: parsePctToFraction(inputs.N, DEFAULT_SOIL_UTILIZATION.N),
+    P2O5: parsePctToFraction(inputs.P2O5, DEFAULT_SOIL_UTILIZATION.P2O5),
+    K2O: parsePctToFraction(inputs.K2O, DEFAULT_SOIL_UTILIZATION.K2O),
+    CaO: parsePctToFraction(inputs.CaO, DEFAULT_SOIL_UTILIZATION.CaO),
+    MgO: parsePctToFraction(inputs.MgO, DEFAULT_SOIL_UTILIZATION.MgO),
+  };
 
-  const handlePerCropInputChange = (cropKey: string, field: 'ca' | 'mg', value: string) => {
-    setPerCropInputs(prev => {
-      const base = getEffectiveBaseCultureParams(cropKey);
-      const current = prev[cropKey] || {
-        ca: String(base?.calciumFactor ?? DEFAULT_CALCIUM_FACTOR),
-        mg: String(base?.magnesiumFactor ?? DEFAULT_MAGNESIUM_FACTOR),
-      };
-      return {
-        ...prev,
-        [cropKey]: {
-          ...current,
-          [field]: value,
-        },
-      };
+  const applyAgronomicPreset = () => {
+    setInputs({
+      N: pctToString(DEFAULT_SOIL_UTILIZATION.N),
+      P2O5: pctToString(DEFAULT_SOIL_UTILIZATION.P2O5),
+      K2O: pctToString(DEFAULT_SOIL_UTILIZATION.K2O),
+      CaO: pctToString(DEFAULT_SOIL_UTILIZATION.CaO),
+      MgO: pctToString(DEFAULT_SOIL_UTILIZATION.MgO),
     });
   };
 
-  const handleApplyBatchToAll = () => {
-    const caVal = parseFactor(batchCa, DEFAULT_CALCIUM_FACTOR);
-    const mgVal = parseFactor(batchMg, DEFAULT_MAGNESIUM_FACTOR);
-    const nextMap: Record<string, { ca: string; mg: string }> = {};
-    effectiveCultures.forEach(c => {
-      nextMap[c.key] = { ca: String(caVal), mg: String(mgVal) };
+  const applyDirectPreset = () => {
+    setInputs({
+      N: '100',
+      P2O5: '100',
+      K2O: '100',
+      CaO: '100',
+      MgO: '100',
     });
-    setPerCropInputs(nextMap);
-    setGlobalCaInput(String(caVal));
-    setGlobalMgInput(String(mgVal));
-  };
-
-  const handleResetDefaults = () => {
-    setMode(DEFAULT_FERTIGATION_RATIO_SETTINGS.mode);
-    setGlobalCaInput(String(DEFAULT_CALCIUM_FACTOR));
-    setGlobalMgInput(String(DEFAULT_MAGNESIUM_FACTOR));
-    setPerCropInputs(buildPerCropInputs(DEFAULT_FERTIGATION_RATIO_SETTINGS));
-    setBatchCa(String(DEFAULT_CALCIUM_FACTOR));
-    setBatchMg(String(DEFAULT_MAGNESIUM_FACTOR));
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const nextPerCrop: Record<string, CropRatioOverride> = {};
-    effectiveCultures.forEach(crop => {
-      const base = getEffectiveBaseCultureParams(crop.key);
-      const raw = perCropInputs[crop.key];
-      const ca = parseFactor(raw?.ca ?? '', base?.calciumFactor ?? DEFAULT_CALCIUM_FACTOR);
-      const mg = parseFactor(raw?.mg ?? '', base?.magnesiumFactor ?? DEFAULT_MAGNESIUM_FACTOR);
-      if (
-        !base ||
-        ca !== base.calciumFactor ||
-        mg !== base.magnesiumFactor
-      ) {
-        nextPerCrop[crop.key] = { calciumFactor: ca, magnesiumFactor: mg };
-      }
-    });
-
     onSave({
-      mode,
-      globalCalciumFactor: globalCaNum,
-      globalMagnesiumFactor: globalMgNum,
-      perCrop: nextPerCrop,
+      ...settings,
+      soilUtilization: currentUtil,
     });
     onClose();
   };
+
+  // Live worked example: Open-field Tomato, 100 t/ha
+  const tomato = getEffectiveBaseCultureParams('Томат');
+  const exYield = 100;
+  const exMinN = tomato?.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION;
+  const exampleRows = ELEMENT_META.map((meta) => {
+    const removalFactor =
+      meta.key === 'N'
+        ? (tomato?.nitrogenFactor ?? 2.85)
+        : meta.key === 'P2O5'
+          ? (tomato?.phosphorusFactor ?? 1.0)
+          : meta.key === 'K2O'
+            ? (tomato?.potassiumFactor ?? 4.6)
+            : meta.key === 'CaO'
+              ? (tomato?.calciumRemovalFactor ?? 2.6)
+              : (tomato?.magnesiumRemovalFactor ?? 0.65);
+
+    const cropRemoval = Math.round(removalFactor * exYield);
+    const soilTotal = meta.exampleSoilMgKg * 3;
+    const soilUsed = Math.round(soilTotal * currentUtil[meta.key] * 10) / 10;
+    const extraN = meta.key === 'N' ? exMinN : 0;
+    const netNeed = Math.round(Math.max(0, cropRemoval - soilUsed - extraN));
+
+    return {
+      ...meta,
+      removalFactor,
+      cropRemoval,
+      soilTotal,
+      soilUsed,
+      extraN,
+      netNeed,
+    };
+  });
+
+  const isAgronomicActive =
+    Math.abs(currentUtil.N - DEFAULT_SOIL_UTILIZATION.N) < 0.0001 &&
+    Math.abs(currentUtil.P2O5 - DEFAULT_SOIL_UTILIZATION.P2O5) < 0.0001 &&
+    Math.abs(currentUtil.K2O - DEFAULT_SOIL_UTILIZATION.K2O) < 0.0001 &&
+    Math.abs(currentUtil.CaO - DEFAULT_SOIL_UTILIZATION.CaO) < 0.0001 &&
+    Math.abs(currentUtil.MgO - DEFAULT_SOIL_UTILIZATION.MgO) < 0.0001;
+
+  const isDirectActive =
+    Math.abs(currentUtil.N - 1) < 0.0001 &&
+    Math.abs(currentUtil.P2O5 - 1) < 0.0001 &&
+    Math.abs(currentUtil.K2O - 1) < 0.0001 &&
+    Math.abs(currentUtil.CaO - 1) < 0.0001 &&
+    Math.abs(currentUtil.MgO - 1) < 0.0001;
 
   return (
     <div
@@ -158,16 +237,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     >
       <form
         onSubmit={handleSubmit}
-        onClick={e => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
         className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
       >
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4">
           <div>
             <h2 id="settings-modal-title" className="text-lg font-bold text-slate-900">
-              {t('settingsTitle', lang)} — {t('settingsRatiosTitle', lang)}
+              {loc === 'uk'
+                ? 'Балансовий розрахунок фертигації — засвоєння з ґрунту'
+                : loc === 'es'
+                  ? 'Balance de fertirrigación — aprovechamiento del suelo'
+                  : 'Fertigation Balance — Soil Reserve Utilization'}
             </h2>
-            <p className="text-xs text-slate-600 mt-0.5">{t('settingsRatiosDesc', lang)}</p>
+            <p className="text-xs text-slate-600 mt-0.5">
+              {loc === 'uk'
+                ? 'Визначає частку ґрунтових запасів (мг/кг × 3 = кг/га в орному шарі), яка віднімається від виносу культури при розрахунку фертигації.'
+                : loc === 'es'
+                  ? 'Define la fracción de reservas del suelo (mg/kg × 3 = kg/ha) que se descuenta de la extracción del cultivo en fertirrigación.'
+                  : 'Sets the fraction of soil reserves (mg/kg × 3 = kg/ha in topsoil) subtracted from crop removal when calculating fertigation.'}
+            </p>
           </div>
           <button
             type="button"
@@ -183,194 +272,161 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Body */}
         <div className="p-6 overflow-y-auto space-y-5 flex-1">
-          {/* Mode Switcher */}
-          <div className="flex flex-wrap gap-2 p-1 bg-slate-100 rounded-xl w-fit">
+          {/* Formula strip */}
+          <div className="px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1">
+            <div className="font-bold">
+              {loc === 'uk'
+                ? 'Формула балансового методу для фертигації:'
+                : loc === 'es'
+                  ? 'Fórmula del método de balance para fertirrigación:'
+                  : 'Balance method formula for fertigation:'}
+            </div>
+            <div className="font-mono text-[11px] sm:text-xs text-emerald-800">
+              {loc === 'uk'
+                ? 'Потреба (кг/га д.р.) = (Коефіцієнт виносу × Плановий врожай) − (Аналіз ґрунту × 3 × % засвоєння)'
+                : 'Need (kg/ha a.i.) = (Removal coeff. × Planned yield) − (Soil test × 3 × % utilization)'}
+            </div>
+            <div className="text-[11px] text-emerald-700">
+              {loc === 'uk'
+                ? 'Для азоту (N) додатково віднімається мінералізація азоту з ґрунту (за замовчуванням 50 кг/га; налаштовується у Довідниках).'
+                : 'For nitrogen (N), soil nitrogen mineralization is also subtracted (default 50 kg/ha; configurable per crop in Reference Guide).'}
+            </div>
+          </div>
+
+          {/* Quick presets */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-slate-600 mr-1">
+              {loc === 'uk' ? 'Пресет:' : 'Preset:'}
+            </span>
             <button
               type="button"
-              onClick={() => setMode('global')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                mode === 'global'
-                  ? 'bg-white text-emerald-700 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+              onClick={applyAgronomicPreset}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                isAgronomicActive
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
               }`}
             >
-              {t('settingsGlobalMode', lang)}
+              {loc === 'uk'
+                ? 'Агрономічні за замовчуванням (100 / 15 / 30 / 2 / 10%)'
+                : 'Agronomic defaults (100 / 15 / 30 / 2 / 10%)'}
             </button>
             <button
               type="button"
-              onClick={() => setMode('per_crop')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                mode === 'per_crop'
-                  ? 'bg-white text-emerald-700 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+              onClick={applyDirectPreset}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                isDirectActive
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
               }`}
             >
-              {t('settingsPerCropMode', lang)}
+              {loc === 'uk'
+                ? 'Пряме віднімання запасів (100% для всіх)'
+                : 'Direct reserve subtraction (100% for all)'}
             </button>
           </div>
 
-          {mode === 'global' ? (
-            <div className="p-5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+          {/* 5-element percentage inputs */}
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+            {ELEMENT_META.map((meta) => (
+              <div
+                key={meta.key}
+                className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between gap-2"
+              >
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {t('settingsPotassiumBase', lang)}
+                  <label
+                    htmlFor={`soil-util-${meta.key}`}
+                    className="block text-xs font-bold text-slate-800 mb-1"
+                  >
+                    {meta.label[loc]}
                   </label>
-                  <div className="px-3 py-2 bg-slate-100 border border-slate-200 rounded-lg text-center text-sm font-bold text-slate-800 tabular-nums">
-                    1
+                  <div className="relative">
+                    <input
+                      id={`soil-util-${meta.key}`}
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.5"
+                      value={inputs[meta.key]}
+                      onChange={(e) =>
+                        setInputs((prev) => ({ ...prev, [meta.key]: e.target.value }))
+                      }
+                      className="w-full pr-7 pl-2.5 py-2 bg-white border border-slate-300 rounded-lg text-center text-sm font-bold text-slate-900 tabular-nums focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+                    />
+                    <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
+                      %
+                    </span>
                   </div>
                 </div>
-                <div>
-                  <label htmlFor="global-ca-factor" className="block text-xs font-semibold text-slate-700 mb-1">
-                    {t('settingsCalciumRatio', lang)}
-                  </label>
-                  <input
-                    id="global-ca-factor"
-                    type="number"
-                    min="0"
-                    max="5"
-                    step="0.01"
-                    value={globalCaInput}
-                    onChange={e => setGlobalCaInput(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-center text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="global-mg-factor" className="block text-xs font-semibold text-slate-700 mb-1">
-                    {t('settingsMagnesiumRatio', lang)}
-                  </label>
-                  <input
-                    id="global-mg-factor"
-                    type="number"
-                    min="0"
-                    max="5"
-                    step="0.01"
-                    value={globalMgInput}
-                    onChange={e => setGlobalMgInput(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-center text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
-                  />
-                </div>
+                <p className="text-[11px] leading-snug text-slate-500">{meta.hint[loc]}</p>
               </div>
-              <div className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3.5 py-2.5 font-medium tabular-nums">
-                {t('settingsRatioExample', lang, {
-                  ca: formatExampleValue(globalCaNum),
-                  mg: formatExampleValue(globalMgNum),
-                })}
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {/* Quick batch apply bar */}
-              <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-wrap items-end gap-3">
-                <div className="text-xs font-semibold text-slate-700 pb-2">
-                  K₂O = 1 :
-                </div>
-                <div className="w-28">
-                  <label htmlFor="batch-ca" className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    {t('settingsCalciumRatio', lang)}
-                  </label>
-                  <input
-                    id="batch-ca"
-                    type="number"
-                    min="0"
-                    max="5"
-                    step="0.01"
-                    value={batchCa}
-                    onChange={e => setBatchCa(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-center text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
-                  />
-                </div>
-                <div className="w-28">
-                  <label htmlFor="batch-mg" className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    {t('settingsMagnesiumRatio', lang)}
-                  </label>
-                  <input
-                    id="batch-mg"
-                    type="number"
-                    min="0"
-                    max="5"
-                    step="0.01"
-                    value={batchMg}
-                    onChange={e => setBatchMg(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-center text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={handleApplyBatchToAll}
-                  className="px-3.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
-                >
-                  {t('settingsApplyAll', lang)}
-                </button>
-              </div>
+            ))}
+          </div>
 
-              {/* Per-crop table */}
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <div className="max-h-80 overflow-y-auto">
-                  <table className="min-w-full text-sm">
-                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 sticky top-0 z-10">
-                      <tr>
-                        <th className="py-2.5 px-4 text-left text-xs font-semibold">{t('settingsCropColumn', lang)}</th>
-                        <th className="py-2.5 px-3 text-center text-xs font-semibold">CaO / K₂O</th>
-                        <th className="py-2.5 px-3 text-center text-xs font-semibold">MgO / K₂O</th>
-                        <th className="py-2.5 px-4 text-right text-xs font-semibold">{t('settingsExampleColumn', lang)}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 tabular-nums">
-                      {effectiveCultures.map(crop => {
-                        const base = getEffectiveBaseCultureParams(crop.key);
-                        const raw = perCropInputs[crop.key] || {
-                          ca: String(base?.calciumFactor ?? DEFAULT_CALCIUM_FACTOR),
-                          mg: String(base?.magnesiumFactor ?? DEFAULT_MAGNESIUM_FACTOR),
-                        };
-                        const caNum = parseFactor(raw.ca, base?.calciumFactor ?? DEFAULT_CALCIUM_FACTOR);
-                        const mgNum = parseFactor(raw.mg, base?.magnesiumFactor ?? DEFAULT_MAGNESIUM_FACTOR);
-                        return (
-                          <tr key={crop.key} className="hover:bg-slate-50/70">
-                            <td className="py-2 px-4 font-medium text-slate-800">{crop.name[lang]}</td>
-                            <td className="py-2 px-3 text-center">
-                              <input
-                                type="number"
-                                min="0"
-                                max="5"
-                                step="0.01"
-                                value={raw.ca}
-                                onChange={e => handlePerCropInputChange(crop.key, 'ca', e.target.value)}
-                                aria-label={`${crop.name[lang]} CaO / K2O`}
-                                className="w-20 px-2 py-1 bg-white border border-slate-300 rounded-md text-center text-sm font-semibold focus:outline-none focus:border-emerald-600"
-                              />
-                            </td>
-                            <td className="py-2 px-3 text-center">
-                              <input
-                                type="number"
-                                min="0"
-                                max="5"
-                                step="0.01"
-                                value={raw.mg}
-                                onChange={e => handlePerCropInputChange(crop.key, 'mg', e.target.value)}
-                                aria-label={`${crop.name[lang]} MgO / K2O`}
-                                className="w-20 px-2 py-1 bg-white border border-slate-300 rounded-md text-center text-sm font-semibold focus:outline-none focus:border-emerald-600"
-                              />
-                            </td>
-                            <td className="py-2 px-4 text-right text-xs text-slate-600">
-                              Ca {formatExampleValue(caNum)} · Mg {formatExampleValue(mgNum)}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+          {/* Live worked example table */}
+          <div className="rounded-xl border border-slate-200 overflow-hidden">
+            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-800">
+                {loc === 'uk'
+                  ? 'Приклад розрахунку: Томат (відкритий ґрунт), 100 т/га'
+                  : 'Worked example: Tomato (open field), 100 t/ha'}
+              </span>
+              <span className="text-[11px] text-slate-500 tabular-nums">
+                {loc === 'uk'
+                  ? `Ґрунт: N=5, P=50, K=100, Ca=2000, Mg=100 мг/кг · N мінер.=${exMinN} кг/га`
+                  : `Soil: N=5, P=50, K=100, Ca=2000, Mg=100 mg/kg · N min.=${exMinN} kg/ha`}
+              </span>
             </div>
-          )}
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-xs tabular-nums">
+                <thead className="bg-white text-slate-500 border-b border-slate-200">
+                  <tr>
+                    <th className="py-2 px-3 text-left font-semibold">
+                      {loc === 'uk' ? 'Елемент' : 'Element'}
+                    </th>
+                    <th className="py-2 px-3 text-right font-semibold">
+                      {loc === 'uk' ? 'Винос (кг/га)' : 'Removal'}
+                    </th>
+                    <th className="py-2 px-3 text-right font-semibold">
+                      {loc === 'uk' ? 'Запас ×3' : 'Soil ×3'}
+                    </th>
+                    <th className="py-2 px-3 text-right font-semibold">
+                      {loc === 'uk' ? 'Доступно з ґрунту' : 'Available'}
+                    </th>
+                    <th className="py-2 px-3 text-right font-semibold text-emerald-700">
+                      {loc === 'uk' ? 'Фертигація (д.р.)' : 'Fertigation (a.i.)'}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {exampleRows.map((row) => (
+                    <tr key={row.key}>
+                      <td className="py-2 px-3 font-bold text-slate-800">
+                        {row.symbol}{' '}
+                        <span className="font-normal text-slate-400">({row.removalFactor} кг/т)</span>
+                      </td>
+                      <td className="py-2 px-3 text-right text-slate-700">{row.cropRemoval}</td>
+                      <td className="py-2 px-3 text-right text-slate-500">{row.soilTotal}</td>
+                      <td className="py-2 px-3 text-right text-slate-700">
+                        −{row.soilUsed}
+                        {row.extraN > 0 ? ` − ${row.extraN}` : ''}
+                      </td>
+                      <td className="py-2 px-3 text-right font-bold text-emerald-700">
+                        {row.netNeed} {loc === 'uk' ? 'кг/га' : 'kg/ha'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
 
         {/* Footer */}
         <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
-            onClick={handleResetDefaults}
+            onClick={applyAgronomicPreset}
             className="text-xs font-semibold text-slate-600 hover:text-slate-900 underline underline-offset-2"
           >
             {t('settingsResetDefaults', lang)}

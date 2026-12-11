@@ -19,36 +19,44 @@ interface SimpleFertilizer {
 
 
 export const CULTURES: Culture[] = [
-    { key: "Томат", name: { uk: "Томат", en: "Tomato", es: "Tomate", pt: "Tomate", fr: "Tomate", kk: "Қызанақ", sw: "Nyanya" } },
-    { key: "Перець", name: { uk: "Перець", en: "Pepper", es: "Pimiento", pt: "Pimentão", fr: "Poivron", kk: "Бұрыш", sw: "Pilipili" } },
+    { key: "Томат", name: { uk: "Томат (відкритий ґрунт)", en: "Tomato (open field)", es: "Tomate (campo abierto)", pt: "Tomate (campo aberto)", fr: "Tomate (plein champ)", kk: "Қызанақ (ашық топырақ)", sw: "Nyanya (shamba wazi)" } },
+    { key: "Томат (тепличний)", name: { uk: "Томат (тепличний / індетермінантний)", en: "Tomato (greenhouse / indeterminate)", es: "Tomate (invernadero / indeterminado)", pt: "Tomate (estufa / indeterminado)", fr: "Tomate (serre / indéterminée)", kk: "Қызанақ (жылыжай)", sw: "Nyanya (chafu)" } },
+    { key: "Огірок", name: { uk: "Огірок (відкритий ґрунт)", en: "Cucumber (open field)", es: "Pepino (campo abierto)", pt: "Pepino (campo aberto)", fr: "Concombre (plein champ)", kk: "Қияр (ашық топырақ)", sw: "Tango (shamba wazi)" } },
+    { key: "Огірок (тепличний)", name: { uk: "Огірок (тепличний)", en: "Cucumber (greenhouse)", es: "Pepino (invernadero)", pt: "Pepino (estufa)", fr: "Concombre (serre)", kk: "Қияр (жылыжай)", sw: "Tango (chafu)" } },
+    { key: "Перець", name: { uk: "Перець солодкий", en: "Sweet Pepper", es: "Pimiento dulce", pt: "Pimentão doce", fr: "Poivron doux", kk: "Тәтті бұрыш", sw: "Pilipili hoho" } },
     { key: "Баклажан", name: { uk: "Баклажан", en: "Eggplant", es: "Berenjena", pt: "Beringela", fr: "Aubergine", kk: "Баклажан", sw: "Biringani" } },
-    { key: "Цибуля ріпчаста", name: { uk: "Цибуля ріпчаста", en: "Onion", es: "Cebolla", pt: "Cebola", fr: "Oignon", kk: "Пияз", sw: "Kitunguu" } },
-    { key: "Огірок", name: { uk: "Огірок", en: "Cucumber", es: "Pepino", pt: "Pepino", fr: "Concombre", kk: "Қияр", sw: "Tango" } },
-    { key: "Кабачок", name: { uk: "Кабачок", en: "Zucchini", es: "Calabacín", pt: "Abobrinha", fr: "Courgette", kk: "Кабачок", sw: "Boga" } },
-    { key: "Кавун", name: { uk: "Кавун", en: "Watermelon", es: "Sandía", pt: "Melancia", fr: "Pastèque", kk: "Қарбыз", sw: "Tikiti maji" } },
-    { key: "Диня", name: { uk: "Диня", en: "Melon", es: "Melón", pt: "Melão", fr: "Melon", kk: "Қауын", sw: "Tikiti" } },
-    { key: "Гарбуз", name: { uk: "Гарбуз", en: "Pumpkin", es: "Calabaza", pt: "Abóbora", fr: "Citrouille", kk: "Асқабақ", sw: "Boga" } },
-    { key: "Капуста білоголова", name: { uk: "Капуста білоголова", en: "White Cabbage", es: "Repollo Blanco", pt: "Repolho Branco", fr: "Chou Blanc", kk: "Ақ қауданди қырыққабат", sw: "Kabeji Nyeupe" } },
+    { key: "Капуста білоголова (ранньостигла)", name: { uk: "Капуста білоголова (ранньостигла)", en: "White Cabbage (early)", es: "Repollo Blanco (temprano)", pt: "Repolho Branco (precoce)", fr: "Chou Blanc (précoce)", kk: "Ақ қауданды қырыққабат (ерте)", sw: "Kabeji Nyeupe (mapema)" } },
+    { key: "Капуста білоголова", name: { uk: "Капуста білоголова (середня/пізня)", en: "White Cabbage (mid/late)", es: "Repollo Blanco (medio/tardío)", pt: "Repolho Branco (médio/tardio)", fr: "Chou Blanc (moyen/tardif)", kk: "Ақ қауданды қырыққабат (орта/кеш)", sw: "Kabeji Nyeupe (kati/marehemu)" } },
     { key: "Капуста цвітна", name: { uk: "Капуста цвітна", en: "Cauliflower", es: "Coliflor", pt: "Couve-flor", fr: "Chou-fleur", kk: "Гүлді қырыққабат", sw: "Koliflawa" } },
     { key: "Капуста броколі", name: { uk: "Капуста броколі", en: "Broccoli", es: "Brócoli", pt: "Brócolis", fr: "Brocoli", kk: "Брокколи", sw: "Brokoli" } },
-    { key: "Капуста кольрабі", name: { uk: "Капуста кольрабі", en: "Kohlrabi", es: "Colinabo", pt: "Couve-rábano", fr: "Chou-rave", kk: "Кольраби", sw: "Kolirabi" } },
-    { key: "Капуста брюссельська", name: { uk: "Капуста брюссельська", en: "Brussels Sprouts", es: "Coles de Bruselas", pt: "Couve de Bruxelas", fr: "Choux de Bruxelles", kk: "Брюссель қырыққабаты", sw: "Chipukizi za Brussels" } },
-    { key: "Капуста кале(кейл)", name: { uk: "Капуста кале(кейл)", en: "Kale", es: "Col rizada", pt: "Couve", fr: "Chou frisé", kk: "Кейл", sw: "Kale" } },
-    { key: "Кукурудза солодка", name: { uk: "Кукурудза солодка", en: "Sweet Corn", es: "Maíz Dulce", pt: "Milho Doce", fr: "Maïs Doux", kk: "Тәтті жүгері", sw: "Mahindi Matamu" } },
-    { key: "Часник", name: { uk: "Часник", en: "Garlic", es: "Ajo", pt: "Alho", fr: "Ail", kk: "Ail", sw: "Kitunguu saumu" } },
+    { key: "Цибуля ріпчаста", name: { uk: "Цибуля ріпчаста", en: "Bulb Onion", es: "Cebolla", pt: "Cebola", fr: "Oignon", kk: "Пияз", sw: "Kitunguu" } },
+    { key: "Цибуля на перо (зелена)", name: { uk: "Цибуля на перо (зелена)", en: "Green / Bunching Onion", es: "Cebolla verde", pt: "Cebolinha", fr: "Oignon vert", kk: "Көк пияз", sw: "Kitunguu cha majani" } },
+    { key: "Часник", name: { uk: "Часник", en: "Garlic", es: "Ajo", pt: "Alho", fr: "Ail", kk: "Сарымсақ", sw: "Kitunguu saumu" } },
     { key: "Морква", name: { uk: "Морква", en: "Carrot", es: "Zanahoria", pt: "Cenoura", fr: "Carotte", kk: "Сәбіз", sw: "Karoti" } },
     { key: "Морква (без поливу)", name: { uk: "Морква (без поливу)", en: "Carrot (no irrigation)", es: "Zanahoria (sin riego)", pt: "Cenoura (sem irrigação)", fr: "Carotte (sans irrigation)", kk: "Сәбіз (суарусыз)", sw: "Karoti (bila umwagiliaji)" } },
     { key: "Буряк столовий", name: { uk: "Буряк столовий", en: "Beetroot", es: "Remolacha", pt: "Beterraba", fr: "Betterave", kk: "Қызылша", sw: "Beetroot" } },
     { key: "Картопля", name: { uk: "Картопля", en: "Potato", es: "Patata", pt: "Batata", fr: "Pomme de terre", kk: "Картоп", sw: "Kiazi" } },
-    { key: "Салат Айсберг", name: { uk: "Салат Айсберг", en: "Iceberg Lettuce", es: "Lechuga Iceberg", pt: "Alface Iceberg", fr: "Laitue Iceberg", kk: "Айсберг салаты", sw: "Saladi ya Iceberg" } },
+    { key: "Кавун", name: { uk: "Кавун", en: "Watermelon", es: "Sandía", pt: "Melancia", fr: "Pastèque", kk: "Қарбыз", sw: "Tikiti maji" } },
+    { key: "Диня", name: { uk: "Диня", en: "Melon", es: "Melón", pt: "Melão", fr: "Melon", kk: "Қауын", sw: "Tikiti" } },
+    { key: "Салат Айсберг", name: { uk: "Салат (листовий / айсберг)", en: "Lettuce (leaf / iceberg)", es: "Lechuga (hoja / iceberg)", pt: "Alface (folha / iceberg)", fr: "Laitue (feuille / iceberg)", kk: "Салат (жапырақты / айсберг)", sw: "Saladi (iceberg)" } },
     { key: "Салат Ромен", name: { uk: "Салат Ромен", en: "Romaine Lettuce", es: "Lechuga Romana", pt: "Alface Romana", fr: "Laitue Romaine", kk: "Ромен салаты", sw: "Saladi ya Romaine" } },
+    { key: "Кабачок", name: { uk: "Кабачок", en: "Zucchini", es: "Calabacín", pt: "Abobrinha", fr: "Courgette", kk: "Кабачок", sw: "Boga" } },
+    { key: "Гарбуз", name: { uk: "Гарбуз", en: "Pumpkin", es: "Calabaza", pt: "Abóbora", fr: "Citrouille", kk: "Асқабақ", sw: "Boga" } },
+    { key: "Капуста кольрабі", name: { uk: "Капуста кольрабі", en: "Kohlrabi", es: "Colinabo", pt: "Couve-rábano", fr: "Chou-rave", kk: "Кольраби", sw: "Kolirabi" } },
+    { key: "Капуста брюссельська", name: { uk: "Капуста брюссельська", en: "Brussels Sprouts", es: "Coles de Bruselas", pt: "Couve de Bruxelas", fr: "Choux de Bruxelles", kk: "Брюссель қырыққабаты", sw: "Chipukizi za Brussels" } },
+    { key: "Капуста кале(кейл)", name: { uk: "Капуста кале(кейл)", en: "Kale", es: "Col rizada", pt: "Couve", fr: "Chou frisé", kk: "Кейл", sw: "Kale" } },
+    { key: "Кукурудза солодка", name: { uk: "Кукурудза солодка", en: "Sweet Corn", es: "Maíz Dulce", pt: "Milho Doce", fr: "Maïs Doux", kk: "Тәтті жүгері", sw: "Mahindi Matamu" } },
     { key: "Селера коренева", name: { uk: "Селера коренева", en: "Celeriac", es: "Apionabo", pt: "Aipo-rábano", fr: "Céleri-rave", kk: "Тамыржемісті балдыркөк", sw: "Celery ya Mizizi" } },
     { key: "Цибуля порей", name: { uk: "Цибуля порей", en: "Leek", es: "Puerro", pt: "Alho-poró", fr: "Poireau", kk: "Порей пиязы", sw: "Giligilani" } }
 ];
 
 export const CULTURE_PARAMS: Record<string, CultureParams> = {
     "Томат": {
-        nitrogenFactor: 1.6,
+        nitrogenFactor: 2.85,
+        phosphorusFactor: 1.00,
+        potassiumFactor: 4.60,
+        calciumRemovalFactor: 2.60,
+        magnesiumRemovalFactor: 0.65,
         potassiumRanges: [
             { min: 251, max: Infinity, value: 0 },
             { min: 201, max: 250, value: 50 },
@@ -59,8 +67,60 @@ export const CULTURE_PARAMS: Record<string, CultureParams> = {
         calciumFactor: 0.5,
         magnesiumFactor: 0.2,
     },
+    "Томат (тепличний)": {
+        nitrogenFactor: 3.40,
+        phosphorusFactor: 1.20,
+        potassiumFactor: 5.75,
+        calciumRemovalFactor: 3.00,
+        magnesiumRemovalFactor: 0.85,
+        potassiumRanges: [
+            { min: 251, max: Infinity, value: 0 },
+            { min: 201, max: 250, value: 50 },
+            { min: 121, max: 200, value: 120 },
+            { min: 60, max: 120, value: 165 },
+            { min: 0, max: 59, value: 225 },
+        ],
+        calciumFactor: 0.5,
+        magnesiumFactor: 0.2,
+    },
+    "Огірок": {
+        nitrogenFactor: 2.40,
+        phosphorusFactor: 1.10,
+        potassiumFactor: 3.85,
+        calciumRemovalFactor: 2.15,
+        magnesiumRemovalFactor: 0.60,
+        potassiumRanges: [
+            { min: 251, max: Infinity, value: 0 },
+            { min: 201, max: 250, value: 40 },
+            { min: 121, max: 200, value: 80 },
+            { min: 60, max: 120, value: 100 },
+            { min: 0, max: 59, value: 120 },
+        ],
+        calciumFactor: 0.5,
+        magnesiumFactor: 0.2,
+    },
+    "Огірок (тепличний)": {
+        nitrogenFactor: 2.90,
+        phosphorusFactor: 1.30,
+        potassiumFactor: 4.85,
+        calciumRemovalFactor: 2.60,
+        magnesiumRemovalFactor: 0.75,
+        potassiumRanges: [
+            { min: 251, max: Infinity, value: 0 },
+            { min: 201, max: 250, value: 40 },
+            { min: 121, max: 200, value: 80 },
+            { min: 60, max: 120, value: 100 },
+            { min: 0, max: 59, value: 120 },
+        ],
+        calciumFactor: 0.5,
+        magnesiumFactor: 0.2,
+    },
     "Перець": {
-        nitrogenFactor: 3.2,
+        nitrogenFactor: 3.70,
+        phosphorusFactor: 1.25,
+        potassiumFactor: 5.15,
+        calciumRemovalFactor: 2.80,
+        magnesiumRemovalFactor: 0.75,
         potassiumRanges: [
             { min: 251, max: Infinity, value: 0 },
             { min: 201, max: 250, value: 50 },
@@ -72,7 +132,11 @@ export const CULTURE_PARAMS: Record<string, CultureParams> = {
         magnesiumFactor: 0.2,
     },
     "Баклажан": {
-        nitrogenFactor: 3.2,
+        nitrogenFactor: 4.00,
+        phosphorusFactor: 1.35,
+        potassiumFactor: 5.50,
+        calciumRemovalFactor: 2.40,
+        magnesiumRemovalFactor: 0.75,
         potassiumRanges: [
             { min: 251, max: Infinity, value: 0 },
             { min: 201, max: 250, value: 50 },
@@ -83,68 +147,12 @@ export const CULTURE_PARAMS: Record<string, CultureParams> = {
         calciumFactor: 0.5,
         magnesiumFactor: 0.2,
     },
-    "Цибуля ріпчаста": {
-        nitrogenFactor: 2.6,
-        potassiumRanges: [
-            { min: 251, max: Infinity, value: 0 },
-            { min: 201, max: 250, value: 50 },
-            { min: 121, max: 200, value: 100 },
-            { min: 60, max: 120, value: 125 },
-            { min: 0, max: 59, value: 150 },
-        ],
-        calciumFactor: 0.5,
-        magnesiumFactor: 0.2,
-    },
-    "Огірок": {
-        nitrogenFactor: 2.2,
-        potassiumRanges: [
-            { min: 251, max: Infinity, value: 0 },
-            { min: 201, max: 250, value: 40 },
-            { min: 121, max: 200, value: 80 },
-            { min: 60, max: 120, value: 100 },
-            { min: 0, max: 59, value: 120 },
-        ],
-        calciumFactor: 0.5,
-        magnesiumFactor: 0.2,
-    },
-     "Кабачок": {
-        nitrogenFactor: 1.8,
-        potassiumRanges: [
-            { min: 251, max: Infinity, value: 0 },
-            { min: 201, max: 250, value: 50 },
-            { min: 121, max: 200, value: 80 },
-            { min: 60, max: 120, value: 100 },
-            { min: 0, max: 59, value: 120 },
-        ],
-        calciumFactor: 0.5,
-        magnesiumFactor: 0.2,
-    },
-    "Кавун": {
-        nitrogenFactor: 2.8,
-        potassiumRanges: [
-            { min: 251, max: Infinity, value: 0 },
-            { min: 201, max: 250, value: 50 },
-            { min: 121, max: 200, value: 100 },
-            { min: 60, max: 120, value: 125 },
-            { min: 0, max: 59, value: 150 },
-        ],
-        calciumFactor: 0.5,
-        magnesiumFactor: 0.2,
-    },
-    "Диня": {
-        nitrogenFactor: 2.8,
-        potassiumRanges: [
-            { min: 251, max: Infinity, value: 0 },
-            { min: 201, max: 250, value: 50 },
-            { min: 121, max: 200, value: 100 },
-            { min: 60, max: 120, value: 125 },
-            { min: 0, max: 59, value: 150 },
-        ],
-        calciumFactor: 0.5,
-        magnesiumFactor: 0.2,
-    },
-    "Гарбуз": {
-        nitrogenFactor: 2.5,
+    "Капуста білоголова (ранньостигла)": {
+        nitrogenFactor: 3.00,
+        phosphorusFactor: 1.10,
+        potassiumFactor: 3.70,
+        calciumRemovalFactor: 2.00,
+        magnesiumRemovalFactor: 0.45,
         potassiumRanges: [
             { min: 251, max: Infinity, value: 0 },
             { min: 201, max: 250, value: 50 },
@@ -156,7 +164,11 @@ export const CULTURE_PARAMS: Record<string, CultureParams> = {
         magnesiumFactor: 0.2,
     },
     "Капуста білоголова": {
-        nitrogenFactor: 3.5,
+        nitrogenFactor: 3.60,
+        phosphorusFactor: 1.30,
+        potassiumFactor: 4.50,
+        calciumRemovalFactor: 3.00,
+        magnesiumRemovalFactor: 0.65,
         potassiumRanges: [
             { min: 251, max: Infinity, value: 0 },
             { min: 201, max: 250, value: 50 },
@@ -167,20 +179,12 @@ export const CULTURE_PARAMS: Record<string, CultureParams> = {
         calciumFactor: 0.5,
         magnesiumFactor: 0.2,
     },
-    "Капуста брюссельська": {
-        nitrogenFactor: 6.0,
-        potassiumRanges: [
-            { min: 251, max: Infinity, value: 0 },
-            { min: 201, max: 250, value: 50 },
-            { min: 121, max: 200, value: 75 },
-            { min: 60, max: 120, value: 150 },
-            { min: 0, max: 59, value: 200 },
-        ],
-        calciumFactor: 0.5,
-        magnesiumFactor: 0.2,
-    },
     "Капуста цвітна": {
-        nitrogenFactor: 5.0,
+        nitrogenFactor: 4.50,
+        phosphorusFactor: 1.60,
+        potassiumFactor: 5.00,
+        calciumRemovalFactor: 3.30,
+        magnesiumRemovalFactor: 0.75,
         potassiumRanges: [
             { min: 251, max: Infinity, value: 0 },
             { min: 201, max: 250, value: 50 },
@@ -192,7 +196,11 @@ export const CULTURE_PARAMS: Record<string, CultureParams> = {
         magnesiumFactor: 0.2,
     },
     "Капуста броколі": {
-        nitrogenFactor: 9.0,
+        nitrogenFactor: 4.50,
+        phosphorusFactor: 1.60,
+        potassiumFactor: 5.00,
+        calciumRemovalFactor: 3.30,
+        magnesiumRemovalFactor: 0.75,
         potassiumRanges: [
             { min: 251, max: Infinity, value: 0 },
             { min: 201, max: 250, value: 50 },
@@ -203,8 +211,12 @@ export const CULTURE_PARAMS: Record<string, CultureParams> = {
         calciumFactor: 0.5,
         magnesiumFactor: 0.2,
     },
-    "Капуста кольрабі": {
-        nitrogenFactor: 4.0,
+    "Цибуля ріпчаста": {
+        nitrogenFactor: 2.90,
+        phosphorusFactor: 1.20,
+        potassiumFactor: 3.60,
+        calciumRemovalFactor: 1.50,
+        magnesiumRemovalFactor: 0.50,
         potassiumRanges: [
             { min: 251, max: Infinity, value: 0 },
             { min: 201, max: 250, value: 50 },
@@ -215,20 +227,12 @@ export const CULTURE_PARAMS: Record<string, CultureParams> = {
         calciumFactor: 0.5,
         magnesiumFactor: 0.2,
     },
-    "Капуста кале(кейл)": {
-        nitrogenFactor: 5.0,
-        potassiumRanges: [
-            { min: 251, max: Infinity, value: 0 },
-            { min: 201, max: 250, value: 50 },
-            { min: 121, max: 200, value: 100 },
-            { min: 60, max: 120, value: 125 },
-            { min: 0, max: 59, value: 150 },
-        ],
-        calciumFactor: 0.5,
-        magnesiumFactor: 0.2,
-    },
-    "Кукурудза солодка": {
-        nitrogenFactor: 2.5,
+    "Цибуля на перо (зелена)": {
+        nitrogenFactor: 3.20,
+        phosphorusFactor: 1.05,
+        potassiumFactor: 3.60,
+        calciumRemovalFactor: 1.40,
+        magnesiumRemovalFactor: 0.45,
         potassiumRanges: [
             { min: 251, max: Infinity, value: 0 },
             { min: 201, max: 250, value: 50 },
@@ -240,7 +244,11 @@ export const CULTURE_PARAMS: Record<string, CultureParams> = {
         magnesiumFactor: 0.2,
     },
     "Часник": {
-        nitrogenFactor: 8.0,
+        nitrogenFactor: 5.15,
+        phosphorusFactor: 1.75,
+        potassiumFactor: 4.30,
+        calciumRemovalFactor: 1.85,
+        magnesiumRemovalFactor: 0.65,
         potassiumRanges: [
             { min: 251, max: Infinity, value: 0 },
             { min: 201, max: 250, value: 50 },
@@ -252,7 +260,11 @@ export const CULTURE_PARAMS: Record<string, CultureParams> = {
         magnesiumFactor: 0.2,
     },
     "Морква": {
-        nitrogenFactor: 2.2,
+        nitrogenFactor: 2.80,
+        phosphorusFactor: 1.20,
+        potassiumFactor: 4.85,
+        calciumRemovalFactor: 2.15,
+        magnesiumRemovalFactor: 0.55,
         potassiumRanges: [
             { min: 251, max: Infinity, value: 0 },
             { min: 201, max: 250, value: 50 },
@@ -264,7 +276,11 @@ export const CULTURE_PARAMS: Record<string, CultureParams> = {
         magnesiumFactor: 0.2,
     },
     "Морква (без поливу)": {
-        nitrogenFactor: 2.2,
+        nitrogenFactor: 2.80,
+        phosphorusFactor: 1.20,
+        potassiumFactor: 4.85,
+        calciumRemovalFactor: 2.15,
+        magnesiumRemovalFactor: 0.55,
         potassiumRanges: [
             { min: 251, max: Infinity, value: 0 },
             { min: 201, max: 250, value: 50 },
@@ -276,7 +292,11 @@ export const CULTURE_PARAMS: Record<string, CultureParams> = {
         magnesiumFactor: 0.2,
     },
     "Буряк столовий": {
-        nitrogenFactor: 2.5,
+        nitrogenFactor: 3.70,
+        phosphorusFactor: 1.30,
+        potassiumFactor: 5.40,
+        calciumRemovalFactor: 1.50,
+        magnesiumRemovalFactor: 0.75,
         potassiumRanges: [
             { min: 251, max: Infinity, value: 0 },
             { min: 201, max: 250, value: 40 },
@@ -288,7 +308,11 @@ export const CULTURE_PARAMS: Record<string, CultureParams> = {
         magnesiumFactor: 0.2,
     },
     "Картопля": {
-        nitrogenFactor: 3.5,
+        nitrogenFactor: 4.50,
+        phosphorusFactor: 1.60,
+        potassiumFactor: 6.25,
+        calciumRemovalFactor: 1.50,
+        magnesiumRemovalFactor: 0.75,
         potassiumRanges: [
             { min: 251, max: Infinity, value: 0 },
             { min: 201, max: 250, value: 100 },
@@ -299,8 +323,44 @@ export const CULTURE_PARAMS: Record<string, CultureParams> = {
         calciumFactor: 0.5,
         magnesiumFactor: 0.2,
     },
+    "Кавун": {
+        nitrogenFactor: 2.30,
+        phosphorusFactor: 0.85,
+        potassiumFactor: 3.50,
+        calciumRemovalFactor: 1.50,
+        magnesiumRemovalFactor: 0.50,
+        potassiumRanges: [
+            { min: 251, max: Infinity, value: 0 },
+            { min: 201, max: 250, value: 50 },
+            { min: 121, max: 200, value: 100 },
+            { min: 60, max: 120, value: 125 },
+            { min: 0, max: 59, value: 150 },
+        ],
+        calciumFactor: 0.5,
+        magnesiumFactor: 0.2,
+    },
+    "Диня": {
+        nitrogenFactor: 2.80,
+        phosphorusFactor: 1.10,
+        potassiumFactor: 4.30,
+        calciumRemovalFactor: 1.90,
+        magnesiumRemovalFactor: 0.60,
+        potassiumRanges: [
+            { min: 251, max: Infinity, value: 0 },
+            { min: 201, max: 250, value: 50 },
+            { min: 121, max: 200, value: 100 },
+            { min: 60, max: 120, value: 125 },
+            { min: 0, max: 59, value: 150 },
+        ],
+        calciumFactor: 0.5,
+        magnesiumFactor: 0.2,
+    },
     "Салат Айсберг": {
-        nitrogenFactor: 5.0,
+        nitrogenFactor: 2.60,
+        phosphorusFactor: 0.95,
+        potassiumFactor: 4.00,
+        calciumRemovalFactor: 1.50,
+        magnesiumRemovalFactor: 0.40,
         potassiumRanges: [
             { min: 251, max: Infinity, value: 50 },
             { min: 201, max: 250, value: 100 },
@@ -312,7 +372,11 @@ export const CULTURE_PARAMS: Record<string, CultureParams> = {
         magnesiumFactor: 0.2,
     },
     "Салат Ромен": {
-        nitrogenFactor: 5.5,
+        nitrogenFactor: 2.60,
+        phosphorusFactor: 0.95,
+        potassiumFactor: 4.00,
+        calciumRemovalFactor: 1.50,
+        magnesiumRemovalFactor: 0.40,
         potassiumRanges: [
             { min: 251, max: Infinity, value: 0 },
             { min: 201, max: 250, value: 50 },
@@ -323,8 +387,108 @@ export const CULTURE_PARAMS: Record<string, CultureParams> = {
         calciumFactor: 0.5,
         magnesiumFactor: 0.2,
     },
+    "Кабачок": {
+        nitrogenFactor: 2.30,
+        phosphorusFactor: 0.95,
+        potassiumFactor: 3.70,
+        calciumRemovalFactor: 2.00,
+        magnesiumRemovalFactor: 0.55,
+        potassiumRanges: [
+            { min: 251, max: Infinity, value: 0 },
+            { min: 201, max: 250, value: 50 },
+            { min: 121, max: 200, value: 80 },
+            { min: 60, max: 120, value: 100 },
+            { min: 0, max: 59, value: 120 },
+        ],
+        calciumFactor: 0.5,
+        magnesiumFactor: 0.2,
+    },
+    "Гарбуз": {
+        nitrogenFactor: 2.50,
+        phosphorusFactor: 1.00,
+        potassiumFactor: 4.10,
+        calciumRemovalFactor: 1.80,
+        magnesiumRemovalFactor: 0.55,
+        potassiumRanges: [
+            { min: 251, max: Infinity, value: 0 },
+            { min: 201, max: 250, value: 50 },
+            { min: 121, max: 200, value: 100 },
+            { min: 60, max: 120, value: 125 },
+            { min: 0, max: 59, value: 150 },
+        ],
+        calciumFactor: 0.5,
+        magnesiumFactor: 0.2,
+    },
+    "Капуста брюссельська": {
+        nitrogenFactor: 5.50,
+        phosphorusFactor: 1.80,
+        potassiumFactor: 5.50,
+        calciumRemovalFactor: 3.50,
+        magnesiumRemovalFactor: 0.80,
+        potassiumRanges: [
+            { min: 251, max: Infinity, value: 0 },
+            { min: 201, max: 250, value: 50 },
+            { min: 121, max: 200, value: 75 },
+            { min: 60, max: 120, value: 150 },
+            { min: 0, max: 59, value: 200 },
+        ],
+        calciumFactor: 0.5,
+        magnesiumFactor: 0.2,
+    },
+    "Капуста кольрабі": {
+        nitrogenFactor: 3.50,
+        phosphorusFactor: 1.25,
+        potassiumFactor: 4.30,
+        calciumRemovalFactor: 2.50,
+        magnesiumRemovalFactor: 0.55,
+        potassiumRanges: [
+            { min: 251, max: Infinity, value: 0 },
+            { min: 201, max: 250, value: 50 },
+            { min: 121, max: 200, value: 100 },
+            { min: 60, max: 120, value: 125 },
+            { min: 0, max: 59, value: 150 },
+        ],
+        calciumFactor: 0.5,
+        magnesiumFactor: 0.2,
+    },
+    "Капуста кале(кейл)": {
+        nitrogenFactor: 4.50,
+        phosphorusFactor: 1.40,
+        potassiumFactor: 4.80,
+        calciumRemovalFactor: 3.20,
+        magnesiumRemovalFactor: 0.70,
+        potassiumRanges: [
+            { min: 251, max: Infinity, value: 0 },
+            { min: 201, max: 250, value: 50 },
+            { min: 121, max: 200, value: 100 },
+            { min: 60, max: 120, value: 125 },
+            { min: 0, max: 59, value: 150 },
+        ],
+        calciumFactor: 0.5,
+        magnesiumFactor: 0.2,
+    },
+    "Кукурудза солодка": {
+        nitrogenFactor: 3.00,
+        phosphorusFactor: 1.15,
+        potassiumFactor: 3.20,
+        calciumRemovalFactor: 1.00,
+        magnesiumRemovalFactor: 0.50,
+        potassiumRanges: [
+            { min: 251, max: Infinity, value: 0 },
+            { min: 201, max: 250, value: 50 },
+            { min: 121, max: 200, value: 100 },
+            { min: 60, max: 120, value: 125 },
+            { min: 0, max: 59, value: 150 },
+        ],
+        calciumFactor: 0.5,
+        magnesiumFactor: 0.2,
+    },
     "Селера коренева": {
-        nitrogenFactor: 2.5,
+        nitrogenFactor: 3.20,
+        phosphorusFactor: 1.35,
+        potassiumFactor: 5.20,
+        calciumRemovalFactor: 2.20,
+        magnesiumRemovalFactor: 0.65,
         potassiumRanges: [
             { min: 251, max: Infinity, value: 0 },
             { min: 201, max: 250, value: 100 },
@@ -336,7 +500,11 @@ export const CULTURE_PARAMS: Record<string, CultureParams> = {
         magnesiumFactor: 0.2,
     },
     "Цибуля порей": {
-        nitrogenFactor: 2.8,
+        nitrogenFactor: 3.10,
+        phosphorusFactor: 1.10,
+        potassiumFactor: 3.80,
+        calciumRemovalFactor: 1.60,
+        magnesiumRemovalFactor: 0.50,
         potassiumRanges: [
             { min: 251, max: Infinity, value: 0 },
             { min: 201, max: 250, value: 100 },
@@ -349,37 +517,67 @@ export const CULTURE_PARAMS: Record<string, CultureParams> = {
     },
 };
 
+export interface AmendmentEffect {
+    /** Total CaO content per 1 t of amendment (kg/t) */
+    calcium: number;
+    /** Total MgO content per 1 t of amendment (kg/t) */
+    magnesium: number;
+    /** Utilization coefficient for CaO (0..1) */
+    calciumUtilization: number;
+    /** Utilization coefficient for MgO (0..1) */
+    magnesiumUtilization: number;
+}
+
 export const AMENDMENTS: Amendment[] = [
     { value: 'дефекат', label: { uk: 'Дефекат', en: 'Defecate', es: 'Defecado', pt: 'Defecado', fr: 'Défécat', kk: 'Дефекат', sw: 'Takataka' } },
-    { value: 'вапно', label: { uk: 'Вапно', en: 'Lime', es: 'Cal', pt: 'Cal', fr: 'Chaux', kk: 'Әк', sw: 'Chokaa' } },
+    { value: 'вапно', label: { uk: 'Вапно / Крейда', en: 'Lime / Chalk', es: 'Cal / Creta', pt: 'Cal / Giz', fr: 'Chaux / Craie', kk: 'Әк / Бор', sw: 'Chokaa' } },
     { value: 'доломітове борошно', label: { uk: 'Доломітове борошно', en: 'Dolomite flour', es: 'Harina de dolomita', pt: 'Farinha de dolomita', fr: 'Farine de dolomie', kk: 'Доломит ұны', sw: 'Unga wa Dolomite' } },
 ];
 
-export const AMENDMENT_EFFECTS = {
-    'дефекат': { calcium: 500, magnesium: 100 },
-    'вапно': { calcium: 600, magnesium: 50 },
-    'доломітове борошно': { calcium: 300, magnesium: 200 },
+export const AMENDMENT_EFFECTS: Record<string, AmendmentEffect> = {
+    'дефекат': {
+        calcium: 500,
+        magnesium: 100,
+        calciumUtilization: 0.30,
+        magnesiumUtilization: 0.30,
+    },
+    'вапно': {
+        calcium: 600,
+        magnesium: 50,
+        calciumUtilization: 0.30,
+        magnesiumUtilization: 0.30,
+    },
+    'доломітове борошно': {
+        calcium: 300,
+        magnesium: 200,
+        calciumUtilization: 0.15,
+        magnesiumUtilization: 0.15,
+    },
 };
 
 export const FERTIGATION_CULTURES: Record<string, string> = {
     tomato: "Томат",
+    tomatoGreenhouse: "Томат (тепличний)",
     pepper: "Перець",
     eggplant: "Баклажан",
     onion: "Цибуля ріпчаста",
+    greenOnion: "Цибуля на перо (зелена)",
+    garlic: "Часник",
     cucumber: "Огірок",
+    cucumberGreenhouse: "Огірок (тепличний)",
     squash: "Кабачок",
     watermelon: "Кавун",
     melon: "Диня",
     pumpkin: "Гарбуз",
-    cabbage60: "Капуста білоголова",
-    cabbage80: "Капуста білоголова", // Mapping both to one schedule
+    cabbage60: "Капуста білоголова (ранньостигла)",
+    cabbage80: "Капуста білоголова",
     cauliflower60: "Капуста цвітна",
     broccoli60: "Капуста броколі",
     kohlrabi: "Капуста кольрабі",
     carrot: "Морква",
     beets: "Буряк столовий",
     potato: "Картопля",
-    potato70: "Картопля", // Mapping both to one schedule
+    potato70: "Картопля",
     iceberg: "Салат Айсберг",
     romaine: "Салат Ромен",
     celery: "Селера коренева",

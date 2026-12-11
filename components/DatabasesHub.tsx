@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type {
   CompatibilityRule,
   CompatibilityStatus,
+  CurrencyCode,
   FarmProfile,
   FertilizerCatalogItem,
   FertilizerPriceItem,
@@ -136,13 +137,14 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
   };
 
   // Catalog handlers
-  const handleAddCatalogItem = (item: Omit<FertilizerCatalogItem, 'id'>) => {
+  const handleAddCatalogItem = (item: Omit<FertilizerCatalogItem, 'id'>): string => {
     const newItem: FertilizerCatalogItem = {
       ...item,
       id: `fert-${Date.now()}`,
     };
     setCatalog((prev) => [newItem, ...prev]);
     syncIfSignedIn((uid) => pushCatalogItemToCloud(uid, newItem));
+    return newItem.id;
   };
 
   const handleUpdateCatalogItem = (updated: FertilizerCatalogItem) => {
@@ -153,6 +155,23 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
   const handleDeleteCatalogItem = (id: string) => {
     setCatalog((prev) => prev.filter((c) => c.id !== id));
     syncIfSignedIn((uid) => deleteCatalogItemFromCloud(uid, id));
+  };
+
+  const handleDeleteFertilizerWithPrices = (fertilizerId: string) => {
+    setCatalog((prev) => prev.filter((c) => c.id !== fertilizerId));
+    syncIfSignedIn((uid) => deleteCatalogItemFromCloud(uid, fertilizerId));
+
+    const matchingPrices = pricesRef.current.filter((p) => p.fertilizerId === fertilizerId);
+    if (matchingPrices.length > 0) {
+      const nextPrices = pricesRef.current.filter((p) => p.fertilizerId !== fertilizerId);
+      pricesRef.current = nextPrices;
+      setPrices(nextPrices);
+      syncIfSignedIn(async (uid) => {
+        for (const p of matchingPrices) {
+          await deletePriceItemFromCloud(uid, p.id);
+        }
+      });
+    }
   };
 
   const handleResetCatalog = () => {
@@ -395,6 +414,7 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
       lastParsedAt?: string;
     }
   ) => {
+    if (!Number.isFinite(newPrice) || newPrice <= 0 || newPrice > 100000000) return;
     const prev = pricesRef.current;
     let updatedRecord: FertilizerPriceItem | null = null;
     const next = prev.map((item) => {
@@ -402,21 +422,28 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
       const resolvedSourceType = meta?.sourceType || 'manual';
       const resolvedSourceUrl = meta?.sourceUrl ?? item.sourceUrl;
       const resolvedPackaging = meta?.packagingInfo;
-      const nextHistory = [
-        ...item.history,
-        {
-          date,
-          price: newPrice,
-          supplier,
-          sourceType: resolvedSourceType,
-          sourceUrl: resolvedSourceUrl,
-          packagingInfo: resolvedPackaging,
-        },
-      ].sort((a, b) => a.date.localeCompare(b.date));
+      const resolvedSupplier = (supplier || item.supplier).trim().slice(0, 160) || item.supplier;
+      const roundedPrice = Math.round(newPrice);
+      const newPoint = {
+        date,
+        price: roundedPrice,
+        supplier: resolvedSupplier,
+        sourceType: resolvedSourceType,
+        sourceUrl: resolvedSourceUrl,
+        packagingInfo: resolvedPackaging,
+      };
+      const existingSameDateIdx = item.history.findIndex((pt) => pt.date === date);
+      const mergedHistory =
+        existingSameDateIdx !== -1
+          ? item.history.map((pt, idx) => (idx === existingSameDateIdx ? newPoint : pt))
+          : [...item.history, newPoint];
+      const nextHistory = mergedHistory
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .slice(-100);
       const latest = nextHistory[nextHistory.length - 1];
       updatedRecord = {
         ...item,
-        supplier: supplier || item.supplier,
+        supplier: resolvedSupplier,
         currentPricePerTon: latest.price,
         updatedAt: latest.date,
         sourceType: resolvedSourceType,
@@ -434,6 +461,104 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
       const recordToPush = updatedRecord;
       syncIfSignedIn((uid) => pushPriceItemToCloud(uid, recordToPush));
     }
+  };
+
+  const handleUpdatePrice = (updated: FertilizerPriceItem) => {
+    if (
+      !Number.isFinite(updated.currentPricePerTon) ||
+      updated.currentPricePerTon <= 0 ||
+      updated.currentPricePerTon > 100000000
+    ) {
+      return;
+    }
+    const sanitized: FertilizerPriceItem = {
+      ...updated,
+      supplier: updated.supplier.trim().slice(0, 160) || '—',
+      currentPricePerTon: Math.round(updated.currentPricePerTon),
+      notes: updated.notes ? updated.notes.trim().slice(0, 500) : undefined,
+      packagingInfo: updated.packagingInfo ? updated.packagingInfo.trim().slice(0, 160) : undefined,
+      history: updated.history.slice(-100),
+    };
+    const next = pricesRef.current.map((item) => (item.id === sanitized.id ? sanitized : item));
+    pricesRef.current = next;
+    setPrices(next);
+    syncIfSignedIn((uid) => pushPriceItemToCloud(uid, sanitized));
+  };
+
+  const handleQuickSaveCatalogPrice = (
+    fertilizerId: string,
+    pricePerTon: number,
+    currency: CurrencyCode,
+    supplier?: string
+  ) => {
+    if (!Number.isFinite(pricePerTon) || pricePerTon <= 0 || pricePerTon > 100000000) return;
+    const roundedPrice = Math.round(pricePerTon);
+    const today = new Date().toISOString().slice(0, 10);
+    const prev = pricesRef.current;
+
+    // Prefer an existing price record for this fertilizer in the same currency, else latest matching fertilizerId
+    const matching = prev.filter((p) => p.fertilizerId === fertilizerId);
+    const preferred =
+      matching.find((p) => p.currency === currency) ||
+      [...matching].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+
+    let savedRecord: FertilizerPriceItem;
+    let next: FertilizerPriceItem[];
+
+    if (preferred) {
+      const resolvedSupplier = (supplier?.trim() || preferred.supplier || 'База добрив').slice(0, 160);
+      const newPoint = {
+        date: today,
+        price: roundedPrice,
+        supplier: resolvedSupplier,
+        sourceType: 'manual' as const,
+      };
+      const sameDateIdx = preferred.history.findIndex((pt) => pt.date === today);
+      const mergedHistory =
+        sameDateIdx !== -1
+          ? preferred.history.map((pt, idx) => (idx === sameDateIdx ? newPoint : pt))
+          : [...preferred.history, newPoint];
+      const nextHistory = mergedHistory
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .slice(-100);
+
+      savedRecord = {
+        ...preferred,
+        supplier: resolvedSupplier,
+        currency,
+        currentPricePerTon: roundedPrice,
+        updatedAt: today,
+        sourceType: 'manual',
+        history: nextHistory,
+      };
+      next = prev.map((p) => (p.id === preferred.id ? savedRecord : p));
+    } else {
+      const resolvedSupplier = (
+        supplier?.trim() || (loc === 'uk' ? 'База добрив' : loc === 'es' ? 'Catálogo' : 'Catalog')
+      ).slice(0, 160);
+      savedRecord = {
+        id: `price-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        fertilizerId,
+        supplier: resolvedSupplier,
+        currency,
+        currentPricePerTon: roundedPrice,
+        updatedAt: today,
+        sourceType: 'manual',
+        history: [
+          {
+            date: today,
+            price: roundedPrice,
+            supplier: resolvedSupplier,
+            sourceType: 'manual',
+          },
+        ],
+      };
+      next = [savedRecord, ...prev];
+    }
+
+    pricesRef.current = next;
+    setPrices(next);
+    syncIfSignedIn((uid) => pushPriceItemToCloud(uid, savedRecord));
   };
 
   const handleDeletePrice = (id: string) => {
@@ -548,7 +673,9 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
             onAddPrice={handleAddPrice}
             onUpsertPrice={handleUpsertPrice}
             onLogPriceUpdate={handleLogPriceUpdate}
+            onUpdatePrice={handleUpdatePrice}
             onDeletePrice={handleDeletePrice}
+            onDeleteFertilizer={handleDeleteFertilizerWithPrices}
             onImportPrices={handleImportPrices}
             lang={lang}
             parseRequest={priceParseRequest}
@@ -558,9 +685,11 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
         {activeTab === 'catalog' && (
           <CatalogDatabaseTab
             catalog={catalog}
+            prices={prices}
             onAdd={handleAddCatalogItem}
             onUpdate={handleUpdateCatalogItem}
             onDelete={handleDeleteCatalogItem}
+            onQuickSavePrice={handleQuickSaveCatalogPrice}
             onResetDefaults={handleResetCatalog}
             lang={lang}
           />

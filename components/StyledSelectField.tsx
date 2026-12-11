@@ -8,6 +8,7 @@ interface StyledSelectFieldProps {
     options: { value: string; label: string }[];
     placeholder: string;
     disabled?: boolean;
+    hasError?: boolean;
 }
 
 export const StyledSelectField: React.FC<StyledSelectFieldProps> = ({
@@ -17,11 +18,16 @@ export const StyledSelectField: React.FC<StyledSelectFieldProps> = ({
     onChange,
     options,
     placeholder,
-    disabled = false
+    disabled = false,
+    hasError = false,
 }) => {
     return (
         <div className="relative">
-             <label htmlFor={name} className="absolute text-sm text-slate-500 bg-slate-50 duration-300 transform -translate-y-4 scale-75 top-2 z-10 origin-[0] px-2 peer-focus:px-2 peer-focus:text-emerald-700 start-1">
+             <label htmlFor={name} className={`absolute text-sm duration-300 transform -translate-y-4 scale-75 top-2 z-10 origin-[0] px-2 start-1 ${
+                 hasError
+                     ? 'text-rose-600 bg-rose-50/80'
+                     : 'text-slate-500 bg-slate-50 peer-focus:text-emerald-700'
+             }`}>
                 {label}
             </label>
             <select
@@ -30,7 +36,12 @@ export const StyledSelectField: React.FC<StyledSelectFieldProps> = ({
                 value={value}
                 onChange={onChange}
                 disabled={disabled}
-                className="block w-full px-4 py-3 text-slate-900 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-0 focus:border-emerald-600 peer disabled:bg-slate-100"
+                aria-invalid={hasError || undefined}
+                className={`block w-full px-4 py-3 text-slate-900 border rounded-lg focus:outline-none focus:ring-0 peer disabled:bg-slate-100 transition-colors ${
+                    hasError
+                        ? 'bg-rose-50/40 border-rose-400 focus:border-rose-600'
+                        : 'bg-slate-50 border-slate-300 focus:border-emerald-600'
+                }`}
             >
                 <option value="">{placeholder}</option>
                 {options.map(option => (

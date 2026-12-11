@@ -9,7 +9,10 @@ import type {
 } from '../types';
 import type { Language } from '../i18n';
 import type { FertigationRatioSettings } from '../utils/fertigationSettings';
-import { getEffectiveCultureParams } from '../utils/fertigationSettings';
+import {
+  getEffectiveCultureParams,
+  getEffectiveSoilUtilization,
+} from '../utils/fertigationSettings';
 import {
   DEFAULT_NITROGEN_MINERALIZATION,
   getCultureDisplayName,
@@ -159,19 +162,36 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
         fertK = 0;
         fertCa = 0;
         fertMg = 0;
-      } else {
-        if (yieldVal !== null && yieldVal > 0) {
-          const nMin = params.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION;
-          fertN = Math.round(Math.max(0, params.nitrogenFactor * yieldVal - nSoil * 3 - nMin));
-        }
-        fertP = 20.4;
-        if (kSoil !== null) {
-          const range = params.potassiumRanges.find((r) => kSoil >= r.min && kSoil <= r.max);
-          const kVal = range ? range.value : 0;
-          fertK = Math.round(kVal);
-          fertCa = Math.round(kVal * params.calciumFactor);
-          fertMg = Math.round(kVal * params.magnesiumFactor);
-        }
+      } else if (yieldVal !== null && yieldVal > 0) {
+        const util = getEffectiveSoilUtilization(ratioSettings);
+        const nMin = params.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION;
+        fertN = Math.round(
+          Math.max(0, params.nitrogenFactor * yieldVal - nSoil * 3 * util.N - nMin)
+        );
+        fertP =
+          pSoil !== null
+            ? Math.round(
+                Math.max(0, params.phosphorusFactor * yieldVal - pSoil * 3 * util.P2O5)
+              )
+            : Math.round(params.phosphorusFactor * yieldVal);
+        fertK =
+          kSoil !== null
+            ? Math.round(
+                Math.max(0, params.potassiumFactor * yieldVal - kSoil * 3 * util.K2O)
+              )
+            : Math.round(params.potassiumFactor * yieldVal);
+        fertCa =
+          caSoil !== null
+            ? Math.round(
+                Math.max(0, params.calciumRemovalFactor * yieldVal - caSoil * 3 * util.CaO)
+              )
+            : Math.round(params.calciumRemovalFactor * yieldVal);
+        fertMg =
+          mgSoil !== null
+            ? Math.round(
+                Math.max(0, params.magnesiumRemovalFactor * yieldVal - mgSoil * 3 * util.MgO)
+              )
+            : Math.round(params.magnesiumRemovalFactor * yieldVal);
       }
     }
 

@@ -82,6 +82,56 @@ export const calculateBasicComplexAutoRate = (
     return maxFallbackRate > 0 ? Math.round(maxFallbackRate) : 0;
 };
 
+export const getAutoAmendmentRateTons = (phInput?: string): number => {
+    const phVal = parseFloat(phInput || '7.0');
+    if (isNaN(phVal) || phVal > 6.8) return 0;
+    return Math.max(0, Math.round((7 - phVal) * 5));
+};
+
+export const getEffectiveAmendmentRateTons = (formData: Partial<FormData>): number => {
+    const phVal = parseFloat(formData.ph || '7.0');
+    if (isNaN(phVal) || phVal > 6.8) return 0;
+    if (formData.amendmentRate !== undefined && formData.amendmentRate.trim() !== '') {
+        const parsed = parseFloat(formData.amendmentRate.replace(',', '.'));
+        if (Number.isFinite(parsed) && parsed >= 0) {
+            return Math.round(parsed * 100) / 100;
+        }
+    }
+    return getAutoAmendmentRateTons(formData.ph);
+};
+
+export interface AmendmentSuppliedNutrients {
+    CaO: number;
+    MgO: number;
+    totalCaO: number;
+    totalMgO: number;
+    caUtilizationPct: number;
+    mgUtilizationPct: number;
+}
+
+export const calculateAmendmentSuppliedNutrients = (
+    amendment: string | undefined,
+    rateTonsPerHa: number
+): AmendmentSuppliedNutrients => {
+    if (!amendment || rateTonsPerHa <= 0) {
+        return { CaO: 0, MgO: 0, totalCaO: 0, totalMgO: 0, caUtilizationPct: 0, mgUtilizationPct: 0 };
+    }
+    const effect = AMENDMENT_EFFECTS[amendment];
+    if (!effect) {
+        return { CaO: 0, MgO: 0, totalCaO: 0, totalMgO: 0, caUtilizationPct: 0, mgUtilizationPct: 0 };
+    }
+    const totalCaO = effect.calcium * rateTonsPerHa;
+    const totalMgO = effect.magnesium * rateTonsPerHa;
+    return {
+        CaO: totalCaO * effect.calciumUtilization,
+        MgO: totalMgO * effect.magnesiumUtilization,
+        totalCaO,
+        totalMgO,
+        caUtilizationPct: Math.round(effect.calciumUtilization * 100),
+        mgUtilizationPct: Math.round(effect.magnesiumUtilization * 100),
+    };
+};
+
 export const calculateBasicSuppliedNutrients = ({
     basicNeeds,
     formData,
@@ -105,18 +155,16 @@ export const calculateBasicSuppliedNutrients = ({
 
     let displayNeeds = basicNeeds.map(n => ({ ...n }));
     if (selectedAmendment && needsAmendment) {
-        const effect = AMENDMENT_EFFECTS[selectedAmendment as keyof typeof AMENDMENT_EFFECTS];
-        if (effect) {
-            const amendRateTons = Math.round((7 - phVal) * 5);
-            const caFromAmend = effect.calcium * amendRateTons;
-            const mgFromAmend = effect.magnesium * amendRateTons;
+        const amendRateTons = getEffectiveAmendmentRateTons(formData);
+        const amendSupplied = calculateAmendmentSuppliedNutrients(selectedAmendment, amendRateTons);
+        if (amendSupplied.CaO > 0 || amendSupplied.MgO > 0) {
             if (manualMode) {
-                supplied.CaO += caFromAmend;
-                supplied.MgO += mgFromAmend;
+                supplied.CaO += amendSupplied.CaO;
+                supplied.MgO += amendSupplied.MgO;
             }
             displayNeeds = displayNeeds.map(need => {
-                if (need.element === 'CaO') return { ...need, norm: Math.round(Math.max(0, need.norm - caFromAmend)) };
-                if (need.element === 'MgO') return { ...need, norm: Math.round(Math.max(0, need.norm - mgFromAmend)) };
+                if (need.element === 'CaO') return { ...need, norm: Math.round(Math.max(0, need.norm - amendSupplied.CaO)) };
+                if (need.element === 'MgO') return { ...need, norm: Math.round(Math.max(0, need.norm - amendSupplied.MgO)) };
                 return need;
             });
         }
@@ -252,14 +300,12 @@ export const calculateBasicCarryoverToStarter = ({
 
     let displayNeeds = basicNeeds.map(n => ({ ...n }));
     if (selectedAmendment && needsAmendment) {
-        const effect = AMENDMENT_EFFECTS[selectedAmendment as keyof typeof AMENDMENT_EFFECTS];
-        if (effect) {
-            const amendRateTons = Math.round((7 - phVal) * 5);
-            const caFromAmend = effect.calcium * amendRateTons;
-            const mgFromAmend = effect.magnesium * amendRateTons;
+        const amendRateTons = getEffectiveAmendmentRateTons(formData);
+        const amendSupplied = calculateAmendmentSuppliedNutrients(selectedAmendment, amendRateTons);
+        if (amendSupplied.CaO > 0 || amendSupplied.MgO > 0) {
             displayNeeds = displayNeeds.map(need => {
-                if (need.element === 'CaO') return { ...need, norm: Math.round(Math.max(0, need.norm - caFromAmend)) };
-                if (need.element === 'MgO') return { ...need, norm: Math.round(Math.max(0, need.norm - mgFromAmend)) };
+                if (need.element === 'CaO') return { ...need, norm: Math.round(Math.max(0, need.norm - amendSupplied.CaO)) };
+                if (need.element === 'MgO') return { ...need, norm: Math.round(Math.max(0, need.norm - amendSupplied.MgO)) };
                 return need;
             });
         }

@@ -3,6 +3,7 @@ import type {
     CalculationResults,
     FormData,
     SavedReport,
+    SavedSoilAnalysis,
     BasicFertilizerSelections,
     ComplexFertilizer,
     SpringFertilizer,
@@ -12,7 +13,7 @@ import type {
     FarmProfile,
 } from './types';
 import { Stepper } from './components/Stepper';
-import { Step1SoilAnalysis } from './components/Step1SoilAnalysis';
+import { Step1SoilAnalysis, type SaveFieldSoilPayload } from './components/Step1SoilAnalysis';
 import { Step2CropYield } from './components/Step2CropYield';
 import { Step3CalculationChoice } from './components/Step3CalculationChoice';
 import { Step4Results } from './components/Step4Results';
@@ -25,9 +26,11 @@ import {
     CLOUD_SYNC_EVENT,
     deleteFarmFromCloud,
     deleteReportFromCloud,
+    deleteSoilAnalysisFromCloud,
     pushCropReferenceToCloud,
     pushFarmToCloud,
     pushReportToCloud,
+    pushSoilAnalysisToCloud,
     pushWorkspaceMetaToCloud,
     subscribeToCloudSync,
     syncAllUserDataOnSignIn,
@@ -78,6 +81,7 @@ import {
     loadFromDbStorage,
 } from './data/fertilizerDatabases';
 import {
+    deleteFarmSoilAnalysis,
     deleteFarmStorage,
     initializeEmptyFarmStorage,
     loadActiveFarmId,
@@ -86,6 +90,7 @@ import {
     saveActiveFarmId,
     saveFarmProfiles,
     saveFarmReports,
+    upsertFarmSoilAnalysis,
 } from './utils/farmProfiles';
 
 const createInitialComplexFertilizer = (): ComplexFertilizer => ({
@@ -276,12 +281,63 @@ function App() {
     const [cloudInitialSyncDone, setCloudInitialSyncDone] = useState(false);
     const syncedUidRef = useRef<string | null>(null);
 
+    // Auto-save state & refs for immediate constructor persistence
+    const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+    const [lastSavedTime, setLastSavedTime] = useState<string | null>(null);
+    const [manualSavedSig, setManualSavedSig] = useState<string | null>(null);
+    const [saveConfirmBanner, setSaveConfirmBanner] = useState<{ text: string; time: string } | null>(null);
+    const autoSaveTimerRef = useRef<number | null>(null);
+    const saveConfirmTimerRef = useRef<number | null>(null);
+    const lastAutoSavedSigRef = useRef<string>('');
+    const suppressNextAutoSaveRef = useRef<boolean>(false);
+    const syncManualSavedOnLoadRef = useRef<boolean>(false);
+    const pendingSaveFnRef = useRef<(() => void) | null>(null);
+
     const currentFormData = analyses[activeAnalysisIndex] || { ...INITIAL_FORM_DATA };
     const loc = language === 'uk' ? 'uk' : language === 'es' ? 'es' : 'en';
 
     const showToast = (text: string, tone: 'success' | 'error' = 'success') => {
         setToastMessage({ text, tone });
     };
+
+    const triggerSaveConfirmation = (isUpdate: boolean) => {
+        const timeStr = new Date().toLocaleTimeString(
+            language === 'uk' ? 'uk-UA' : language === 'es' ? 'es-ES' : 'en-GB',
+            { hour: '2-digit', minute: '2-digit', second: '2-digit' }
+        );
+        setLastSavedTime(timeStr);
+        setAutoSaveStatus('saved');
+        const msg = isUpdate
+            ? (language === 'uk' ? 'Зміни збережено' : language === 'es' ? 'Cambios guardados' : 'Changes saved')
+            : (language === 'uk' ? 'Розрахунок збережено' : language === 'es' ? 'Cálculo guardado' : 'Calculation saved');
+        setSaveConfirmBanner({ text: msg, time: timeStr });
+        if (saveConfirmTimerRef.current !== null) {
+            window.clearTimeout(saveConfirmTimerRef.current);
+        }
+        saveConfirmTimerRef.current = window.setTimeout(() => {
+            setSaveConfirmBanner(null);
+            saveConfirmTimerRef.current = null;
+        }, 2800);
+    };
+
+    const flushPendingAutoSave = () => {
+        if (autoSaveTimerRef.current !== null) {
+            window.clearTimeout(autoSaveTimerRef.current);
+            autoSaveTimerRef.current = null;
+        }
+        if (pendingSaveFnRef.current) {
+            const fn = pendingSaveFnRef.current;
+            pendingSaveFnRef.current = null;
+            fn();
+        }
+    };
+
+    useEffect(() => {
+        return () => {
+            if (autoSaveTimerRef.current !== null) window.clearTimeout(autoSaveTimerRef.current);
+            if (saveConfirmTimerRef.current !== null) window.clearTimeout(saveConfirmTimerRef.current);
+        };
+    }, []);
 
     useEffect(() => {
         if (!toastMessage) return;
@@ -466,6 +522,9 @@ function App() {
     };
 
     const applyHistoryEntry = (entry: NavHistoryEntry) => {
+        if (entry.mainView !== 'calculator') {
+            flushPendingAutoSave();
+        }
         setPriceParseRequest(null);
         setIsDbMenuOpen(false);
         setIsMobileMenuOpen(false);
@@ -531,6 +590,34 @@ function App() {
         }
     };
 
+    const handleSaveFieldSoilAnalysis = (payload: SaveFieldSoilPayload): SavedSoilAnalysis => {
+        const { item, isUpdate } = upsertFarmSoilAnalysis(activeFarmId, payload);
+        if (cloudUser?.uid && activeFarm) {
+            runCloudWrite(pushSoilAnalysisToCloud(cloudUser.uid, activeFarm, item));
+        }
+        const toastMsg =
+            language === 'uk'
+                ? isUpdate
+                    ? `Аналіз ґрунту поля «${item.fieldName}» оновлено в БД`
+                    : `Аналіз ґрунту поля «${item.fieldName}» збережено в БД`
+                : language === 'es'
+                  ? isUpdate
+                      ? `Análisis de suelo de "${item.fieldName}" actualizado en BD`
+                      : `Análisis de suelo de "${item.fieldName}" guardado en BD`
+                  : isUpdate
+                    ? `Soil analysis for "${item.fieldName}" updated in DB`
+                    : `Soil analysis for "${item.fieldName}" saved to DB`;
+        showToast(toastMsg, 'success');
+        return item;
+    };
+
+    const handleDeleteFieldSoilAnalysis = (soilId: string) => {
+        deleteFarmSoilAnalysis(activeFarmId, soilId);
+        if (cloudUser?.uid) {
+            runCloudWrite(deleteSoilAnalysisFromCloud(cloudUser.uid, activeFarmId, soilId));
+        }
+    };
+
     const handleNext = () => {
         const nextStep = currentStep + 1;
         setCurrentStep(nextStep);
@@ -565,12 +652,28 @@ function App() {
     };
 
     const handleSelectCalculation = (type: 'basic' | 'fertigation' | 'full') => {
+        suppressNextAutoSaveRef.current = true;
+        syncManualSavedOnLoadRef.current = false;
+        setAutoSaveStatus('idle');
+        setLastSavedTime(null);
+        setManualSavedSig(null);
         setCalculationType(type);
         setCurrentStep(4);
         pushHistory({ mainView: 'calculator', analysisMode: analysisMode || 'single', calculatorStep: 4 });
     };
 
     const resetConstructorState = () => {
+        if (autoSaveTimerRef.current !== null) {
+            window.clearTimeout(autoSaveTimerRef.current);
+            autoSaveTimerRef.current = null;
+        }
+        pendingSaveFnRef.current = null;
+        lastAutoSavedSigRef.current = '';
+        suppressNextAutoSaveRef.current = true;
+        syncManualSavedOnLoadRef.current = false;
+        setAutoSaveStatus('idle');
+        setLastSavedTime(null);
+        setManualSavedSig(null);
         setCurrentStep(1);
         setAnalyses([{ ...INITIAL_FORM_DATA }]);
         setActiveAnalysisIndex(0);
@@ -735,6 +838,7 @@ function App() {
     };
 
     const openDatabaseTab = (tab: DatabaseTabId) => {
+        flushPendingAutoSave();
         setPriceParseRequest(null);
         setDbInitialTab(tab);
         setMainView('databases');
@@ -744,6 +848,7 @@ function App() {
     };
 
     const openPriceParsingForTargets = (targets: PriceParseTarget[], label?: string) => {
+        flushPendingAutoSave();
         setPriceParseRequest({
             targets,
             autoStart: true,
@@ -758,6 +863,9 @@ function App() {
     };
 
     const navigateTo = (view: MainView) => {
+        if (view !== 'calculator') {
+            flushPendingAutoSave();
+        }
         const nextMode = view === 'calculator' && !analysisMode ? 'single' : analysisMode;
         if (view === 'calculator' && !analysisMode) {
             setAnalysisMode('single');
@@ -889,17 +997,44 @@ function App() {
         return reports.some(r => getReportSignature(r) === currentReportSignature);
     }, [currentReportSignature, analysisMode, reports, editingReport]);
 
-    const handleSaveToHistory = () => {
+    const persistCurrentReport = (isAuto: boolean) => {
         if (!results || !calculationType) return;
         const freshResults =
-            currentFormData.culture && currentFormData.plannedYield
-                ? calculateNutrientNeeds(currentFormData, ratioSettings)
-                : results;
-        setResults(freshResults);
+            isAuto
+                ? results
+                : currentFormData.culture && currentFormData.plannedYield
+                  ? calculateNutrientNeeds(currentFormData, ratioSettings) || results
+                  : results;
+        if (!isAuto && freshResults !== results) {
+            setResults(freshResults);
+        }
+
+        const savedSig =
+            freshResults === results
+                ? currentReportSignature
+                : JSON.stringify({
+                      formData: currentFormData,
+                      results: freshResults,
+                      calculationType,
+                      springFertilizer,
+                      nitrogenFertilizer,
+                      potassiumFertilizer,
+                      basicFertilizers,
+                      selectedAmendment,
+                      complexFertilizer,
+                      springFertilizerRate: springFertilizerRate ?? null,
+                      fertigationRates: fertigationRates || {},
+                      manualMode: true,
+                      fertigationRatios: currentFertigationRatios ?? null,
+                  });
 
         if (editingReport) {
             if (isCurrentSavedToHistory) {
-                showToast(t('reportUpdatedSuccess', language), 'success');
+                lastAutoSavedSigRef.current = savedSig;
+                if (!isAuto) {
+                    setManualSavedSig(savedSig);
+                    triggerSaveConfirmation(true);
+                }
                 return;
             }
             const updatedReport: SavedReport = {
@@ -919,16 +1054,24 @@ function App() {
                 manualMode: true,
                 fertigationRatios: currentFertigationRatios,
             };
+            lastAutoSavedSigRef.current = savedSig;
             setReports(prev => prev.map(r => (r.id === editingReport.id ? updatedReport : r)));
             if (cloudUser?.uid && activeFarm) {
                 runCloudWrite(pushReportToCloud(cloudUser.uid, activeFarm, updatedReport));
             }
-            showToast(t('reportUpdatedSuccess', language), 'success');
+            if (!isAuto) {
+                setManualSavedSig(savedSig);
+            }
+            triggerSaveConfirmation(true);
             return;
         }
 
         if (isCurrentSavedToHistory) {
-            showToast(t('saveToHistorySuccess', language), 'success');
+            lastAutoSavedSigRef.current = savedSig;
+            if (!isAuto) {
+                setManualSavedSig(savedSig);
+                triggerSaveConfirmation(false);
+            }
             return;
         }
         const newReport: SavedReport = {
@@ -948,15 +1091,97 @@ function App() {
             manualMode: true,
             fertigationRatios: currentFertigationRatios,
         };
+        lastAutoSavedSigRef.current = savedSig;
         setReports(prev => [newReport, ...prev]);
         setEditingReportId(newReport.id);
         if (cloudUser?.uid && activeFarm) {
             runCloudWrite(pushReportToCloud(cloudUser.uid, activeFarm, newReport));
         }
-        showToast(t('saveToHistorySuccess', language), 'success');
+        if (!isAuto) {
+            setManualSavedSig(savedSig);
+        }
+        triggerSaveConfirmation(false);
     };
 
+    const handleSaveToHistory = () => {
+        if (autoSaveTimerRef.current !== null) {
+            window.clearTimeout(autoSaveTimerRef.current);
+            autoSaveTimerRef.current = null;
+        }
+        pendingSaveFnRef.current = null;
+        persistCurrentReport(false);
+    };
+
+    // Immediate auto-save whenever changes are made in the fertilizer constructor
+    useEffect(() => {
+        if (mainView !== 'calculator' || analysisMode === 'group' || !currentReportSignature) {
+            return;
+        }
+
+        if (suppressNextAutoSaveRef.current) {
+            lastAutoSavedSigRef.current = currentReportSignature;
+            suppressNextAutoSaveRef.current = false;
+            if (syncManualSavedOnLoadRef.current) {
+                setManualSavedSig(currentReportSignature);
+                syncManualSavedOnLoadRef.current = false;
+            }
+            return;
+        }
+
+        const shouldAutoSave = Boolean(editingReport) || currentStep === 4;
+        if (!shouldAutoSave) return;
+
+        if (currentReportSignature === lastAutoSavedSigRef.current || isCurrentSavedToHistory) {
+            if (autoSaveTimerRef.current !== null) {
+                window.clearTimeout(autoSaveTimerRef.current);
+                autoSaveTimerRef.current = null;
+            }
+            pendingSaveFnRef.current = null;
+            return;
+        }
+
+        setAutoSaveStatus('saving');
+        pendingSaveFnRef.current = () => persistCurrentReport(true);
+
+        if (autoSaveTimerRef.current !== null) {
+            window.clearTimeout(autoSaveTimerRef.current);
+        }
+        autoSaveTimerRef.current = window.setTimeout(() => {
+            autoSaveTimerRef.current = null;
+            if (pendingSaveFnRef.current) {
+                const fn = pendingSaveFnRef.current;
+                pendingSaveFnRef.current = null;
+                fn();
+            }
+        }, 1200);
+
+        return () => {
+            if (autoSaveTimerRef.current !== null) {
+                window.clearTimeout(autoSaveTimerRef.current);
+                autoSaveTimerRef.current = null;
+            }
+        };
+    }, [
+        mainView,
+        analysisMode,
+        currentStep,
+        currentReportSignature,
+        editingReport,
+        isCurrentSavedToHistory,
+    ]);
+
     const handleEditReport = (report: SavedReport) => {
+        if (autoSaveTimerRef.current !== null) {
+            window.clearTimeout(autoSaveTimerRef.current);
+            autoSaveTimerRef.current = null;
+        }
+        pendingSaveFnRef.current = null;
+        suppressNextAutoSaveRef.current = true;
+        syncManualSavedOnLoadRef.current = true;
+        setAutoSaveStatus('idle');
+        setLastSavedTime(null);
+        setManualSavedSig(null);
+
         const existsInSaved = reports.some(r => r.id === report.id);
         setEditingReportId(existsInSaved ? report.id : null);
         setMainView('calculator');
@@ -979,7 +1204,10 @@ function App() {
             const isRainfed = isNonIrrigatedTopdressingCrop(report.formData.culture);
             if (isRainfed) {
                 const np = calculateNonIrrigatedNitrogenPlan(restoredN);
-                restoredFertRates = { nitrogen: Math.round(np.physicalRateKgPerHa * 10) / 10 };
+                restoredFertRates = {
+                    nitrogen: Math.round(np.physicalRateKgPerHa * 10) / 10,
+                    manualOverrides: { nitrogen: true },
+                };
             } else {
                 const cKey = findScheduleKeyForCulture(report.formData.culture);
                 const baseParams = getEffectiveCultureParams(report.formData.culture, ratioSettings) || getEffectiveBaseCultureParams(report.formData.culture);
@@ -1022,6 +1250,13 @@ function App() {
                         potassium: legacyPlan.totals.potassium > 0.05 ? Math.round(legacyPlan.totals.potassium * 10) / 10 : null,
                         calcium: legacyPlan.totals.calcium > 0.05 ? Math.round(legacyPlan.totals.calcium * 10) / 10 : null,
                         magnesium: legacyPlan.totals.magnesium > 0.05 ? Math.round(legacyPlan.totals.magnesium * 10) / 10 : null,
+                        manualOverrides: {
+                            nitrogen: true,
+                            phosphorus: true,
+                            potassium: true,
+                            calcium: true,
+                            magnesium: true,
+                        },
                     };
                 }
             }
@@ -1050,6 +1285,9 @@ function App() {
     };
 
     const handleLoadProject = (project: AgroProject) => {
+        suppressNextAutoSaveRef.current = true;
+        setAutoSaveStatus('idle');
+        setLastSavedTime(null);
         setMainView('calculator');
         setAnalysisMode(project.mode);
         setAnalyses(project.analyses);
@@ -1633,6 +1871,25 @@ function App() {
                 </div>
             </div>
 
+            {/* Floating Save Confirmation Toast (always visible regardless of scroll) */}
+            {saveConfirmBanner && (
+                <div
+                    role="status"
+                    aria-live="polite"
+                    className="fixed top-16 right-4 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 text-white shadow-lg border border-emerald-600 text-xs sm:text-sm font-semibold print:hidden"
+                >
+                    <svg className="h-4 w-4 shrink-0 text-emerald-200" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path
+                            fillRule="evenodd"
+                            d="M16.704 5.29a1 1 0 010 1.42l-7.5 7.5a1 1 0 01-1.415 0l-3.5-3.5a1 1 0 011.415-1.42L8.5 12.085l6.79-6.795a1 1 0 011.414 0z"
+                            clipRule="evenodd"
+                        />
+                    </svg>
+                    <span>{saveConfirmBanner.text}</span>
+                    <span className="text-emerald-200 font-normal tabular-nums">· {saveConfirmBanner.time}</span>
+                </div>
+            )}
+
             {/* Inline Status Notification Banner */}
             {toastMessage && (
                 <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-4 print:hidden">
@@ -1657,7 +1914,7 @@ function App() {
             )}
 
             {/* Main Content */}
-            <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 flex-1">
+            <div className={`${mainView === 'databases' ? 'max-w-[1440px]' : 'max-w-7xl'} w-full mx-auto px-4 sm:px-6 py-8 flex-1`}>
                 {mainView === 'landing' && (
                     <main className="space-y-6">
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -1975,6 +2232,8 @@ function App() {
                                     onNext={handleNext}
                                     data={currentFormData}
                                     onDataChange={updateCurrentAnalysis}
+                                    onSaveFieldSoilAnalysis={handleSaveFieldSoilAnalysis}
+                                    onDeleteFieldSoilAnalysis={handleDeleteFieldSoilAnalysis}
                                     lang={language}
                                 />
                             )}
@@ -2006,8 +2265,10 @@ function App() {
                                     onFormDataChange={updateCurrentAnalysis}
                                     cultureParams={currentCultureParams}
                                     onSaveToHistory={handleSaveToHistory}
-                                    isSavedToHistory={isCurrentSavedToHistory}
+                                    isSavedToHistory={Boolean(manualSavedSig && manualSavedSig === currentReportSignature)}
                                     isEditingSavedReport={Boolean(editingReport)}
+                                    autoSaveStatus={autoSaveStatus}
+                                    lastSavedTime={lastSavedTime}
                                     springFertilizer={
                                         analysisMode === 'group'
                                             ? (groupFertilizerSelections[activeAnalysisIndex]?.springFertilizer || createInitialSpringFertilizer())

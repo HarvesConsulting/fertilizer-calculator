@@ -23,6 +23,7 @@ import type {
   FertilizerStockItem,
   PriceSourceType,
   SavedReport,
+  SavedSoilAnalysis,
   StockMovement,
 } from '../types';
 import {
@@ -37,16 +38,19 @@ import {
   DEFAULT_FARM_ID,
   getFarmMovementsStorageKey,
   getFarmReportsStorageKey,
+  getFarmSoilAnalysesStorageKey,
   getFarmStockStorageKey,
   loadActiveFarmId,
   loadFarmMovements,
   loadFarmProfiles,
   loadFarmReports,
+  loadFarmSoilAnalyses,
   loadFarmStock,
   saveActiveFarmId,
   saveFarmMovements,
   saveFarmProfiles,
   saveFarmReports,
+  saveFarmSoilAnalyses,
   saveFarmStock,
 } from './farmProfiles';
 import {
@@ -89,6 +93,25 @@ const VALID_COMPAT_STATUS = new Set<CompatibilityRule['status']>([
 
 // Track known existing Firestore document paths so updates preserve createdAt cleanly
 const knownDocPaths = new Set<string>();
+
+// Serialize writes targeting the exact same document path to prevent create/create races
+const pathWriteQueues = new Map<string, Promise<void>>();
+
+async function runSerializedForPath(
+  fullPath: string,
+  task: () => Promise<void>
+): Promise<void> {
+  const prev = pathWriteQueues.get(fullPath) || Promise.resolve();
+  const next = prev.catch(() => undefined).then(task);
+  pathWriteQueues.set(fullPath, next);
+  try {
+    await next;
+  } finally {
+    if (pathWriteQueues.get(fullPath) === next) {
+      pathWriteQueues.delete(fullPath);
+    }
+  }
+}
 
 export function clearCloudSyncCache(): void {
   knownDocPaths.clear();
@@ -152,55 +175,77 @@ async function upsertDoc(
 ): Promise<void> {
   if (!db) return;
   const fullPath = pathSegments.join('/');
-  const ref = doc(db, fullPath);
-  const existsLocally = knownDocPaths.has(fullPath);
 
-  if (existsLocally) {
+  await runSerializedForPath(fullPath, async () => {
+    if (!db) return;
+    const ref = doc(db, fullPath);
+    const existsLocally = knownDocPaths.has(fullPath);
+
+    if (existsLocally) {
+      try {
+        await updateDoc(ref, {
+          ...stripUndefinedDeep(updateFields),
+          updatedAt: serverTimestamp(),
+        });
+        return;
+      } catch (err: any) {
+        const code = String(err?.code || '');
+        if (code !== 'not-found') {
+          handleFirestoreError(err, OperationType.UPDATE, fullPath);
+        }
+        knownDocPaths.delete(fullPath);
+      }
+    }
+
+    let existsRemotely = false;
     try {
-      await updateDoc(ref, {
-        ...stripUndefinedDeep(updateFields),
-        updatedAt: serverTimestamp(),
-      });
-      return;
-    } catch (err: any) {
-      const code = String(err?.code || '');
-      if (code !== 'not-found') {
+      const snap = await getDoc(ref);
+      existsRemotely = snap.exists();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.GET, fullPath);
+    }
+
+    if (existsRemotely) {
+      knownDocPaths.add(fullPath);
+      try {
+        await updateDoc(ref, {
+          ...stripUndefinedDeep(updateFields),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
         handleFirestoreError(err, OperationType.UPDATE, fullPath);
       }
-      knownDocPaths.delete(fullPath);
+    } else {
+      try {
+        await setDoc(ref, {
+          ...stripUndefinedDeep(createFields),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        knownDocPaths.add(fullPath);
+      } catch (err: any) {
+        // If another tab or rapid write already created this doc, Firestore evaluates
+        // setDoc as an update and denies createdAt mutation; recover via updateDoc.
+        const code = String(err?.code || '');
+        if (code === 'permission-denied') {
+          try {
+            const recheck = await getDoc(ref);
+            if (recheck.exists()) {
+              knownDocPaths.add(fullPath);
+              await updateDoc(ref, {
+                ...stripUndefinedDeep(updateFields),
+                updatedAt: serverTimestamp(),
+              });
+              return;
+            }
+          } catch {
+            // Fall through to structured error reporting below
+          }
+        }
+        handleFirestoreError(err, OperationType.CREATE, fullPath);
+      }
     }
-  }
-
-  let existsRemotely = false;
-  try {
-    const snap = await getDoc(ref);
-    existsRemotely = snap.exists();
-  } catch (err) {
-    handleFirestoreError(err, OperationType.GET, fullPath);
-  }
-
-  if (existsRemotely) {
-    knownDocPaths.add(fullPath);
-    try {
-      await updateDoc(ref, {
-        ...stripUndefinedDeep(updateFields),
-        updatedAt: serverTimestamp(),
-      });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, fullPath);
-    }
-  } else {
-    try {
-      await setDoc(ref, {
-        ...stripUndefinedDeep(createFields),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      knownDocPaths.add(fullPath);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, fullPath);
-    }
-  }
+  });
 }
 
 // --- Serializers & Deserializers aligned with firebase-blueprint.json & firestore.rules ---
@@ -383,6 +428,65 @@ function docToStockMovement(data: Record<string, any>, fallbackId: string): Stoc
   };
 }
 
+function buildSoilAnalysisPayloads(uid: string, farmIdRaw: string, item: SavedSoilAnalysis) {
+  const farmId = sanitizeDocId(farmIdRaw, 'farm');
+  const soilId = sanitizeDocId(item.id, 'soil');
+  const updateFields: Record<string, unknown> = {
+    fieldName: clampString(item.fieldName, 120, 'Поле') || 'Поле',
+    nitrogenAnalysis: clampString(item.nitrogenAnalysis, 24, '0') || '0',
+    phosphorus: clampString(item.phosphorus, 24, '0') || '0',
+    potassium: clampString(item.potassium, 24, '0') || '0',
+    calcium: clampString(item.calcium, 24, '0') || '0',
+    magnesium: clampString(item.magnesium, 24, '0') || '0',
+    ph: clampString(item.ph, 24, '7.0') || '7.0',
+    cec: clampString(item.cec, 24, '15') || '15',
+    boron: clampString(item.boron ?? '', 24, ''),
+    zinc: clampString(item.zinc ?? '', 24, ''),
+    manganese: clampString(item.manganese ?? '', 24, ''),
+    copper: clampString(item.copper ?? '', 24, ''),
+    iron: clampString(item.iron ?? '', 24, ''),
+    sulfur: clampString(item.sulfur ?? '', 24, ''),
+    molybdenum: clampString(item.molybdenum ?? '', 24, ''),
+    baseSatK: clampString(item.baseSatK ?? '', 24, ''),
+    baseSatCa: clampString(item.baseSatCa ?? '', 24, ''),
+    baseSatMg: clampString(item.baseSatMg ?? '', 24, ''),
+    updatedIso: clampString(item.updatedAt, 40, new Date().toISOString()) || new Date().toISOString(),
+  };
+
+  const createFields: Record<string, unknown> = {
+    ownerId: uid,
+    farmId,
+    id: soilId,
+    ...updateFields,
+  };
+  return { farmId, soilId, createFields, updateFields };
+}
+
+function docToSoilAnalysis(data: Record<string, any>, fallbackId: string): SavedSoilAnalysis {
+  return {
+    id: typeof data.id === 'string' && data.id ? data.id : fallbackId,
+    fieldName: String(data.fieldName || ''),
+    nitrogenAnalysis: String(data.nitrogenAnalysis ?? ''),
+    phosphorus: String(data.phosphorus ?? ''),
+    potassium: String(data.potassium ?? ''),
+    calcium: String(data.calcium ?? ''),
+    magnesium: String(data.magnesium ?? ''),
+    ph: String(data.ph ?? ''),
+    cec: String(data.cec ?? ''),
+    boron: typeof data.boron === 'string' ? data.boron : '',
+    zinc: typeof data.zinc === 'string' ? data.zinc : '',
+    manganese: typeof data.manganese === 'string' ? data.manganese : '',
+    copper: typeof data.copper === 'string' ? data.copper : '',
+    iron: typeof data.iron === 'string' ? data.iron : '',
+    sulfur: typeof data.sulfur === 'string' ? data.sulfur : '',
+    molybdenum: typeof data.molybdenum === 'string' ? data.molybdenum : '',
+    baseSatK: typeof data.baseSatK === 'string' ? data.baseSatK : '',
+    baseSatCa: typeof data.baseSatCa === 'string' ? data.baseSatCa : '',
+    baseSatMg: typeof data.baseSatMg === 'string' ? data.baseSatMg : '',
+    updatedAt: typeof data.updatedIso === 'string' && data.updatedIso ? data.updatedIso : new Date().toISOString(),
+  };
+}
+
 function buildPricePayloads(uid: string, item: FertilizerPriceItem) {
   const priceId = sanitizeDocId(item.id, 'price');
   const currency: CurrencyCode = VALID_CURRENCIES.has(item.currency) ? item.currency : 'UAH';
@@ -549,7 +653,7 @@ export async function deleteFarmFromCloud(uid: string, farmIdRaw: string): Promi
   if (!db) return;
   const farmId = sanitizeDocId(farmIdRaw, 'farm');
   // Delete subcollection docs first before deleting parent farm
-  for (const sub of ['reports', 'stock', 'movements'] as const) {
+  for (const sub of ['reports', 'stock', 'movements', 'soilAnalyses'] as const) {
     const subPath = `users/${uid}/farms/${farmId}/${sub}`;
     try {
       const snap = await getDocs(
@@ -640,19 +744,52 @@ export async function pushStockMovementToCloud(
   const farmId = await ensureFarmExistsInCloud(uid, farm);
   const { movementId, createFields } = buildMovementPayload(uid, farmId, movement);
   const fullPath = `users/${uid}/farms/${farmId}/movements/${movementId}`;
-  if (knownDocPaths.has(fullPath)) return; // Movements are immutable
-  try {
-    const ref = doc(db, fullPath);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      await setDoc(ref, {
-        ...stripUndefinedDeep(createFields),
-        createdAt: serverTimestamp(),
-      });
+  await runSerializedForPath(fullPath, async () => {
+    if (!db || knownDocPaths.has(fullPath)) return; // Movements are immutable
+    try {
+      const ref = doc(db, fullPath);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        await setDoc(ref, {
+          ...stripUndefinedDeep(createFields),
+          createdAt: serverTimestamp(),
+        });
+      }
+      knownDocPaths.add(fullPath);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, fullPath);
     }
-    knownDocPaths.add(fullPath);
+  });
+}
+
+export async function pushSoilAnalysisToCloud(
+  uid: string,
+  farm: FarmProfile,
+  item: SavedSoilAnalysis
+): Promise<void> {
+  const farmId = await ensureFarmExistsInCloud(uid, farm);
+  const { soilId, createFields, updateFields } = buildSoilAnalysisPayloads(uid, farmId, item);
+  await upsertDoc(
+    ['users', uid, 'farms', farmId, 'soilAnalyses', soilId],
+    createFields,
+    updateFields
+  );
+}
+
+export async function deleteSoilAnalysisFromCloud(
+  uid: string,
+  farmIdRaw: string,
+  soilIdRaw: string
+): Promise<void> {
+  if (!db) return;
+  const farmId = sanitizeDocId(farmIdRaw, 'farm');
+  const soilId = sanitizeDocId(soilIdRaw, 'soil');
+  const fullPath = `users/${uid}/farms/${farmId}/soilAnalyses/${soilId}`;
+  try {
+    await deleteDoc(doc(db, fullPath));
+    knownDocPaths.delete(fullPath);
   } catch (err) {
-    handleFirestoreError(err, OperationType.CREATE, fullPath);
+    handleFirestoreError(err, OperationType.DELETE, fullPath);
   }
 }
 
@@ -984,6 +1121,53 @@ export async function syncAllUserDataOnSignIn(uid: string): Promise<SyncSummary>
       const sortedMovs = Array.from(movMap.values()).sort((a, b) => b.date.localeCompare(a.date));
       saveFarmMovements(farm.id, sortedMovs);
     }
+
+    // 2d. Saved Soil Analyses per field
+    const soilPath = `users/${uid}/farms/${farm.id}/soilAnalyses`;
+    let cloudSoils: SavedSoilAnalysis[] = [];
+    try {
+      const soilSnap = await getDocs(
+        query(
+          collection(db, soilPath),
+          where('ownerId', '==', uid),
+          where('farmId', '==', farm.id),
+          limit(200)
+        )
+      );
+      cloudSoils = soilSnap.docs.map((d) => {
+        knownDocPaths.add(`${soilPath}/${d.id}`);
+        return docToSoilAnalysis(d.data(), d.id);
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.LIST, soilPath);
+    }
+
+    const hasLocalSoils = localStorage.getItem(getFarmSoilAnalysesStorageKey(farm.id)) !== null;
+    if (cloudSoils.length > 0 || hasLocalSoils) {
+      const localSoils = hasLocalSoils ? loadFarmSoilAnalyses(farm.id) : [];
+      const soilMap = new Map<string, SavedSoilAnalysis>();
+      for (const cs of cloudSoils) soilMap.set(cs.id, cs);
+      const soilsToPush: SavedSoilAnalysis[] = [];
+      for (const ls of localSoils) {
+        const cleanId = sanitizeDocId(ls.id, 'soil');
+        const existingCloud = soilMap.get(cleanId);
+        if (!existingCloud) {
+          const normalized = { ...ls, id: cleanId };
+          soilMap.set(cleanId, normalized);
+          soilsToPush.push(normalized);
+        } else if (
+          String(ls.updatedAt || '') > String(existingCloud.updatedAt || '')
+        ) {
+          const normalized = { ...ls, id: cleanId };
+          soilMap.set(cleanId, normalized);
+          soilsToPush.push(normalized);
+        }
+      }
+      for (const s of soilsToPush) {
+        await pushSoilAnalysisToCloud(uid, farm, s);
+      }
+      saveFarmSoilAnalyses(farm.id, Array.from(soilMap.values()));
+    }
   }
 
   // 3. Sync Shared Prices Database
@@ -1199,6 +1383,31 @@ export function subscribeToCloudSync(
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, stockPath);
+      }
+    )
+  );
+
+  // 3b. Live Active Farm Saved Soil Analyses
+  const soilPath = `users/${uid}/farms/${activeFarmId}/soilAnalyses`;
+  unsubscribers.push(
+    onSnapshot(
+      query(
+        collection(db, soilPath),
+        where('ownerId', '==', uid),
+        where('farmId', '==', activeFarmId),
+        limit(200)
+      ),
+      (snapshot) => {
+        if (snapshot.metadata.hasPendingWrites) return;
+        const items = snapshot.docs.map((d) => {
+          knownDocPaths.add(`${soilPath}/${d.id}`);
+          return docToSoilAnalysis(d.data(), d.id);
+        });
+        saveFarmSoilAnalyses(activeFarmId, items);
+        onSyncUpdate();
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, soilPath);
       }
     )
   );
