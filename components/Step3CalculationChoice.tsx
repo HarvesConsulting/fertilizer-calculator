@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { Language, t } from '../i18n';
-import { isNonIrrigatedTopdressingCrop } from '../utils/fertigationCalculator';
+import type { IrrigationMode } from '../types';
+import { isManualTopdressingMode } from '../utils/fertigationCalculator';
 
 interface Step3Props {
     onBack: () => void;
     onSelect: (type: 'basic' | 'fertigation' | 'full') => void;
     culture?: string;
+    irrigationMode?: IrrigationMode;
     lang: Language;
 }
 
@@ -24,9 +26,25 @@ const ChoiceButton: React.FC<{ onClick: () => void; title: string; description: 
 );
 
 
-export const Step3CalculationChoice: React.FC<Step3Props> = ({ onBack, onSelect, culture = '', lang }) => {
+export const Step3CalculationChoice: React.FC<Step3Props> = ({ onBack, onSelect, culture = '', irrigationMode, lang }) => {
     const [selected, setSelected] = useState<'basic' | 'fertigation' | 'full' | null>(null);
-    const isNonIrrigated = isNonIrrigatedTopdressingCrop(culture);
+    const isNonIrrigated = isManualTopdressingMode({ culture, irrigationMode });
+    const loc: 'uk' | 'en' | 'es' = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
+
+    const topdressingTitle =
+        loc === 'uk' ? 'Підживлення' : loc === 'es' ? 'Abonado de cobertera' : 'Topdressing';
+    const topdressingDesc =
+        loc === 'uk'
+            ? 'Ручний підбір добрив для підживлення з бази даних (аміачна селітра, карбамід, нітрат кальцію, КАС-32 та інші) без поливу.'
+            : loc === 'es'
+              ? 'Selección manual de fertilizantes de cobertera desde la base de datos (nitrato amónico, urea, nitrato cálcico, UAN-32, etc.) sin riego.'
+              : 'Manual selection of topdressing fertilizers from the database (ammonium nitrate, urea, calcium nitrate, UAN-32, etc.) without irrigation.';
+    const fullNonIrrigatedDesc =
+        loc === 'uk'
+            ? 'Повна система живлення: основне та стартове внесення плюс ручне підживлення (без поливу).'
+            : loc === 'es'
+              ? 'Programa completo: abonado de fondo y arranque más abonado de cobertera manual (sin riego).'
+              : 'Complete nutrition system: basic and starter application plus manual topdressing (non-irrigated).';
 
     const handleSelect = (type: 'basic' | 'fertigation' | 'full') => {
         setSelected(type);
@@ -47,14 +65,14 @@ export const Step3CalculationChoice: React.FC<Step3Props> = ({ onBack, onSelect,
                 />
                 <ChoiceButton 
                     onClick={() => handleSelect('fertigation')} 
-                    title={isNonIrrigated ? t('nonIrrigatedProgramTitle', lang) : t('fertigationProgramTitle', lang)}
-                    description={isNonIrrigated ? t('nonIrrigatedProgramDesc', lang) : t('fertigationProgramDesc', lang)}
+                    title={isNonIrrigated ? topdressingTitle : t('fertigationProgramTitle', lang)}
+                    description={isNonIrrigated ? topdressingDesc : t('fertigationProgramDesc', lang)}
                     isSelected={selected === 'fertigation'}
                 />
                  <ChoiceButton 
                     onClick={() => handleSelect('full')} 
                     title={t('fullProgramTitle', lang)}
-                    description={isNonIrrigated ? t('nonIrrigatedFullDesc', lang) : t('fullProgramDesc', lang)}
+                    description={isNonIrrigated ? fullNonIrrigatedDesc : t('fullProgramDesc', lang)}
                     isSelected={selected === 'full'}
                 />
             </div>

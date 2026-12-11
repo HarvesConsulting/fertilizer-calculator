@@ -11,6 +11,7 @@ import type {
     FertilizerCatalogItem,
     FertigationManualRates,
     FormData,
+    TopdressingItem,
 } from '../types';
 
 export interface SuppliedNutrients {
@@ -627,6 +628,36 @@ export const NON_IRRIGATED_NITROGEN_ACTIVE_RATE = 50;
 
 export function isNonIrrigatedTopdressingCrop(cultureKey: string): boolean {
     return cultureKey === NON_IRRIGATED_CARROT_KEY;
+}
+
+export function isManualTopdressingMode(formData?: Partial<FormData>): boolean {
+    if (!formData) return false;
+    return formData.irrigationMode === 'non-irrigated' || isNonIrrigatedTopdressingCrop(formData.culture || '');
+}
+
+export function calculateTopdressingSupplied(
+    items: TopdressingItem[] | undefined
+): SuppliedNutrients {
+    const supplied: SuppliedNutrients = { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
+    if (!Array.isArray(items) || items.length === 0) return supplied;
+    items.forEach((item) => {
+        const rate = Math.max(0, Number(item.rateKgPerHa ?? 0) || 0);
+        if (rate <= 0) return;
+        const c = item.composition || { n: 0, p2o5: 0, k2o: 0, cao: 0, mgo: 0 };
+        supplied.N += rate * ((Number(c.n) || 0) / 100);
+        supplied.P2O5 += rate * ((Number(c.p2o5) || 0) / 100);
+        supplied.K2O += rate * ((Number(c.k2o) || 0) / 100);
+        supplied.CaO += rate * ((Number(c.cao) || 0) / 100);
+        supplied.MgO += rate * ((Number(c.mgo) || 0) / 100);
+    });
+    return supplied;
+}
+
+export function getEffectiveTopdressingPhysicalKg(
+    items: TopdressingItem[] | undefined
+): number {
+    if (!Array.isArray(items) || items.length === 0) return 0;
+    return items.reduce((sum, item) => sum + Math.max(0, Number(item.rateKgPerHa ?? 0) || 0), 0);
 }
 
 export function calculateNonIrrigatedNitrogenPlan(

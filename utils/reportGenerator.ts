@@ -7,6 +7,7 @@ import {
     calculateFertigationPlan,
     calculateNonIrrigatedNitrogenPlan,
     getEffectiveAmendmentRateTons,
+    isManualTopdressingMode,
     isNonIrrigatedTopdressingCrop,
     subtractBasicSuppliedFromFertigationNeeds,
 } from './fertigationCalculator';
@@ -179,17 +180,27 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
         });
 
         const isManual = Boolean(report.manualMode);
-        const isNonIrrigated = isNonIrrigatedTopdressingCrop(results.culture);
+        const isLegacyRainfedCarrot = isNonIrrigatedTopdressingCrop(results.culture);
+        const isNonIrrigated = isManualTopdressingMode(formData);
         if (isNonIrrigated && report.calculationType !== 'basic') {
-            const nPlan = calculateNonIrrigatedNitrogenPlan(
-                nitrogenFertilizer,
-                isManual || report.fertigationRates !== undefined
-                    ? (report.fertigationRates?.nitrogen ?? 0)
-                    : undefined
-            );
-            const nFertName = nPlan.fertilizerId === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang);
-            if (nPlan.physicalRateKgPerHa > 0) {
-                addValueToProcurement(preSeasonTotals, nFertName, nPlan.physicalRateKgPerHa * area);
+            if (report.fertigationRates?.topdressingItems !== undefined) {
+                report.fertigationRates.topdressingItems.forEach((item) => {
+                    const rate = Math.max(0, Number(item.rateKgPerHa ?? 0) || 0);
+                    if (rate > 0 && item.fertilizerName) {
+                        addValueToProcurement(preSeasonTotals, item.fertilizerName, rate * area);
+                    }
+                });
+            } else if (isLegacyRainfedCarrot) {
+                const nPlan = calculateNonIrrigatedNitrogenPlan(
+                    nitrogenFertilizer,
+                    isManual || report.fertigationRates !== undefined
+                        ? (report.fertigationRates?.nitrogen ?? 0)
+                        : undefined
+                );
+                const nFertName = nPlan.fertilizerId === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang);
+                if (nPlan.physicalRateKgPerHa > 0) {
+                    addValueToProcurement(preSeasonTotals, nFertName, nPlan.physicalRateKgPerHa * area);
+                }
             }
         }
 
@@ -378,32 +389,67 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
         }
 
         if (report.calculationType !== 'basic') {
+            const isManualDetails = Boolean(report.manualMode);
+            const isLegacyRainfedCarrot = isNonIrrigatedTopdressingCrop(results.culture);
+            const isNonIrrigated = isManualTopdressingMode(formData);
+            const sectionHeading = isNonIrrigated
+                ? lang === 'uk'
+                    ? 'ПІДЖИВЛЕННЯ (БЕЗ ПОЛИВУ)'
+                    : lang === 'es'
+                      ? 'ABONADO DE COBERTERA (SIN RIEGO)'
+                      : 'TOPDRESSING (NON-IRRIGATED)'
+                : t('fertigationProgramSection', lang).toUpperCase();
             aoa.push([]);
-            aoa.push([`[2] ${t('fertigationProgramSection', lang).toUpperCase()}`]);
+            aoa.push([`[2] ${sectionHeading}`]);
             aoa.push(["-------------------------------------------------------------------------------------------------"]);
             if (springFertilizer?.enabled && springFertilizerRate && springFertilizerRate > 0) {
                 const n = springFertilizer.name || getNormalizedFertName(springFertilizer.n, springFertilizer.p, springFertilizer.k, springFertilizer.ca, springFertilizer.mg, t('springFertilizer', lang), lang);
                 aoa.push([t('springFertilizer', lang), n, springFertilizerRate, springFertilizerRate * area]);
                 aoa.push([]);
             }
-            const isManualDetails = Boolean(report.manualMode);
-            const isNonIrrigated = isNonIrrigatedTopdressingCrop(results.culture);
             if (isNonIrrigated) {
-                const nPlan = calculateNonIrrigatedNitrogenPlan(
-                    nitrogenFertilizer,
-                    isManualDetails || report.fertigationRates !== undefined
-                        ? (report.fertigationRates?.nitrogen ?? 0)
-                        : undefined
-                );
-                const nFertName = nPlan.fertilizerId === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang);
-                if (nPlan.physicalRateKgPerHa > 0) {
-                    aoa.push([
-                        t('nonIrrigatedTopdressingHeader', lang),
-                        `${nFertName} (${nPlan.activeNitrogenKgPerHa} kg/ha N)`,
-                        nPlan.physicalRateKgPerHa,
-                        parseFloat((nPlan.physicalRateKgPerHa * area).toFixed(1)),
-                    ]);
-                    aoa.push([]);
+                if (report.fertigationRates?.topdressingItems !== undefined) {
+                    const validItems = report.fertigationRates.topdressingItems.filter(
+                        (item) => (Number(item.rateKgPerHa ?? 0) || 0) > 0
+                    );
+                    if (validItems.length > 0) {
+                        const stageCol = lang === 'uk' ? 'Підживлення' : lang === 'es' ? 'Cobertera' : 'Topdressing';
+                        validItems.forEach((item) => {
+                            const rate = Number(item.rateKgPerHa ?? 0) || 0;
+                            const comp = item.composition || { n: 0, p2o5: 0, k2o: 0, cao: 0, mgo: 0 };
+                            const parts: string[] = [];
+                            if (comp.n > 0) parts.push(`N ${comp.n}%`);
+                            if (comp.p2o5 > 0) parts.push(`P2O5 ${comp.p2o5}%`);
+                            if (comp.k2o > 0) parts.push(`K2O ${comp.k2o}%`);
+                            if (comp.cao > 0) parts.push(`CaO ${comp.cao}%`);
+                            if (comp.mgo > 0) parts.push(`MgO ${comp.mgo}%`);
+                            const nameWithComp = parts.length > 0 ? `${item.fertilizerName} (${parts.join(', ')})` : item.fertilizerName;
+                            aoa.push([
+                                stageCol,
+                                nameWithComp,
+                                parseFloat(rate.toFixed(1)),
+                                parseFloat((rate * area).toFixed(1)),
+                            ]);
+                        });
+                        aoa.push([]);
+                    }
+                } else if (isLegacyRainfedCarrot) {
+                    const nPlan = calculateNonIrrigatedNitrogenPlan(
+                        nitrogenFertilizer,
+                        isManualDetails || report.fertigationRates !== undefined
+                            ? (report.fertigationRates?.nitrogen ?? 0)
+                            : undefined
+                    );
+                    const nFertName = nPlan.fertilizerId === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang);
+                    if (nPlan.physicalRateKgPerHa > 0) {
+                        aoa.push([
+                            t('nonIrrigatedTopdressingHeader', lang),
+                            `${nFertName} (${nPlan.activeNitrogenKgPerHa} kg/ha N)`,
+                            nPlan.physicalRateKgPerHa,
+                            parseFloat((nPlan.physicalRateKgPerHa * area).toFixed(1)),
+                        ]);
+                        aoa.push([]);
+                    }
                 }
             }
             const cK = isNonIrrigated ? undefined : findScheduleKeyForCulture(results.culture);

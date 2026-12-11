@@ -11,6 +11,7 @@ import type {
     PriceParseRequest,
     PriceParseTarget,
     FarmProfile,
+    IrrigationMode,
 } from './types';
 import { Stepper } from './components/Stepper';
 import { Step1SoilAnalysis, type SaveFieldSoilPayload } from './components/Step1SoilAnalysis';
@@ -138,6 +139,7 @@ const INITIAL_FORM_DATA: FormData = {
     magnesium: '100',
     cec: '15',
     amendment: '',
+    irrigationMode: 'irrigated',
 };
 
 interface AgroProject {
@@ -180,10 +182,18 @@ const CATEGORY_SHORT_LABELS: Record<string, { uk: string; en: string; es: string
 };
 
 function App() {
+    const [defaultIrrigationMode, setDefaultIrrigationMode] = useState<IrrigationMode>(() => {
+        try {
+            const saved = localStorage.getItem('agro-calc-irrigation-mode');
+            return saved === 'non-irrigated' ? 'non-irrigated' : 'irrigated';
+        } catch {
+            return 'irrigated';
+        }
+    });
     const [mainView, setMainView] = useState<MainView>('landing');
     const [analysisMode, setAnalysisMode] = useState<'single' | 'group' | null>(null);
     const [currentStep, setCurrentStep] = useState(1);
-    const [analyses, setAnalyses] = useState<FormData[]>([{ ...INITIAL_FORM_DATA }]);
+    const [analyses, setAnalyses] = useState<FormData[]>(() => [{ ...INITIAL_FORM_DATA, irrigationMode: defaultIrrigationMode }]);
     const [activeAnalysisIndex, setActiveAnalysisIndex] = useState(0);
 
     const [results, setResults] = useState<CalculationResults | null>(null);
@@ -230,9 +240,28 @@ function App() {
     const [toastMessage, setToastMessage] = useState<{ text: string; tone: 'success' | 'error' } | null>(null);
 
     const dbMenuRef = useRef<HTMLDivElement>(null);
+    const dbMenuCloseTimerRef = useRef<number | null>(null);
     const farmMenuRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const reportInputRef = useRef<HTMLInputElement>(null);
+
+    const handleDbMenuMouseEnter = () => {
+        if (dbMenuCloseTimerRef.current !== null) {
+            window.clearTimeout(dbMenuCloseTimerRef.current);
+            dbMenuCloseTimerRef.current = null;
+        }
+        setIsDbMenuOpen(true);
+    };
+
+    const handleDbMenuMouseLeave = () => {
+        if (dbMenuCloseTimerRef.current !== null) {
+            window.clearTimeout(dbMenuCloseTimerRef.current);
+        }
+        dbMenuCloseTimerRef.current = window.setTimeout(() => {
+            setIsDbMenuOpen(false);
+            dbMenuCloseTimerRef.current = null;
+        }, 120);
+    };
 
     const [language, setLanguage] = useState<Language>(() => {
         const savedLang = localStorage.getItem('agro-calc-lang');
@@ -502,7 +531,12 @@ function App() {
             }
         };
         document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+            if (dbMenuCloseTimerRef.current !== null) {
+                window.clearTimeout(dbMenuCloseTimerRef.current);
+            }
+        };
     }, []);
 
     const pushHistory = (patch: Partial<NavHistoryEntry>) => {
@@ -662,7 +696,17 @@ function App() {
         pushHistory({ mainView: 'calculator', analysisMode: analysisMode || 'single', calculatorStep: 4 });
     };
 
-    const resetConstructorState = () => {
+    const handleSelectDefaultIrrigationMode = (mode: IrrigationMode) => {
+        setDefaultIrrigationMode(mode);
+        try {
+            localStorage.setItem('agro-calc-irrigation-mode', mode);
+        } catch {
+            // ignore storage quota errors
+        }
+    };
+
+    const resetConstructorState = (modeOverride?: IrrigationMode) => {
+        const effectiveMode = modeOverride ?? defaultIrrigationMode;
         if (autoSaveTimerRef.current !== null) {
             window.clearTimeout(autoSaveTimerRef.current);
             autoSaveTimerRef.current = null;
@@ -675,7 +719,7 @@ function App() {
         setLastSavedTime(null);
         setManualSavedSig(null);
         setCurrentStep(1);
-        setAnalyses([{ ...INITIAL_FORM_DATA }]);
+        setAnalyses([{ ...INITIAL_FORM_DATA, irrigationMode: effectiveMode }]);
         setActiveAnalysisIndex(0);
         setResults(null);
         setGroupResults([]);
@@ -802,7 +846,7 @@ function App() {
     };
 
     const startNewConstructor = () => {
-        resetConstructorState();
+        resetConstructorState(defaultIrrigationMode);
         setAnalysisMode('single');
         setMainView('calculator');
         pushHistory({ mainView: 'calculator', analysisMode: 'single', calculatorStep: 1, selectedReportId: null });
@@ -1334,7 +1378,7 @@ function App() {
     };
 
     const handleContinue = () => {
-        setAnalyses(prev => [...prev, { ...INITIAL_FORM_DATA }]);
+        setAnalyses(prev => [...prev, { ...INITIAL_FORM_DATA, irrigationMode: currentFormData.irrigationMode || defaultIrrigationMode }]);
         setActiveAnalysisIndex(analyses.length);
         setCurrentStep(1);
         pushHistory({ mainView: 'calculator', analysisMode: analysisMode || 'single', calculatorStep: 1 });
@@ -1645,12 +1689,18 @@ function App() {
                             })}
 
                             {/* Databases Dropdown */}
-                            <div ref={dbMenuRef} className="relative h-full flex items-center">
+                            <div
+                                ref={dbMenuRef}
+                                className="relative h-full flex items-center"
+                                onMouseEnter={handleDbMenuMouseEnter}
+                                onMouseLeave={handleDbMenuMouseLeave}
+                            >
                                 <button
                                     type="button"
                                     onClick={() => setIsDbMenuOpen(prev => !prev)}
                                     aria-expanded={isDbMenuOpen}
-                                    className={`h-full inline-flex items-center gap-1.5 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                                    aria-haspopup="menu"
+                                    className={`h-full inline-flex items-center gap-1.5 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                         mainView === 'databases'
                                             ? 'border-emerald-600 text-emerald-800'
                                             : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -1663,21 +1713,23 @@ function App() {
                                 </button>
 
                                 {isDbMenuOpen && (
-                                    <div className="absolute left-0 top-full mt-1 w-64 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-50">
-                                        {dbMenuItems.map(item => (
-                                            <button
-                                                key={item.id}
-                                                type="button"
-                                                onClick={() => openDatabaseTab(item.id)}
-                                                className={`w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center justify-between ${
-                                                    mainView === 'databases' && dbInitialTab === item.id
-                                                        ? 'bg-emerald-50 text-emerald-700 font-semibold'
-                                                        : 'text-slate-700 hover:bg-slate-50 font-medium'
-                                                }`}
-                                            >
-                                                <span>{item.label}</span>
-                                            </button>
-                                        ))}
+                                    <div className="absolute left-0 top-full pt-1 w-64 z-50">
+                                        <div className="bg-white rounded-xl border border-slate-200 shadow-lg py-1.5">
+                                            {dbMenuItems.map(item => (
+                                                <button
+                                                    key={item.id}
+                                                    type="button"
+                                                    onClick={() => openDatabaseTab(item.id)}
+                                                    className={`w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center justify-between ${
+                                                        mainView === 'databases' && dbInitialTab === item.id
+                                                            ? 'bg-emerald-50 text-emerald-700 font-semibold'
+                                                            : 'text-slate-700 hover:bg-slate-50 font-medium'
+                                                    }`}
+                                                >
+                                                    <span>{item.label}</span>
+                                                </button>
+                                            ))}
+                                        </div>
                                     </div>
                                 )}
                             </div>
@@ -1917,6 +1969,70 @@ function App() {
             <div className={`${mainView === 'databases' ? 'max-w-[1440px]' : 'max-w-7xl'} w-full mx-auto px-4 sm:px-6 py-8 flex-1`}>
                 {mainView === 'landing' && (
                     <main className="space-y-6">
+                        {/* Irrigation Mode Switcher Bar */}
+                        <div className="bg-white rounded-2xl border border-slate-200 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="min-w-0">
+                                <div className="text-sm font-bold text-slate-900">
+                                    {loc === 'uk'
+                                        ? 'Режим вирощування'
+                                        : loc === 'es'
+                                          ? 'Régimen hídrico'
+                                          : 'Cultivation Mode'}
+                                </div>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    {defaultIrrigationMode === 'non-irrigated'
+                                        ? loc === 'uk'
+                                            ? 'Без поливу: основне та стартове внесення без змін, замість фертигації — ручний вибір добрив для підживлення з бази.'
+                                            : loc === 'es'
+                                              ? 'Secano: fondo y arranque sin cambios; en lugar de fertirrigación, selección manual de abonos de cobertera.'
+                                              : 'Non-irrigated: basic & starter unchanged; fertigation is replaced by manual topdressing from the fertilizer database.'
+                                        : loc === 'uk'
+                                          ? 'Зрошення: основне, стартове внесення та щотижнева програма фертигації.'
+                                          : loc === 'es'
+                                            ? 'Riego: aplicación de fondo, arranque y programa semanal de fertirrigación.'
+                                            : 'Irrigated: basic, starter application, and weekly fertigation schedule.'}
+                                </p>
+                            </div>
+                            <div
+                                role="radiogroup"
+                                aria-label={loc === 'uk' ? 'Режим зрошення' : 'Irrigation mode'}
+                                className="inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200/80 shrink-0 self-start sm:self-auto"
+                            >
+                                <button
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={defaultIrrigationMode === 'irrigated'}
+                                    onClick={() => handleSelectDefaultIrrigationMode('irrigated')}
+                                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                                        defaultIrrigationMode === 'irrigated'
+                                            ? 'bg-emerald-600 text-white shadow-sm'
+                                            : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                >
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 3.25c0 0-6 6.35-6 10.75a6 6 0 0012 0C18 9.6 12 3.25 12 3.25z" />
+                                    </svg>
+                                    <span>{loc === 'uk' ? 'Зрошення' : loc === 'es' ? 'Con riego' : 'Irrigated'}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={defaultIrrigationMode === 'non-irrigated'}
+                                    onClick={() => handleSelectDefaultIrrigationMode('non-irrigated')}
+                                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                                        defaultIrrigationMode === 'non-irrigated'
+                                            ? 'bg-amber-600 text-white shadow-sm'
+                                            : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                >
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+                                    </svg>
+                                    <span>{loc === 'uk' ? 'Без поливу' : loc === 'es' ? 'Sin riego' : 'Non-irrigated'}</span>
+                                </button>
+                            </div>
+                        </div>
+
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                             {/* Card 1: Featured Emerald Primary Card */}
                             <div
@@ -1931,12 +2047,25 @@ function App() {
                                 }}
                                 className="bg-emerald-700 hover:bg-emerald-800 text-white rounded-2xl p-6 min-h-[215px] flex flex-col justify-between transition-colors cursor-pointer group focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
                             >
-                                <div className="flex items-start">
+                                <div className="flex items-start justify-between gap-2">
                                     <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center">
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                                             <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
                                         </svg>
                                     </div>
+                                    <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white/15 text-emerald-50 whitespace-nowrap">
+                                        {defaultIrrigationMode === 'non-irrigated'
+                                            ? loc === 'uk'
+                                                ? 'Без поливу'
+                                                : loc === 'es'
+                                                  ? 'Sin riego'
+                                                  : 'Non-irrigated'
+                                            : loc === 'uk'
+                                              ? 'Зрошення'
+                                              : loc === 'es'
+                                                ? 'Con riego'
+                                                : 'Irrigated'}
+                                    </span>
                                 </div>
                                 <div className="space-y-2 mt-6">
                                     <div className="flex items-center justify-between gap-2">
@@ -1946,9 +2075,13 @@ function App() {
                                         <span className="text-white/80 group-hover:translate-x-1 transition-transform">→</span>
                                     </div>
                                     <p className="text-sm text-emerald-100 leading-relaxed">
-                                        {loc === 'uk'
-                                            ? 'Введіть аналіз ґрунту, культуру та врожайність і сформуйте програму живлення.'
-                                            : t('landingDescription', language)}
+                                        {defaultIrrigationMode === 'non-irrigated'
+                                            ? loc === 'uk'
+                                                ? 'Введіть аналіз ґрунту, культуру та врожайність — підберіть основне, стартове внесення та підживлення.'
+                                                : 'Enter soil analysis, crop and yield — build basic, starter, and manual topdressing plan.'
+                                            : loc === 'uk'
+                                              ? 'Введіть аналіз ґрунту, культуру та врожайність і сформуйте програму живлення.'
+                                              : t('landingDescription', language)}
                                     </p>
                                 </div>
                             </div>
@@ -2116,7 +2249,7 @@ function App() {
                     <>
                     <main className="bg-white p-5 md:p-8 rounded-2xl border border-slate-200 space-y-6 mb-36 sm:mb-40">
                         {/* Mode Switcher */}
-                        <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
                             <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-fit">
                                 <button
                                     type="button"
@@ -2141,6 +2274,37 @@ function App() {
                                     {t('groupAnalysis', language)}
                                 </button>
                             </div>
+
+                            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl w-fit">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        handleSelectDefaultIrrigationMode('irrigated');
+                                        updateCurrentAnalysis({ irrigationMode: 'irrigated' });
+                                    }}
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                        (currentFormData.irrigationMode || 'irrigated') === 'irrigated'
+                                            ? 'bg-white text-emerald-700 shadow-sm'
+                                            : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                >
+                                    {loc === 'uk' ? 'Зрошення' : loc === 'es' ? 'Con riego' : 'Irrigated'}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        handleSelectDefaultIrrigationMode('non-irrigated');
+                                        updateCurrentAnalysis({ irrigationMode: 'non-irrigated' });
+                                    }}
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                        currentFormData.irrigationMode === 'non-irrigated'
+                                            ? 'bg-amber-600 text-white shadow-sm'
+                                            : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                >
+                                    {loc === 'uk' ? 'Без поливу' : loc === 'es' ? 'Sin riego' : 'Non-irrigated'}
+                                </button>
+                            </div>
                         </div>
 
                         {analysisMode === 'group' && (
@@ -2161,7 +2325,7 @@ function App() {
                                 ))}
                                 <button
                                     type="button"
-                                    onClick={() => setAnalyses([...analyses, { ...INITIAL_FORM_DATA }])}
+                                    onClick={() => setAnalyses([...analyses, { ...INITIAL_FORM_DATA, irrigationMode: currentFormData.irrigationMode || defaultIrrigationMode }])}
                                     className="text-emerald-700 hover:bg-emerald-50 font-bold px-4 py-2 rounded-lg border border-dashed border-emerald-300"
                                 >
                                     +
@@ -2253,6 +2417,7 @@ function App() {
                                     onBack={handleBack}
                                     onSelect={handleSelectCalculation}
                                     culture={currentFormData.culture}
+                                    irrigationMode={currentFormData.irrigationMode}
                                     lang={language}
                                 />
                             )}

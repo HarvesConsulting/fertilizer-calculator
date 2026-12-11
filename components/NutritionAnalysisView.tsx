@@ -43,6 +43,7 @@ import {
   calculateNonIrrigatedNitrogenPlan,
   calculateStarterFertilizerAutoRate,
   getEffectiveAmendmentRateTons,
+  isManualTopdressingMode,
   isNonIrrigatedTopdressingCrop,
   subtractBasicSuppliedFromFertigationNeeds,
   type SuppliedNutrients,
@@ -543,7 +544,8 @@ export function extractSystemBreakdown(
     : { K2O: 0, CaO: 0, MgO: 0 };
 
   const hasBasicCarryover = basicCarryover.K2O > 0 || basicCarryover.CaO > 0 || basicCarryover.MgO > 0;
-  const isNonIrrigated = isNonIrrigatedTopdressingCrop(formData.culture);
+  const isLegacyRainfedCarrot = isNonIrrigatedTopdressingCrop(formData.culture);
+  const isNonIrrigated = isManualTopdressingMode(formData);
 
   // 2a. Starter Fertilizer (for full/fertigation modes, or basic-only mode)
   let effectiveStarterRate = sys.springFertilizerRate;
@@ -555,14 +557,14 @@ export function extractSystemBreakdown(
 
   if (!isManualMode && shouldProcessStarter && !effectiveStarterRate) {
     const remK = effectiveFertigationNeeds.find((n) => n.element === 'K2O')?.norm ?? 0;
-    const fallbackK = isNonIrrigated
+    const fallbackK = isLegacyRainfedCarrot
       ? (results.fertigation.find((n) => n.element === 'K2O')?.norm ?? 0)
       : 0;
     const autoCalc = calculateStarterFertilizerAutoRate({
       springFertilizer: sys.springFertilizer,
       remainingFertigationK2O: remK,
       fallbackBaseFertigationK2O: fallbackK,
-      isNonIrrigated,
+      isNonIrrigated: isLegacyRainfedCarrot,
       basicCarryover,
       includeFertigationCompensation: showFertigation,
     });
@@ -598,27 +600,62 @@ export function extractSystemBreakdown(
     const cultureKey = isNonIrrigated ? undefined : findScheduleKeyForCulture(formData.culture);
 
     if (isNonIrrigated) {
-      const useManualTopdress = isManualMode || sys.fertigationRates !== undefined;
-      const nPlan = calculateNonIrrigatedNitrogenPlan(
-        sys.nitrogenFertilizer,
-        useManualTopdress ? (sys.fertigationRates?.nitrogen ?? 0) : undefined
-      );
-      if (nPlan.physicalRateKgPerHa > 0.05) {
-        entries.push({
-          key: 'topdress-n',
-          fertilizerId: nPlan.fertilizerId,
-          fallbackName: nPlan.fertilizerId === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang),
-          stage: 'fertigation',
-          stageLabel:
-            loc === 'uk'
-              ? 'Азотне підживлення'
-              : loc === 'es'
-                ? 'Cobertera de nitrógeno'
-                : 'Nitrogen Topdressing',
-          rateKgPerHa: nPlan.physicalRateKgPerHa,
-          note: `${nPlan.activeNitrogenKgPerHa} кг/га д.р. N (${nPlan.contentPct}%)`,
+      if (sys.fertigationRates?.topdressingItems !== undefined) {
+        const tdStageLabel =
+          loc === 'uk'
+            ? 'Підживлення'
+            : loc === 'es'
+              ? 'Abonado de cobertera'
+              : 'Topdressing';
+        sys.fertigationRates.topdressingItems.forEach((item, idx) => {
+          const rate = Math.max(0, Number(item.rateKgPerHa ?? 0) || 0);
+          if (rate <= 0.05) return;
+          const comp = item.composition || { n: 0, p2o5: 0, k2o: 0, cao: 0, mgo: 0 };
+          const parts: string[] = [];
+          if (comp.n > 0) parts.push(`N ${comp.n}%`);
+          if (comp.p2o5 > 0) parts.push(`P₂O₅ ${comp.p2o5}%`);
+          if (comp.k2o > 0) parts.push(`K₂O ${comp.k2o}%`);
+          if (comp.cao > 0) parts.push(`CaO ${comp.cao}%`);
+          if (comp.mgo > 0) parts.push(`MgO ${comp.mgo}%`);
+
+          entries.push({
+            key: `topdress-${item.id || idx}`,
+            fertilizerId: item.catalogId,
+            fallbackName: catalogNameById.get(item.catalogId) || item.fertilizerName,
+            stage: 'fertigation',
+            stageLabel: tdStageLabel,
+            rateKgPerHa: rate,
+            note: parts.join(' · ') || tdStageLabel,
+          });
+          suppliedActive.N += (rate * (comp.n || 0)) / 100;
+          suppliedActive.P2O5 += (rate * (comp.p2o5 || 0)) / 100;
+          suppliedActive.K2O += (rate * (comp.k2o || 0)) / 100;
+          suppliedActive.CaO += (rate * (comp.cao || 0)) / 100;
+          suppliedActive.MgO += (rate * (comp.mgo || 0)) / 100;
         });
-        suppliedActive.N += nPlan.activeNitrogenKgPerHa;
+      } else if (isLegacyRainfedCarrot) {
+        const useManualTopdress = isManualMode || sys.fertigationRates !== undefined;
+        const nPlan = calculateNonIrrigatedNitrogenPlan(
+          sys.nitrogenFertilizer,
+          useManualTopdress ? (sys.fertigationRates?.nitrogen ?? 0) : undefined
+        );
+        if (nPlan.physicalRateKgPerHa > 0.05) {
+          entries.push({
+            key: 'topdress-n',
+            fertilizerId: nPlan.fertilizerId,
+            fallbackName: nPlan.fertilizerId === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang),
+            stage: 'fertigation',
+            stageLabel:
+              loc === 'uk'
+                ? 'Підживлення'
+                : loc === 'es'
+                  ? 'Abonado de cobertera'
+                  : 'Topdressing',
+            rateKgPerHa: nPlan.physicalRateKgPerHa,
+            note: `${nPlan.activeNitrogenKgPerHa} кг/га д.р. N (${nPlan.contentPct}%)`,
+          });
+          suppliedActive.N += nPlan.activeNitrogenKgPerHa;
+        }
       }
     } else if (cultureParams && cultureKey) {
       const kId = sys.potassiumFertilizer === 'potassium-nitrate' ? 'potassium-nitrate' : 'potassium-sulfate';
@@ -2232,7 +2269,32 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
               { label: loc === 'uk' ? 'Основне внесення' : 'Basic Application', val: activeTotals.stageBudget.basic },
               { label: loc === 'uk' ? 'Меліорація ґрунту' : 'Soil Amendment', val: activeTotals.stageBudget.amendment },
               { label: loc === 'uk' ? 'Стартове весняне' : 'Starter Fertilizer', val: activeTotals.stageBudget.starter },
-              { label: loc === 'uk' ? 'Фертигація (сезон)' : 'Fertigation', val: activeTotals.stageBudget.fertigation },
+              {
+                label: (() => {
+                  const hasNonIrrigated = isAllMode
+                    ? allSystemAnalyses.some((s) => isManualTopdressingMode(s.option.system.formData))
+                    : Boolean(singleAnalysis && isManualTopdressingMode(singleAnalysis.option.system.formData));
+                  const hasIrrigated = isAllMode
+                    ? allSystemAnalyses.some((s) => !isManualTopdressingMode(s.option.system.formData))
+                    : !hasNonIrrigated;
+                  if (hasNonIrrigated && !hasIrrigated) {
+                    return loc === 'uk'
+                      ? 'Підживлення (без поливу)'
+                      : loc === 'es'
+                        ? 'Cobertera (sin riego)'
+                        : 'Topdressing (Non-irrigated)';
+                  }
+                  if (hasNonIrrigated && hasIrrigated) {
+                    return loc === 'uk'
+                      ? 'Фертигація / Підживлення'
+                      : loc === 'es'
+                        ? 'Fertirrigación / Cobertera'
+                        : 'Fertigation / Topdressing';
+                  }
+                  return loc === 'uk' ? 'Фертигація (сезон)' : 'Fertigation';
+                })(),
+                val: activeTotals.stageBudget.fertigation,
+              },
             ].map((st) => {
               const pct = activeTotals.totalCostUah > 0 ? (st.val / activeTotals.totalCostUah) * 100 : 0;
               return (

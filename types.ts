@@ -22,6 +22,8 @@ export interface CultureParams {
     magnesiumFactor: number;
 }
 
+export type IrrigationMode = 'irrigated' | 'non-irrigated';
+
 export interface FormData {
     culture: string;
     hybridName?: string;
@@ -38,6 +40,7 @@ export interface FormData {
     cec: string;
     amendment: string;
     amendmentRate?: string;
+    irrigationMode?: IrrigationMode;
     // Optional soil micronutrients (mg/kg)
     boron?: string;
     zinc?: string;
@@ -112,6 +115,20 @@ export interface SpringFertilizer {
     isManualRate?: boolean;
 }
 
+export interface TopdressingItem {
+    id: string;
+    catalogId: string;
+    fertilizerName: string;
+    rateKgPerHa: number | null;
+    composition: {
+        n: number;
+        p2o5: number;
+        k2o: number;
+        cao: number;
+        mgo: number;
+    };
+}
+
 export interface FertigationManualRates {
     nitrogen?: number | null;
     phosphorus?: number | null;
@@ -125,6 +142,7 @@ export interface FertigationManualRates {
         calcium?: boolean;
         magnesium?: boolean;
     };
+    topdressingItems?: TopdressingItem[];
 }
 
 export interface SavedReport {

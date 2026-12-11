@@ -128,6 +128,20 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
                     {formData.sowingDate && (<p><strong>{t('sowingDateLabel', lang)}:</strong> {new Date(formData.sowingDate).toLocaleDateString(lang === 'uk' ? 'uk-UA' : 'en-US')}</p>)}
                     <p><strong>{t('plannedYieldLabel', lang)}:</strong> {formData.plannedYield} t/ha</p>
                     <p><strong>{t('fieldAreaLabel', lang)}:</strong> {formData.fieldArea || 1} ha</p>
+                    <p>
+                        <strong>{lang === 'uk' ? 'Режим поливу' : lang === 'es' ? 'Riego' : 'Irrigation mode'}:</strong>{' '}
+                        {formData.irrigationMode === 'non-irrigated' || formData.culture === 'Морква (без поливу)'
+                            ? lang === 'uk'
+                                ? 'Без поливу (підживлення)'
+                                : lang === 'es'
+                                  ? 'Sin riego (cobertera)'
+                                  : 'Non-irrigated (topdressing)'
+                            : lang === 'uk'
+                              ? 'Зрошення (фертигація)'
+                              : lang === 'es'
+                                ? 'Con riego (fertirrigación)'
+                                : 'Irrigated (fertigation)'}
+                    </p>
                 </InfoBlock>
                 <InfoBlock title={t('soilAnalysis', lang)}>
                      <p><strong>N:</strong> {formData.nitrogenAnalysis} mg/kg, <strong>P₂O₅:</strong> {formData.phosphorus} mg/kg, <strong>K₂O:</strong> {formData.potassium} mg/kg, <strong>CaO:</strong> {formData.calcium} mg/kg, <strong>MgO:</strong> {formData.magnesium} mg/kg</p>

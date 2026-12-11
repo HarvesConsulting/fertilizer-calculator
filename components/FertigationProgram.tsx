@@ -6,6 +6,7 @@ import type {
     FormData,
     FertilizerCatalogItem,
     FertigationManualRates,
+    TopdressingItem,
 } from '../types';
 import {
     FERTILIZER_CONTENTS,
@@ -15,6 +16,9 @@ import {
     calculateNonIrrigatedNitrogenPlan,
     calculateStarterFertilizerAutoRate,
     calculateStarterSuppliedNutrients,
+    calculateTopdressingSupplied,
+    getEffectiveTopdressingPhysicalKg,
+    isManualTopdressingMode,
     isNonIrrigatedTopdressingCrop,
     type BasicCarryoverToStarter,
     type SuppliedNutrients,
@@ -122,7 +126,8 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         return !isNaN(parsed) && parsed > 0 ? parsed : 1;
     }, [formData.fieldArea]);
 
-    const isNonIrrigated = isNonIrrigatedTopdressingCrop(culture);
+    const isLegacyRainfedCarrot = isNonIrrigatedTopdressingCrop(culture);
+    const isNonIrrigated = isManualTopdressingMode(formData);
     const cultureKey = useMemo(
         () => (isNonIrrigated ? undefined : findScheduleKeyForCulture(culture)),
         [culture, isNonIrrigated]
@@ -198,7 +203,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             springFertilizer: sf,
             remainingFertigationK2O: resolvedRemainingFertK2O,
             fallbackBaseFertigationK2O,
-            isNonIrrigated,
+            isNonIrrigated: isLegacyRainfedCarrot,
             basicCarryover,
             includeFertigationCompensation: !starterOnly,
         });
@@ -209,7 +214,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                 springFertilizer,
                 remainingFertigationK2O: resolvedRemainingFertK2O,
                 fallbackBaseFertigationK2O,
-                isNonIrrigated,
+                isNonIrrigated: isLegacyRainfedCarrot,
                 basicCarryover,
                 includeFertigationCompensation: !starterOnly,
             }),
@@ -217,7 +222,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             springFertilizer,
             resolvedRemainingFertK2O,
             fallbackBaseFertigationK2O,
-            isNonIrrigated,
+            isLegacyRainfedCarrot,
             basicCarryover,
             starterOnly,
         ]
@@ -408,37 +413,181 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         manualMode,
     ]);
 
-    const nonIrrigatedAutoRate = useMemo(() => {
-        if (!isNonIrrigated || !nitrogenFertilizer) return 0;
-        return calculateNonIrrigatedNitrogenPlan(nitrogenFertilizer).physicalRateKgPerHa;
-    }, [isNonIrrigated, nitrogenFertilizer]);
+    const topdressingCatalogOptions = useMemo(() => {
+        const featuredOrder = ['ammonium-nitrate', 'urea', 'calcium-nitrate', 'kas-32'];
+        return catalog
+            .filter((item) => item.category !== 'amendment')
+            .sort((a, b) => {
+                const ai = featuredOrder.indexOf(a.id);
+                const bi = featuredOrder.indexOf(b.id);
+                if (ai !== -1 && bi !== -1) return ai - bi;
+                if (ai !== -1) return -1;
+                if (bi !== -1) return 1;
+                return a.name.localeCompare(b.name, lang, { sensitivity: 'base' });
+            });
+    }, [catalog, lang]);
 
-    const nonIrrigatedPlan = useMemo(() => {
-        if (!isNonIrrigated) return null;
-        if (!nitrogenFertilizer) {
-            return {
-                activeNitrogenKgPerHa: 0,
-                contentPct: 0,
-                physicalRateKgPerHa: 0,
-                fertilizerId: '',
-            };
+    const featuredTopdressingCatalog = useMemo(() => {
+        const ids = ['ammonium-nitrate', 'urea', 'calcium-nitrate', 'kas-32'];
+        return ids
+            .map((id) => catalog.find((c) => c.id === id))
+            .filter((item): item is FertilizerCatalogItem => Boolean(item));
+    }, [catalog]);
+
+    const topdressingItems = useMemo<TopdressingItem[]>(() => {
+        if (!isNonIrrigated) return [];
+        if (Array.isArray(effectiveFertRates.topdressingItems)) {
+            return effectiveFertRates.topdressingItems;
         }
-        return calculateNonIrrigatedNitrogenPlan(
-            nitrogenFertilizer,
-            manualMode ? (effectiveFertRates.nitrogen ?? 0) : fertigationRates?.nitrogen
-        );
-    }, [isNonIrrigated, nitrogenFertilizer, manualMode, effectiveFertRates.nitrogen, fertigationRates?.nitrogen]);
+        // Backwards compatibility for legacy rainfed carrot reports saved with single nitrogen rate
+        if (isLegacyRainfedCarrot && nitrogenFertilizer) {
+            const legacyPlan = calculateNonIrrigatedNitrogenPlan(
+                nitrogenFertilizer,
+                manualMode ? (effectiveFertRates.nitrogen ?? 0) : fertigationRates?.nitrogen
+            );
+            if (legacyPlan.physicalRateKgPerHa > 0) {
+                const catMatch = catalog.find((c) => c.id === legacyPlan.fertilizerId);
+                return [
+                    {
+                        id: `legacy-${legacyPlan.fertilizerId}`,
+                        catalogId: legacyPlan.fertilizerId,
+                        fertilizerName:
+                            catMatch?.name ||
+                            (legacyPlan.fertilizerId === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang)),
+                        rateKgPerHa: legacyPlan.physicalRateKgPerHa,
+                        composition: {
+                            n: catMatch?.composition.n ?? legacyPlan.contentPct,
+                            p2o5: catMatch?.composition.p2o5 ?? 0,
+                            k2o: catMatch?.composition.k2o ?? 0,
+                            cao: catMatch?.composition.cao ?? 0,
+                            mgo: catMatch?.composition.mgo ?? 0,
+                        },
+                    },
+                ];
+            }
+        }
+        return [];
+    }, [
+        isNonIrrigated,
+        effectiveFertRates.topdressingItems,
+        effectiveFertRates.nitrogen,
+        fertigationRates?.nitrogen,
+        isLegacyRainfedCarrot,
+        nitrogenFertilizer,
+        manualMode,
+        catalog,
+        lang,
+    ]);
+
+    const topdressingTotalPhysicalKg = useMemo(
+        () => getEffectiveTopdressingPhysicalKg(topdressingItems),
+        [topdressingItems]
+    );
 
     const fertSupplied = useMemo(() => {
-        if (isNonIrrigated && nonIrrigatedPlan) {
-            return { N: nonIrrigatedPlan.activeNitrogenKgPerHa, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
+        if (isNonIrrigated) {
+            return calculateTopdressingSupplied(topdressingItems);
         }
         return calculateManualFertigationSupplied(
             fertPlan.totals,
             nitrogenFertilizer,
             potassiumFertilizer
         );
-    }, [isNonIrrigated, nonIrrigatedPlan, fertPlan.totals, nitrogenFertilizer, potassiumFertilizer]);
+    }, [isNonIrrigated, topdressingItems, fertPlan.totals, nitrogenFertilizer, potassiumFertilizer]);
+
+    const addTopdressingItemFromCatalog = (catalogId: string) => {
+        if (readOnly || !setFertigationRates || !catalogId) return;
+        const catItem = catalog.find((c) => c.id === catalogId);
+        if (!catItem) return;
+        const newItem: TopdressingItem = {
+            id: `td-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            catalogId: catItem.id,
+            fertilizerName: catItem.name,
+            rateKgPerHa: null,
+            composition: {
+                n: catItem.composition.n || 0,
+                p2o5: catItem.composition.p2o5 || 0,
+                k2o: catItem.composition.k2o || 0,
+                cao: catItem.composition.cao || 0,
+                mgo: catItem.composition.mgo || 0,
+            },
+        };
+        setFertigationRates((prev) => ({
+            ...prev,
+            topdressingItems: [...(prev.topdressingItems ?? topdressingItems), newItem],
+        }));
+    };
+
+    const updateTopdressingItemFertilizer = (itemId: string, catalogId: string) => {
+        if (readOnly || !setFertigationRates || !catalogId) return;
+        const catItem = catalog.find((c) => c.id === catalogId);
+        if (!catItem) return;
+        setFertigationRates((prev) => {
+            const base = prev.topdressingItems ?? topdressingItems;
+            return {
+                ...prev,
+                topdressingItems: base.map((row) =>
+                    row.id === itemId
+                        ? {
+                              ...row,
+                              catalogId: catItem.id,
+                              fertilizerName: catItem.name,
+                              composition: {
+                                  n: catItem.composition.n || 0,
+                                  p2o5: catItem.composition.p2o5 || 0,
+                                  k2o: catItem.composition.k2o || 0,
+                                  cao: catItem.composition.cao || 0,
+                                  mgo: catItem.composition.mgo || 0,
+                              },
+                          }
+                        : row
+                ),
+            };
+        });
+    };
+
+    const updateTopdressingItemRate = (itemId: string, raw: string) => {
+        if (readOnly || !setFertigationRates) return;
+        const trimmed = raw.trim().replace(',', '.');
+        const parsed = trimmed === '' ? null : Math.max(0, parseFloat(trimmed));
+        const nextVal = parsed !== null && Number.isFinite(parsed) ? parsed : null;
+        setFertigationRates((prev) => {
+            const base = prev.topdressingItems ?? topdressingItems;
+            return {
+                ...prev,
+                topdressingItems: base.map((row) =>
+                    row.id === itemId ? { ...row, rateKgPerHa: nextVal } : row
+                ),
+            };
+        });
+    };
+
+    const removeTopdressingItem = (itemId: string) => {
+        if (readOnly || !setFertigationRates) return;
+        setFertigationRates((prev) => {
+            const base = prev.topdressingItems ?? topdressingItems;
+            return {
+                ...prev,
+                topdressingItems: base.filter((row) => row.id !== itemId),
+            };
+        });
+    };
+
+    const formatCatalogShortComposition = (comp: {
+        n: number;
+        p2o5: number;
+        k2o: number;
+        cao: number;
+        mgo: number;
+    }): string => {
+        const parts: string[] = [];
+        if (comp.n > 0) parts.push(`N ${comp.n}%`);
+        if (comp.p2o5 > 0) parts.push(`P₂O₅ ${comp.p2o5}%`);
+        if (comp.k2o > 0) parts.push(`K₂O ${comp.k2o}%`);
+        if (comp.cao > 0) parts.push(`CaO ${comp.cao}%`);
+        if (comp.mgo > 0) parts.push(`MgO ${comp.mgo}%`);
+        return parts.join(' · ') || '—';
+    };
 
     const remFert = useMemo<SuppliedNutrients>(
         () =>
@@ -570,18 +719,6 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
 
     const resetFertRateToAuto = (key: FertRateKey) => {
         if (!setFertigationRates) return;
-        if (isNonIrrigated && key === 'nitrogen') {
-            setFertigationRates((prev) => {
-                const nextOverrides = { ...(prev.manualOverrides || {}) };
-                delete nextOverrides.nitrogen;
-                return {
-                    ...prev,
-                    nitrogen: nitrogenFertilizer ? nonIrrigatedAutoRate : null,
-                    manualOverrides: Object.keys(nextOverrides).length > 0 ? nextOverrides : undefined,
-                };
-            });
-            return;
-        }
         setFertigationRates((prev) => {
             const nextOverrides = { ...(prev.manualOverrides || {}) };
             delete nextOverrides[key];
@@ -1040,8 +1177,10 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                             <h3 className="text-lg font-bold text-slate-900">
                                 {isNonIrrigated
                                     ? loc === 'uk'
-                                        ? 'Азотне підживлення (без поливу)'
-                                        : 'Nitrogen Topdressing (Rainfed)'
+                                        ? 'Підживлення (без поливу)'
+                                        : loc === 'es'
+                                          ? 'Abonado de cobertera (Sin riego)'
+                                          : 'Topdressing (Non-irrigated)'
                                     : loc === 'uk'
                                       ? 'Програма фертигації'
                                       : loc === 'es'
@@ -1051,15 +1190,27 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                             <p className="text-xs text-slate-500 mt-0.5">
                                 {isNonIrrigated
                                     ? loc === 'uk'
-                                        ? 'Оберіть азотне добриво — норма розрахується автоматично на 50 кг/га д.р. N з можливістю зміни вручну.'
-                                        : 'Select a nitrogen fertilizer — rate auto-calculates for 50 kg/ha active N with manual override.'
+                                        ? 'Оберіть добрива для підживлення з бази даних (аміачна селітра, карбамід, нітрат кальцію, КАС-32 та інші) та вкажіть норми внесення вручну.'
+                                        : loc === 'es'
+                                          ? 'Seleccione manualmente fertilizantes de la base de datos e ingrese la dosis de aplicación (kg/ha).'
+                                          : 'Select topdressing fertilizers manually from the database (ammonium nitrate, urea, calcium nitrate, UAN-32, etc.) and enter rates in kg/ha.'
                                     : loc === 'uk'
                                       ? 'Оберіть азотне та/або калійне добриво — сезонні норми розрахуються автоматично з можливістю ручної корекції.'
                                       : 'Select nitrogen and/or potassium fertilizers — seasonal rates auto-calculate with manual override.'}
                             </p>
                         </div>
 
-                        {!isNonIrrigated && (
+                        {isNonIrrigated ? (
+                            !readOnly && topdressingItems.length > 0 && setFertigationRates && (
+                                <button
+                                    type="button"
+                                    onClick={clearFertRates}
+                                    className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-rose-700 hover:bg-rose-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                >
+                                    {loc === 'uk' ? 'Очистити етап' : 'Clear stage'}
+                                </button>
+                            )
+                        ) : (
                             <div className="flex flex-wrap items-center gap-2 shrink-0">
                                 <button
                                     type="button"
@@ -1092,84 +1243,272 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                         )}
                     </div>
 
-                    {isNonIrrigated && nonIrrigatedPlan ? (
-                        /* Rainfed Carrot Step-by-step Topdressing */
-                        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-4">
-                            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-                                <div className="sm:col-span-2">
-                                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                                        {loc === 'uk' ? 'Азотне добриво' : 'Nitrogen Fertilizer'}
-                                    </label>
-                                    <select
-                                        value={nitrogenFertilizer}
-                                        onChange={(e) => handleNitrogenFertilizerChange(e.target.value)}
-                                        disabled={readOnly}
-                                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50"
-                                    >
-                                        <option value="">
-                                            {loc === 'uk'
-                                                ? '— Оберіть азотне добриво —'
-                                                : '— Select nitrogen fertilizer —'}
-                                        </option>
-                                        <option value="ammonium-nitrate">
-                                            {t('ammoniumNitrate', lang)} (34% N)
-                                        </option>
-                                        <option value="urea">
-                                            {t('urea', lang)} (46% N)
-                                        </option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <div className="flex items-center justify-between gap-1 mb-1">
-                                        <label className="block text-xs font-bold text-emerald-700">
-                                            {loc === 'uk' ? 'Норма (кг/га)' : 'Rate (kg/ha)'}
-                                        </label>
-                                        {!readOnly &&
-                                            nitrogenFertilizer &&
-                                            effectiveFertRates.manualOverrides?.nitrogen &&
-                                            Math.abs((effectiveFertRates.nitrogen ?? 0) - nonIrrigatedAutoRate) > 0.05 && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => resetFertRateToAuto('nitrogen')}
-                                                    className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline whitespace-nowrap tabular-nums"
-                                                >
-                                                    ↺ {loc === 'uk' ? 'Авто' : 'Auto'} ({formatNum(nonIrrigatedAutoRate)})
-                                                </button>
+                    {isNonIrrigated ? (
+                        /* Non-irrigated Manual Topdressing Workbench */
+                        <div className="space-y-4">
+                            {/* Remaining Nutrient Reference Bar */}
+                            <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                                <span className="text-xs font-semibold text-amber-900">
+                                    {loc === 'uk'
+                                        ? 'Залишкова потреба до підживлення (кг/га д.р.):'
+                                        : 'Remaining nutrient need for topdressing (kg/ha a.i.):'}
+                                </span>
+                                <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums">
+                                    {(
+                                        [
+                                            { label: 'N', rem: remFert.N, sup: fertSupplied.N },
+                                            { label: 'P₂O₅', rem: remFert.P2O5, sup: fertSupplied.P2O5 },
+                                            { label: 'K₂O', rem: remFert.K2O, sup: fertSupplied.K2O },
+                                            { label: 'CaO', rem: remFert.CaO, sup: fertSupplied.CaO },
+                                            { label: 'MgO', rem: remFert.MgO, sup: fertSupplied.MgO },
+                                        ] as const
+                                    ).map((el) => (
+                                        <span key={el.label} className="inline-flex items-center gap-1 text-slate-700">
+                                            <strong className="text-slate-900">{el.label}:</strong>
+                                            <span>{formatNum(el.rem)}</span>
+                                            {el.sup > 0.05 && (
+                                                <span className="text-emerald-700 font-semibold">
+                                                    (+{formatNum(el.sup)})
+                                                </span>
                                             )}
-                                    </div>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        step="0.1"
-                                        disabled={readOnly || !nitrogenFertilizer}
-                                        value={
-                                            !nitrogenFertilizer
-                                                ? ''
-                                                : manualMode
-                                                  ? effectiveFertRates.nitrogen ?? ''
-                                                  : nonIrrigatedPlan.physicalRateKgPerHa || ''
-                                        }
-                                        onChange={(e) => updateFertRate('nitrogen', e.target.value)}
-                                        placeholder={nitrogenFertilizer ? '0' : '—'}
-                                        className="w-full px-3 py-2 text-sm font-bold bg-emerald-50/50 border border-emerald-300 rounded-lg text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100 disabled:border-slate-200 disabled:text-slate-400"
-                                    />
-                                </div>
-                                <div className="text-sm tabular-nums bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-                                    <div className="text-[11px] text-slate-500">
-                                        {loc === 'uk' ? 'Внесено N / Ціль' : 'Supplied N / Target'}
-                                    </div>
-                                    <div className="font-bold text-slate-900">
-                                        {formatNum(nonIrrigatedPlan.activeNitrogenKgPerHa)} / 50 кг/га
-                                    </div>
+                                        </span>
+                                    ))}
                                 </div>
                             </div>
-                            <div className="text-xs text-slate-600 tabular-nums">
-                                {loc === 'uk' ? 'Загальна потреба на поле' : 'Total for field'} ({fieldArea}{' '}
-                                {loc === 'uk' ? 'га' : 'ha'}):{' '}
-                                <strong className="text-slate-900">
-                                    {formatNum(nonIrrigatedPlan.physicalRateKgPerHa * fieldArea, 0)} кг
-                                </strong>
-                            </div>
+
+                            {/* Quick Add & Database Selector */}
+                            {!readOnly && (
+                                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="text-xs font-semibold text-slate-600 mr-1">
+                                            {loc === 'uk' ? 'Швидко додати:' : 'Quick add:'}
+                                        </span>
+                                        {featuredTopdressingCatalog.map((item) => (
+                                            <button
+                                                key={item.id}
+                                                type="button"
+                                                onClick={() => addTopdressingItemFromCatalog(item.id)}
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white border border-slate-300 hover:border-emerald-500 hover:bg-emerald-50 text-slate-800 hover:text-emerald-800 rounded-lg transition-colors cursor-pointer"
+                                            >
+                                                <span className="text-emerald-600 font-bold">+</span>
+                                                <span>{item.name}</span>
+                                                <span className="text-[11px] font-normal text-slate-500">
+                                                    ({formatCatalogShortComposition(item.composition)})
+                                                </span>
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2 border-t border-slate-200/80">
+                                        <label className="text-xs font-semibold text-slate-600 whitespace-nowrap">
+                                            {loc === 'uk'
+                                                ? 'Або оберіть будь-яке добриво з бази:'
+                                                : 'Or choose any fertilizer from database:'}
+                                        </label>
+                                        <select
+                                            value=""
+                                            onChange={(e) => {
+                                                if (e.target.value) {
+                                                    addTopdressingItemFromCatalog(e.target.value);
+                                                }
+                                            }}
+                                            className="w-full sm:max-w-md px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                        >
+                                            <option value="">
+                                                {loc === 'uk'
+                                                    ? '— Додати добриво зі списку бази даних —'
+                                                    : '— Add fertilizer from database —'}
+                                            </option>
+                                            {topdressingCatalogOptions.map((item) => (
+                                                <option key={item.id} value={item.id}>
+                                                    {item.name} ({formatCatalogShortComposition(item.composition)})
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Selected Topdressing Fertilizers Table */}
+                            {topdressingItems.length > 0 ? (
+                                <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-sm text-left border-collapse">
+                                            <thead>
+                                                <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                                                    <th className="py-2.5 px-4">
+                                                        {loc === 'uk' ? 'Добриво для підживлення' : 'Topdressing Fertilizer'}
+                                                    </th>
+                                                    <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                                                        {loc === 'uk' ? 'Норма (кг/га)' : 'Rate (kg/ha)'}
+                                                    </th>
+                                                    <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                                                        {loc === 'uk' ? 'Вноситься д.р. (кг/га)' : 'Supplied a.i. (kg/ha)'}
+                                                    </th>
+                                                    <th className="py-2.5 px-4 text-right whitespace-nowrap">
+                                                        {loc === 'uk' ? 'На поле (кг)' : 'Field Total (kg)'}
+                                                    </th>
+                                                    {!readOnly && <th className="py-2.5 px-3 w-10"></th>}
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-100 tabular-nums">
+                                                {topdressingItems.map((row) => {
+                                                    const rate = Math.max(0, Number(row.rateKgPerHa ?? 0) || 0);
+                                                    const c = row.composition;
+                                                    const suppliedParts = [
+                                                        c.n > 0 ? `N ${formatNum(rate * (c.n / 100))}` : '',
+                                                        c.p2o5 > 0 ? `P₂O₅ ${formatNum(rate * (c.p2o5 / 100))}` : '',
+                                                        c.k2o > 0 ? `K₂O ${formatNum(rate * (c.k2o / 100))}` : '',
+                                                        c.cao > 0 ? `CaO ${formatNum(rate * (c.cao / 100))}` : '',
+                                                        c.mgo > 0 ? `MgO ${formatNum(rate * (c.mgo / 100))}` : '',
+                                                    ].filter(Boolean);
+
+                                                    return (
+                                                        <tr key={row.id} className="hover:bg-slate-50/60">
+                                                            <td className="py-3 px-4 min-w-[220px]">
+                                                                {readOnly ? (
+                                                                    <div>
+                                                                        <div className="font-semibold text-slate-900">
+                                                                            {row.fertilizerName}
+                                                                        </div>
+                                                                        <div className="text-[11px] text-slate-500 mt-0.5">
+                                                                            {formatCatalogShortComposition(c)}
+                                                                        </div>
+                                                                    </div>
+                                                                ) : (
+                                                                    <div>
+                                                                        <select
+                                                                            value={
+                                                                                topdressingCatalogOptions.some(
+                                                                                    (opt) => opt.id === row.catalogId
+                                                                                )
+                                                                                    ? row.catalogId
+                                                                                    : ''
+                                                                            }
+                                                                            onChange={(e) =>
+                                                                                updateTopdressingItemFertilizer(
+                                                                                    row.id,
+                                                                                    e.target.value
+                                                                                )
+                                                                            }
+                                                                            className="w-full px-2.5 py-1.5 text-sm font-medium bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                                                        >
+                                                                            {!topdressingCatalogOptions.some(
+                                                                                (opt) => opt.id === row.catalogId
+                                                                            ) && (
+                                                                                <option value="">
+                                                                                    {row.fertilizerName}
+                                                                                </option>
+                                                                            )}
+                                                                            {topdressingCatalogOptions.map((opt) => (
+                                                                                <option key={opt.id} value={opt.id}>
+                                                                                    {opt.name}
+                                                                                </option>
+                                                                            ))}
+                                                                        </select>
+                                                                        <div className="text-[11px] text-slate-500 mt-1">
+                                                                            {formatCatalogShortComposition(c)}
+                                                                        </div>
+                                                                    </div>
+                                                                )}
+                                                            </td>
+                                                            <td className="py-3 px-3 text-right whitespace-nowrap">
+                                                                <input
+                                                                    type="number"
+                                                                    min="0"
+                                                                    step="any"
+                                                                    disabled={readOnly}
+                                                                    value={row.rateKgPerHa ?? ''}
+                                                                    onWheel={(e) => e.currentTarget.blur()}
+                                                                    onChange={(e) =>
+                                                                        updateTopdressingItemRate(row.id, e.target.value)
+                                                                    }
+                                                                    placeholder="0"
+                                                                    aria-label={`${row.fertilizerName} ${loc === 'uk' ? 'норма кг/га' : 'rate kg/ha'}`}
+                                                                    className="w-28 px-2.5 py-1.5 text-sm font-bold text-right bg-emerald-50/50 border border-emerald-300 rounded-lg text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100 disabled:border-slate-200"
+                                                                />
+                                                            </td>
+                                                            <td className="py-3 px-3 text-right text-xs text-slate-700 whitespace-nowrap">
+                                                                {rate > 0 && suppliedParts.length > 0 ? (
+                                                                    <span className="font-semibold text-emerald-800">
+                                                                        {suppliedParts.join(' · ')}
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="text-slate-400">—</span>
+                                                                )}
+                                                            </td>
+                                                            <td className="py-3 px-4 text-right font-semibold text-slate-900 whitespace-nowrap">
+                                                                {rate > 0 ? `${formatNum(rate * fieldArea, 1)} кг` : '—'}
+                                                            </td>
+                                                            {!readOnly && (
+                                                                <td className="py-3 px-3 text-right">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => removeTopdressingItem(row.id)}
+                                                                        title={loc === 'uk' ? 'Видалити' : 'Remove'}
+                                                                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                                                                    >
+                                                                        <svg
+                                                                            xmlns="http://www.w3.org/2000/svg"
+                                                                            className="h-4 w-4"
+                                                                            fill="none"
+                                                                            viewBox="0 0 24 24"
+                                                                            stroke="currentColor"
+                                                                            strokeWidth={2}
+                                                                        >
+                                                                            <path
+                                                                                strokeLinecap="round"
+                                                                                strokeLinejoin="round"
+                                                                                d="M6 18L18 6M6 6l12 12"
+                                                                            />
+                                                                        </svg>
+                                                                    </button>
+                                                                </td>
+                                                            )}
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                            <tfoot className="bg-slate-50 border-t border-slate-200 tabular-nums text-xs font-bold text-slate-900">
+                                                <tr>
+                                                    <td className="py-2.5 px-4">
+                                                        {loc === 'uk' ? 'Разом за підживлення' : 'Total topdressing'}
+                                                    </td>
+                                                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                                        {formatNum(topdressingTotalPhysicalKg, 1)} кг/га
+                                                    </td>
+                                                    <td className="py-2.5 px-3 text-right text-emerald-800 whitespace-nowrap">
+                                                        {[
+                                                            fertSupplied.N > 0.05 ? `N ${formatNum(fertSupplied.N)}` : '',
+                                                            fertSupplied.P2O5 > 0.05 ? `P₂O₅ ${formatNum(fertSupplied.P2O5)}` : '',
+                                                            fertSupplied.K2O > 0.05 ? `K₂O ${formatNum(fertSupplied.K2O)}` : '',
+                                                            fertSupplied.CaO > 0.05 ? `CaO ${formatNum(fertSupplied.CaO)}` : '',
+                                                            fertSupplied.MgO > 0.05 ? `MgO ${formatNum(fertSupplied.MgO)}` : '',
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join(' · ') || '—'}
+                                                    </td>
+                                                    <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                                                        {formatNum(topdressingTotalPhysicalKg * fieldArea, 1)} кг
+                                                        {topdressingTotalPhysicalKg * fieldArea >= 1000 && (
+                                                            <span className="text-slate-500 font-medium ml-1">
+                                                                ({formatNum((topdressingTotalPhysicalKg * fieldArea) / 1000, 2)} т)
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    {!readOnly && <td></td>}
+                                                </tr>
+                                            </tfoot>
+                                        </table>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/50 px-4 py-6 text-center text-xs text-slate-500">
+                                    {loc === 'uk'
+                                        ? 'Добрива для підживлення ще не додано. Натисніть швидку кнопку вище (Аміачна селітра, Карбамід, Нітрат кальцію, КАС-32) або оберіть будь-яке добриво з бази даних.'
+                                        : 'No topdressing fertilizers added yet. Click a quick-add button above or select any fertilizer from the database.'}
+                                </div>
+                            )}
                         </div>
                     ) : (
                         /* Irrigated Fertigation Manual Dosing Workbench */

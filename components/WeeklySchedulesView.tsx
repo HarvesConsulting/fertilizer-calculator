@@ -423,15 +423,24 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
       } else {
         const topdressEntries = breakdown.entries.filter((e) => e.stage === 'fertigation');
         if (topdressEntries.length > 0) {
+          const isLegacyOnly =
+            rep.formData.irrigationMode !== 'non-irrigated' &&
+            rep.fertigationRates?.topdressingItems === undefined;
           applyOverride(
             `${rep.id}::topdress`,
             addDays(anchorDate, 21),
             'fertigation',
-            loc === 'uk'
-              ? 'Азотне підживлення (50 кг/га д.р.)'
-              : loc === 'es'
-                ? 'Cobertera de nitrógeno (50 kg/ha N)'
-                : 'Nitrogen Topdressing (50 kg/ha N)',
+            isLegacyOnly
+              ? loc === 'uk'
+                ? 'Азотне підживлення (50 кг/га д.р.)'
+                : loc === 'es'
+                  ? 'Cobertera de nitrógeno (50 kg/ha N)'
+                  : 'Nitrogen Topdressing (50 kg/ha N)'
+              : loc === 'uk'
+                ? 'Підживлення (без поливу)'
+                : loc === 'es'
+                  ? 'Abonado de cobertera (sin riego)'
+                  : 'Topdressing (Non-irrigated)',
             buildRowsFromEntries(topdressEntries)
           );
         }

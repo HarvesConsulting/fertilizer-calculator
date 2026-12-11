@@ -16,6 +16,9 @@ import {
     calculateManualFertigationSupplied,
     calculateNonIrrigatedNitrogenPlan,
     calculateStarterSuppliedNutrients,
+    calculateTopdressingSupplied,
+    getEffectiveTopdressingPhysicalKg,
+    isManualTopdressingMode,
     isNonIrrigatedTopdressingCrop,
     type SuppliedNutrients,
 } from '../utils/fertigationCalculator';
@@ -119,7 +122,8 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
     const loc: 'uk' | 'en' | 'es' = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
     const showBasic = type === 'basic' || type === 'full';
     const showFertigation = type === 'fertigation' || type === 'full';
-    const isNonIrrigated = isNonIrrigatedTopdressingCrop(results.culture);
+    const isLegacyRainfedCarrot = isNonIrrigatedTopdressingCrop(results.culture);
+    const isNonIrrigated = isManualTopdressingMode(formData);
 
     const [activeStage, setActiveStage] = useState<StageTab>(showBasic ? 'basic' : 'starter');
     const [showAdvisor, setShowAdvisor] = useState(false);
@@ -145,7 +149,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
             showBasic ? (results.basic.find((b) => b.element === el)?.norm ?? 0) : 0;
         const getFert = (el: string) => {
             if (!showFertigation) return 0;
-            if (isNonIrrigated) return el === 'N' ? 50 : 0;
+            if (isLegacyRainfedCarrot) return el === 'N' ? 50 : 0;
             return results.fertigation.find((f) => f.element === el)?.norm ?? 0;
         };
         return {
@@ -155,7 +159,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
             CaO: Math.round((getBasic('CaO') + getFert('CaO')) * 10) / 10,
             MgO: Math.round((getBasic('MgO') + getFert('MgO')) * 10) / 10,
         };
-    }, [results, showBasic, showFertigation, isNonIrrigated]);
+    }, [results, showBasic, showFertigation, isLegacyRainfedCarrot]);
 
     // 2. Supplied by Basic stage (strictly manual)
     const basicSupplied = useMemo<SuppliedNutrients>(() => {
@@ -176,23 +180,28 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
         [springFertilizer, springFertilizerRate]
     );
 
-    // 4. Supplied by Fertigation stage
+    // 4. Supplied by Fertigation / Topdressing stage
     const fertSupplied = useMemo<SuppliedNutrients>(() => {
         if (!showFertigation) return { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
         if (isNonIrrigated) {
-            if (!nitrogenFertilizer) return { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
-            const np = calculateNonIrrigatedNitrogenPlan(
-                nitrogenFertilizer,
-                fertigationRates.nitrogen ?? 0
-            );
-            return { N: np.activeNitrogenKgPerHa, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
+            if (fertigationRates.topdressingItems !== undefined) {
+                return calculateTopdressingSupplied(fertigationRates.topdressingItems);
+            }
+            if (isLegacyRainfedCarrot && nitrogenFertilizer) {
+                const np = calculateNonIrrigatedNitrogenPlan(
+                    nitrogenFertilizer,
+                    fertigationRates.nitrogen ?? 0
+                );
+                return { N: np.activeNitrogenKgPerHa, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
+            }
+            return { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
         }
         return calculateManualFertigationSupplied(
             fertigationRates,
             nitrogenFertilizer,
             potassiumFertilizer
         );
-    }, [showFertigation, isNonIrrigated, fertigationRates, nitrogenFertilizer, potassiumFertilizer]);
+    }, [showFertigation, isNonIrrigated, isLegacyRainfedCarrot, fertigationRates, nitrogenFertilizer, potassiumFertilizer]);
 
     // Uncovered basic soil deficits carried over to starter/fertigation
     const basicCarryover = useMemo(() => {
@@ -261,7 +270,15 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
 
     const fertPhysicalKg = useMemo(() => {
         if (!showFertigation) return 0;
-        if (isNonIrrigated) return Math.round(Math.max(0, Number(fertigationRates.nitrogen ?? 0) || 0));
+        if (isNonIrrigated) {
+            if (fertigationRates.topdressingItems !== undefined) {
+                return Math.round(getEffectiveTopdressingPhysicalKg(fertigationRates.topdressingItems));
+            }
+            if (isLegacyRainfedCarrot) {
+                return Math.round(Math.max(0, Number(fertigationRates.nitrogen ?? 0) || 0));
+            }
+            return 0;
+        }
         return Math.round(
             (Number(fertigationRates.nitrogen ?? 0) || 0) +
                 (Number(fertigationRates.phosphorus ?? 0) || 0) +
@@ -269,7 +286,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                 (Number(fertigationRates.calcium ?? 0) || 0) +
                 (Number(fertigationRates.magnesium ?? 0) || 0)
         );
-    }, [showFertigation, isNonIrrigated, fertigationRates]);
+    }, [showFertigation, isNonIrrigated, isLegacyRainfedCarrot, fertigationRates]);
 
     const stageTabs = useMemo(() => {
         const tabs: { id: StageTab; stepNum: string; label: string; metric: string }[] = [];
@@ -294,8 +311,10 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                 stepNum: `${num++}.`,
                 label: isNonIrrigated
                     ? loc === 'uk'
-                        ? 'Азотне підживлення'
-                        : 'Topdressing'
+                        ? 'Підживлення'
+                        : loc === 'es'
+                          ? 'Cobertera'
+                          : 'Topdressing'
                     : loc === 'uk'
                       ? 'Фертигація'
                       : loc === 'es'
@@ -332,12 +351,30 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                 ? 'Основне внесення'
                 : 'Basic only'
             : type === 'fertigation'
-              ? loc === 'uk'
-                  ? 'Фертигація'
-                  : 'Fertigation only'
+              ? isNonIrrigated
+                  ? loc === 'uk'
+                      ? 'Підживлення'
+                      : loc === 'es'
+                        ? 'Cobertera'
+                        : 'Topdressing only'
+                  : loc === 'uk'
+                    ? 'Фертигація'
+                    : 'Fertigation only'
               : loc === 'uk'
                 ? 'Комплексна система'
                 : 'Full system';
+
+    const irrigationLabel = isNonIrrigated
+        ? loc === 'uk'
+            ? 'Без поливу'
+            : loc === 'es'
+              ? 'Sin riego'
+              : 'Non-irrigated'
+        : loc === 'uk'
+          ? 'Зрошення'
+          : loc === 'es'
+            ? 'Con riego'
+            : 'Irrigated';
 
     return (
         <div className="space-y-5">
@@ -361,6 +398,10 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         <span>{formData.plannedYield} {loc === 'uk' ? 'т/га' : 't/ha'}</span>
                         <span aria-hidden="true">·</span>
                         <span className="font-medium text-slate-700">{modeLabel}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className={`font-semibold ${isNonIrrigated ? 'text-amber-700' : 'text-sky-700'}`}>
+                            {irrigationLabel}
+                        </span>
                     </div>
                 </div>
 
@@ -531,13 +572,18 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                             {showFertigation && (
                                 <tr className="text-slate-600">
                                     <td className="py-1.5 px-4 text-left whitespace-nowrap">
-                                        {showBasic
+                                        {showBasic ? '3. ' : '2. '}
+                                        {isNonIrrigated
                                             ? loc === 'uk'
-                                                ? '3. Фертигація'
-                                                : '3. Fertigation'
+                                                ? 'Підживлення'
+                                                : loc === 'es'
+                                                  ? 'Cobertera'
+                                                  : 'Topdressing'
                                             : loc === 'uk'
-                                              ? '2. Фертигація'
-                                              : '2. Fertigation'}
+                                              ? 'Фертигація'
+                                              : loc === 'es'
+                                                ? 'Fertirrigación'
+                                                : 'Fertigation'}
                                     </td>
                                     {ELEMENTS.map((el) => (
                                         <td key={el} className="py-1.5 px-3">
@@ -713,7 +759,15 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                 onClick={() => setActiveStage('fertigation')}
                                 className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap"
                             >
-                                {loc === 'uk' ? 'Далі: Фертигація →' : 'Next: Fertigation →'}
+                                {isNonIrrigated
+                                    ? loc === 'uk'
+                                        ? 'Далі: Підживлення →'
+                                        : loc === 'es'
+                                          ? 'Siguiente: Cobertera →'
+                                          : 'Next: Topdressing →'
+                                    : loc === 'uk'
+                                      ? 'Далі: Фертигація →'
+                                      : 'Next: Fertigation →'}
                             </button>
                         )}
                         {((activeStage === 'fertigation') ||

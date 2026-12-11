@@ -138,7 +138,9 @@ export const Step2CropYield: React.FC<Step2Props> = ({
         onCalculate();
     };
 
-    const cultureOptions = getEffectiveCultures().map(c => ({ value: c.key, label: c.name[lang] }));
+    const cultureOptions = getEffectiveCultures()
+        .map(c => ({ value: c.key, label: c.name[lang] }))
+        .sort((a, b) => a.label.localeCompare(b.label, lang, { sensitivity: 'base' }));
 
     const activeFieldName = (data.fieldName || '').trim();
 

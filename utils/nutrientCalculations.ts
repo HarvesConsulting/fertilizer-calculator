@@ -14,7 +14,7 @@ export const calculateNutrientNeeds = (
     ratioSettings?: FertigationRatioSettings
 ): CalculationResults | null => {
     const numericData = Object.entries(formData)
-        .filter(([key]) => !['culture', 'hybridName', 'amendment', 'amendmentRate', 'fieldName', 'sowingDate'].includes(key))
+        .filter(([key]) => !['culture', 'hybridName', 'amendment', 'amendmentRate', 'irrigationMode', 'fieldName', 'sowingDate'].includes(key))
         .reduce((acc, [key, value]) => ({ ...acc, [key]: parseFloat(value as string) }), {} as Record<string, number>);
 
     const params = getEffectiveCultureParams(formData.culture, ratioSettings);
