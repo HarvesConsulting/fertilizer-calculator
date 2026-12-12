@@ -129,6 +129,15 @@ export interface TopdressingItem {
     };
 }
 
+export interface WeeklyFertigationRow {
+    week: number;
+    nitrogen: number;
+    phosphorus: number;
+    potassium: number;
+    calcium: number;
+    magnesium: number;
+}
+
 export interface FertigationManualRates {
     nitrogen?: number | null;
     phosphorus?: number | null;
@@ -142,6 +151,7 @@ export interface FertigationManualRates {
         calcium?: boolean;
         magnesium?: boolean;
     };
+    customWeeklyPlan?: WeeklyFertigationRow[];
     topdressingItems?: TopdressingItem[];
 }
 

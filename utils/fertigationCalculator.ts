@@ -12,6 +12,7 @@ import type {
     FertigationManualRates,
     FormData,
     TopdressingItem,
+    WeeklyFertigationRow,
 } from '../types';
 
 export interface SuppliedNutrients {
@@ -489,6 +490,80 @@ export const calculateManualFertigationSupplied = (
     };
 };
 
+export type WeeklyFertigationKey = 'nitrogen' | 'phosphorus' | 'potassium' | 'calcium' | 'magnesium';
+
+const roundTo1 = (v: number): number => (v > 0.05 ? Math.round(v * 10) / 10 : 0);
+
+export const sumWeeklyPlanTotals = (rows: WeeklyFertigationRow[]) => {
+    const totals = {
+        nitrogen: 0,
+        phosphorus: 0,
+        potassium: 0,
+        calcium: 0,
+        magnesium: 0,
+    };
+    rows.forEach((row) => {
+        totals.nitrogen += Math.max(0, Number(row.nitrogen) || 0);
+        totals.phosphorus += Math.max(0, Number(row.phosphorus) || 0);
+        totals.potassium += Math.max(0, Number(row.potassium) || 0);
+        totals.calcium += Math.max(0, Number(row.calcium) || 0);
+        totals.magnesium += Math.max(0, Number(row.magnesium) || 0);
+    });
+    return {
+        nitrogen: roundTo1(totals.nitrogen),
+        phosphorus: roundTo1(totals.phosphorus),
+        potassium: roundTo1(totals.potassium),
+        calcium: roundTo1(totals.calcium),
+        magnesium: roundTo1(totals.magnesium),
+    };
+};
+
+/**
+ * Proportionally scales a single fertilizer column inside a custom weekly plan so that
+ * the sum of all weeks matches `newTotal` (to 0.1 kg/ha precision) while preserving
+ * the user's relative week-by-week distribution.
+ */
+export const scaleCustomWeeklyColumn = (
+    rows: WeeklyFertigationRow[],
+    key: WeeklyFertigationKey,
+    newTotal: number
+): WeeklyFertigationRow[] => {
+    if (rows.length === 0) return rows;
+    const cleanTarget = Math.max(0, roundTo1(newTotal));
+    if (cleanTarget <= 0) {
+        return rows.map((row) => ({ ...row, [key]: 0 }));
+    }
+
+    const oldSum = rows.reduce((acc, row) => acc + Math.max(0, Number(row[key]) || 0), 0);
+    let scaled: number[];
+    if (oldSum > 0.01) {
+        scaled = rows.map((row) => roundTo1((Math.max(0, Number(row[key]) || 0) / oldSum) * cleanTarget));
+    } else {
+        const even = roundTo1(cleanTarget / rows.length);
+        scaled = rows.map(() => even);
+    }
+
+    // Absorb ±0.1 rounding drift on the largest non-zero week so column sum equals cleanTarget exactly
+    const scaledSum = roundTo1(scaled.reduce((a, b) => a + b, 0));
+    const diff = Math.round((cleanTarget - scaledSum) * 10) / 10;
+    if (Math.abs(diff) > 0.001) {
+        let bestIdx = 0;
+        let bestVal = -1;
+        scaled.forEach((v, idx) => {
+            if (v > bestVal) {
+                bestVal = v;
+                bestIdx = idx;
+            }
+        });
+        scaled[bestIdx] = Math.max(0, Math.round((scaled[bestIdx] + diff) * 10) / 10);
+    }
+
+    return rows.map((row, idx) => ({
+        ...row,
+        [key]: scaled[idx],
+    }));
+};
+
 /**
  * Step-by-step fertigation auto-rate calculator.
  * Nothing is pre-filled until the user selects a Nitrogen and/or Potassium fertilizer.
@@ -587,6 +662,26 @@ export const calculateAutoFertigationRates = ({
 
     const nRes = resolveManualOrAuto(overrides.nitrogen, currentRates?.nitrogen, hasN, sugN);
 
+    let nextCustomWeekly = currentRates?.customWeeklyPlan
+        ? currentRates.customWeeklyPlan.map((row) => ({ ...row }))
+        : undefined;
+
+    if (nextCustomWeekly && nextCustomWeekly.length > 0) {
+        const currentSums = sumWeeklyPlanTotals(nextCustomWeekly);
+        const resolvedPairs: [WeeklyFertigationKey, number][] = [
+            ['nitrogen', nRes.numeric],
+            ['phosphorus', pRes.numeric],
+            ['potassium', kRes.numeric],
+            ['calcium', caRes.numeric],
+            ['magnesium', mgRes.numeric],
+        ];
+        resolvedPairs.forEach(([key, targetVal]) => {
+            if (Math.abs(currentSums[key] - targetVal) > 0.05) {
+                nextCustomWeekly = scaleCustomWeeklyColumn(nextCustomWeekly!, key, targetVal);
+            }
+        });
+    }
+
     const nextRates: FertigationManualRates = {
         nitrogen: nRes.stored,
         phosphorus: pRes.stored,
@@ -594,6 +689,8 @@ export const calculateAutoFertigationRates = ({
         calcium: caRes.stored,
         magnesium: mgRes.stored,
         manualOverrides: Object.keys(overrides).length > 0 ? { ...overrides } : undefined,
+        ...(nextCustomWeekly ? { customWeeklyPlan: nextCustomWeekly } : {}),
+        ...(currentRates?.topdressingItems !== undefined ? { topdressingItems: currentRates.topdressingItems } : {}),
     };
 
     return {
@@ -777,29 +874,62 @@ export const calculateFertigationPlan = ({
         }
     }
 
-    const weeklyPlan = schedule
-        ? schedule.distribution.map((dist, index) => {
-            if (index >= schedule.weeks.length) return null;
-            const weekData = {
-                week: schedule.weeks[index],
-                nitrogen: totalNitrogenFertilizer * dist.N,
-                phosphorus: totalPhosphoricAcid * dist.P,
-                potassium: totalPotassiumFertilizer * dist.K,
-                calcium: totalCalciumNitrate * dist.Ca,
-                magnesium: totalMagnesiumSulfate * dist.Mg,
-            };
-            const hasValues = Object.values(weekData).slice(1).some(v => v > 0.01);
-            return hasValues ? weekData : null;
-        }).filter(Boolean)
-        : [];
+    const customRows = manualFertigationRates?.customWeeklyPlan;
+    const hasCustomWeekly = Array.isArray(customRows) && customRows.length > 0;
 
-    const totals = {
-        nitrogen: totalNitrogenFertilizer,
-        phosphorus: totalPhosphoricAcid,
-        potassium: totalPotassiumFertilizer,
-        calcium: totalCalciumNitrate,
-        magnesium: totalMagnesiumSulfate,
+    let weeklyPlan: WeeklyFertigationRow[];
+    let totals: {
+        nitrogen: number;
+        phosphorus: number;
+        potassium: number;
+        calcium: number;
+        magnesium: number;
     };
+
+    if (hasCustomWeekly) {
+        weeklyPlan = [...customRows]
+            .map((row) => ({
+                week: Math.max(1, Math.round(Number(row.week) || 1)),
+                nitrogen: Math.max(0, Number(row.nitrogen) || 0),
+                phosphorus: Math.max(0, Number(row.phosphorus) || 0),
+                potassium: Math.max(0, Number(row.potassium) || 0),
+                calcium: Math.max(0, Number(row.calcium) || 0),
+                magnesium: Math.max(0, Number(row.magnesium) || 0),
+            }))
+            .sort((a, b) => a.week - b.week);
+        totals = sumWeeklyPlanTotals(weeklyPlan);
+    } else {
+        weeklyPlan = schedule
+            ? schedule.distribution
+                  .map((dist, index) => {
+                      if (index >= schedule.weeks.length) return null;
+                      const weekData: WeeklyFertigationRow = {
+                          week: schedule.weeks[index],
+                          nitrogen: totalNitrogenFertilizer * dist.N,
+                          phosphorus: totalPhosphoricAcid * dist.P,
+                          potassium: totalPotassiumFertilizer * dist.K,
+                          calcium: totalCalciumNitrate * dist.Ca,
+                          magnesium: totalMagnesiumSulfate * dist.Mg,
+                      };
+                      const hasValues =
+                          weekData.nitrogen > 0.01 ||
+                          weekData.phosphorus > 0.01 ||
+                          weekData.potassium > 0.01 ||
+                          weekData.calcium > 0.01 ||
+                          weekData.magnesium > 0.01;
+                      return hasValues ? weekData : null;
+                  })
+                  .filter((w): w is WeeklyFertigationRow => w !== null)
+            : [];
+
+        totals = {
+            nitrogen: totalNitrogenFertilizer,
+            phosphorus: totalPhosphoricAcid,
+            potassium: totalPotassiumFertilizer,
+            calcium: totalCalciumNitrate,
+            magnesium: totalMagnesiumSulfate,
+        };
+    }
 
     const suppliedActive = calculateManualFertigationSupplied(
         totals,

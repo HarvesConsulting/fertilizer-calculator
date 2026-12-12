@@ -1500,13 +1500,12 @@ function App() {
         { id: 'catalog', label: loc === 'uk' ? 'База всіх добрив' : loc === 'es' ? 'Todos los Fertilizantes' : 'All Fertilizers DB' },
     ];
 
-    const navLinks: { id: Exclude<MainView, 'reports' | 'databases'>; label: string }[] = [
+    const navLinks: { id: Exclude<MainView, 'reports' | 'databases' | 'about'>; label: string }[] = [
         { id: 'landing', label: t('navHome', language) },
         { id: 'calculator', label: t('navConstructor', language) },
         { id: 'schedules', label: t('navSchedules', language) },
         { id: 'analysis', label: t('navAnalysis', language) },
         { id: 'reference', label: t('reference', language) },
-        { id: 'about', label: t('navAbout', language) },
     ];
 
     return (
@@ -1805,6 +1804,18 @@ function App() {
                                     </div>
                                 )}
                             </div>
+
+                            <button
+                                type="button"
+                                onClick={() => navigateTo('about')}
+                                className={`h-full inline-flex items-center text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                                    mainView === 'about'
+                                        ? 'border-emerald-600 text-emerald-800'
+                                        : 'border-transparent text-slate-600 hover:text-slate-900'
+                                }`}
+                            >
+                                {t('navAbout', language)}
+                            </button>
                         </nav>
 
                         <button
@@ -1853,6 +1864,24 @@ function App() {
                                     {item.label}
                                 </button>
                             ))}
+                        </div>
+                        <div className="pt-2 mt-2 border-t border-slate-100 space-y-1">
+                            <button
+                                type="button"
+                                onClick={() => navigateTo('about')}
+                                className={`w-full text-left px-3 py-2 rounded-lg text-sm font-semibold ${
+                                    mainView === 'about' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-700 hover:bg-slate-50'
+                                }`}
+                            >
+                                {t('navAbout', language)}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleStartOnboardingTour}
+                                className="w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-emerald-700 hover:bg-emerald-50"
+                            >
+                                {loc === 'uk' ? 'Гід' : loc === 'es' ? 'Guía' : 'Guide'}
+                            </button>
                         </div>
                     </div>
                 )}

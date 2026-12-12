@@ -7,6 +7,7 @@ import type {
     FertilizerCatalogItem,
     FertigationManualRates,
     TopdressingItem,
+    WeeklyFertigationRow,
 } from '../types';
 import {
     FERTILIZER_CONTENTS,
@@ -20,6 +21,8 @@ import {
     getEffectiveTopdressingPhysicalKg,
     isManualTopdressingMode,
     isNonIrrigatedTopdressingCrop,
+    scaleCustomWeeklyColumn,
+    sumWeeklyPlanTotals,
     type BasicCarryoverToStarter,
     type SuppliedNutrients,
 } from '../utils/fertigationCalculator';
@@ -115,6 +118,11 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
     const [isAddStarterModalOpen, setIsAddStarterModalOpen] = useState(false);
     const [addStarterModalReason, setAddStarterModalReason] = useState<string | undefined>(undefined);
     const [scheduleTab, setScheduleTab] = useState<'table' | 'chart'>('table');
+    const [editingWeeklyCell, setEditingWeeklyCell] = useState<{
+        week: number;
+        key: 'nitrogen' | 'phosphorus' | 'potassium' | 'calcium' | 'magnesium';
+        raw: string;
+    } | null>(null);
 
     useEffect(() => {
         const reload = () => setCatalog(loadCatalogFromStorage());
@@ -704,18 +712,160 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
 
     type FertRateKey = 'nitrogen' | 'phosphorus' | 'potassium' | 'calcium' | 'magnesium';
 
+    const canEditWeekly = !readOnly && Boolean(setFertigationRates);
+    const isCustomWeekly = Boolean(
+        effectiveFertRates.customWeeklyPlan && effectiveFertRates.customWeeklyPlan.length > 0
+    );
+
+    const buildWeeklySnapshot = (prev: FertigationManualRates): WeeklyFertigationRow[] => {
+        if (Array.isArray(prev.customWeeklyPlan) && prev.customWeeklyPlan.length > 0) {
+            return prev.customWeeklyPlan.map((row) => ({ ...row }));
+        }
+        return fertPlan.weeklyPlan.map((w) => ({
+            week: w.week,
+            nitrogen: w.nitrogen > 0.05 ? Math.round(w.nitrogen * 10) / 10 : 0,
+            phosphorus: w.phosphorus > 0.05 ? Math.round(w.phosphorus * 10) / 10 : 0,
+            potassium: w.potassium > 0.05 ? Math.round(w.potassium * 10) / 10 : 0,
+            calcium: w.calcium > 0.05 ? Math.round(w.calcium * 10) / 10 : 0,
+            magnesium: w.magnesium > 0.05 ? Math.round(w.magnesium * 10) / 10 : 0,
+        }));
+    };
+
+    const handleWeeklyCellChange = (week: number, key: FertRateKey, raw: string) => {
+        setEditingWeeklyCell({ week, key, raw });
+        if (!setFertigationRates) return;
+
+        const normalized = raw.replace(',', '.').trim();
+        let numericVal: number;
+        if (normalized === '') {
+            numericVal = 0;
+        } else {
+            const parsed = parseFloat(normalized);
+            if (!Number.isFinite(parsed) || parsed < 0) return;
+            numericVal = Math.round(parsed * 10) / 10;
+        }
+
+        setFertigationRates((prev) => {
+            const baseRows = buildWeeklySnapshot(prev);
+            const nextRows = baseRows.map((row) =>
+                row.week === week ? { ...row, [key]: numericVal } : row
+            );
+            const nextTotals = sumWeeklyPlanTotals(nextRows);
+            return {
+                ...prev,
+                [key]: nextTotals[key],
+                manualOverrides: {
+                    ...(prev.manualOverrides || {}),
+                    [key]: true,
+                },
+                customWeeklyPlan: nextRows,
+            };
+        });
+    };
+
+    const handleAddWeeklyRow = () => {
+        if (!setFertigationRates) return;
+        setFertigationRates((prev) => {
+            const baseRows = buildWeeklySnapshot(prev);
+            const nextWeek =
+                baseRows.length > 0 ? Math.max(...baseRows.map((r) => r.week)) + 1 : 1;
+            const nextRows: WeeklyFertigationRow[] = [
+                ...baseRows,
+                {
+                    week: nextWeek,
+                    nitrogen: 0,
+                    phosphorus: 0,
+                    potassium: 0,
+                    calcium: 0,
+                    magnesium: 0,
+                },
+            ];
+            return {
+                ...prev,
+                customWeeklyPlan: nextRows,
+            };
+        });
+    };
+
+    const handleRemoveWeeklyRow = (weekToRemove: number) => {
+        if (!setFertigationRates) return;
+        setEditingWeeklyCell((curr) => (curr?.week === weekToRemove ? null : curr));
+        setFertigationRates((prev) => {
+            const baseRows = buildWeeklySnapshot(prev);
+            if (baseRows.length <= 1) return prev;
+            const prevTotals = sumWeeklyPlanTotals(baseRows);
+            const nextRows = baseRows.filter((row) => row.week !== weekToRemove);
+            const nextTotals = sumWeeklyPlanTotals(nextRows);
+            const nextOverrides = { ...(prev.manualOverrides || {}) };
+            const keys: FertRateKey[] = ['nitrogen', 'phosphorus', 'potassium', 'calcium', 'magnesium'];
+            const updatedRates: Partial<FertigationManualRates> = {};
+            keys.forEach((k) => {
+                if (Math.abs(prevTotals[k] - nextTotals[k]) > 0.01) {
+                    updatedRates[k] = nextTotals[k];
+                    nextOverrides[k] = true;
+                }
+            });
+            return {
+                ...prev,
+                ...updatedRates,
+                manualOverrides: Object.keys(nextOverrides).length > 0 ? nextOverrides : undefined,
+                customWeeklyPlan: nextRows,
+            };
+        });
+    };
+
+    const handleResetWeeklyToTemplate = () => {
+        if (!setFertigationRates) return;
+        setEditingWeeklyCell(null);
+        setFertigationRates((prev) => {
+            const next = { ...prev };
+            delete next.customWeeklyPlan;
+            return next;
+        });
+    };
+
+    const handleCreateCustomWeeklyFromSeasonal = () => {
+        if (!setFertigationRates) return;
+        const weeksCount = 6;
+        let rows: WeeklyFertigationRow[] = Array.from({ length: weeksCount }, (_, idx) => ({
+            week: idx + 1,
+            nitrogen: 0,
+            phosphorus: 0,
+            potassium: 0,
+            calcium: 0,
+            magnesium: 0,
+        }));
+        rows = scaleCustomWeeklyColumn(rows, 'nitrogen', fertPlan.totals.nitrogen);
+        rows = scaleCustomWeeklyColumn(rows, 'phosphorus', fertPlan.totals.phosphorus);
+        rows = scaleCustomWeeklyColumn(rows, 'potassium', fertPlan.totals.potassium);
+        rows = scaleCustomWeeklyColumn(rows, 'calcium', fertPlan.totals.calcium);
+        rows = scaleCustomWeeklyColumn(rows, 'magnesium', fertPlan.totals.magnesium);
+        setFertigationRates((prev) => ({
+            ...prev,
+            customWeeklyPlan: rows,
+        }));
+    };
+
     const updateFertRate = (key: FertRateKey, raw: string) => {
         if (!setFertigationRates) return;
         const trimmed = raw.trim();
         const parsed = trimmed === '' ? null : Math.max(0, parseFloat(trimmed));
-        setFertigationRates((prev) => ({
-            ...prev,
-            [key]: parsed !== null && !isNaN(parsed) ? parsed : null,
-            manualOverrides: {
-                ...(prev.manualOverrides || {}),
-                [key]: true,
-            },
-        }));
+        const cleanVal = parsed !== null && !isNaN(parsed) ? parsed : null;
+        setFertigationRates((prev) => {
+            const nextCustomWeekly =
+                Array.isArray(prev.customWeeklyPlan) && prev.customWeeklyPlan.length > 0
+                    ? scaleCustomWeeklyColumn(prev.customWeeklyPlan, key, cleanVal ?? 0)
+                    : prev.customWeeklyPlan;
+            return {
+                ...prev,
+                [key]: cleanVal,
+                manualOverrides: {
+                    ...(prev.manualOverrides || {}),
+                    [key]: true,
+                },
+                ...(nextCustomWeekly ? { customWeeklyPlan: nextCustomWeekly } : {}),
+            };
+        });
     };
 
     const resetFertRateToAuto = (key: FertRateKey) => {
@@ -735,6 +885,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
     const clearFertRates = () => {
         setNitrogenFertilizer('');
         setPotassiumFertilizer('');
+        setEditingWeeklyCell(null);
         if (setFertigationRates) {
             setFertigationRates({});
         }
@@ -1761,35 +1912,97 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                             {/* Weekly Schedule & Chart */}
                             {fertPlan.weeklyPlan.length > 0 ? (
                                 <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-                                    <div className="px-4 py-3 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                                        <h4 className="text-sm font-bold text-slate-900">
-                                            {loc === 'uk'
-                                                ? 'Тижневий розподіл фертигації (кг/га фіз. ваги)'
-                                                : 'Weekly Fertigation Schedule (kg/ha physical)'}
-                                        </h4>
-                                        <div className="inline-flex items-center p-0.5 bg-slate-200/70 rounded-lg text-xs font-semibold">
-                                            <button
-                                                type="button"
-                                                onClick={() => setScheduleTab('table')}
-                                                className={`px-3 py-1 rounded-md transition-colors ${
-                                                    scheduleTab === 'table'
-                                                        ? 'bg-white text-slate-900 shadow-xs'
-                                                        : 'text-slate-600 hover:text-slate-900'
-                                                }`}
-                                            >
-                                                {loc === 'uk' ? 'Таблиця' : 'Table'}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => setScheduleTab('chart')}
-                                                className={`px-3 py-1 rounded-md transition-colors ${
-                                                    scheduleTab === 'chart'
-                                                        ? 'bg-white text-slate-900 shadow-xs'
-                                                        : 'text-slate-600 hover:text-slate-900'
-                                                }`}
-                                            >
-                                                {loc === 'uk' ? 'Графік' : 'Chart'}
-                                            </button>
+                                    <div className="px-4 py-3 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+                                        <div className="min-w-0">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <h4 className="text-sm font-bold text-slate-900">
+                                                    {loc === 'uk'
+                                                        ? 'Тижневий розподіл фертигації (кг/га фіз. ваги)'
+                                                        : loc === 'es'
+                                                          ? 'Distribución semanal de fertirrigación (kg/ha peso fís.)'
+                                                          : 'Weekly Fertigation Schedule (kg/ha physical)'}
+                                                </h4>
+                                                {isCustomWeekly && (
+                                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold">
+                                                        {loc === 'uk'
+                                                            ? 'Ручний розподіл'
+                                                            : loc === 'es'
+                                                              ? 'Edición manual'
+                                                              : 'Custom schedule'}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {canEditWeekly && scheduleTab === 'table' && (
+                                                <p className="text-[11px] text-slate-500 mt-0.5">
+                                                    {loc === 'uk'
+                                                        ? 'Натисніть будь-яку клітинку, щоб скоригувати норму на тиждень — сезонні підсумки та баланс оновляться автоматично.'
+                                                        : loc === 'es'
+                                                          ? 'Pulsa cualquier celda para ajustar la dosis semanal; los totales y el balance se actualizan al instante.'
+                                                          : 'Click any cell to adjust weekly doses — seasonal totals and nutrient balance update live.'}
+                                                </p>
+                                            )}
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            {canEditWeekly && scheduleTab === 'table' && (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleAddWeeklyRow}
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                                                    >
+                                                        <span>+</span>
+                                                        <span>
+                                                            {loc === 'uk'
+                                                                ? 'Тиждень'
+                                                                : loc === 'es'
+                                                                  ? 'Semana'
+                                                                  : 'Week'}
+                                                        </span>
+                                                    </button>
+                                                    {isCustomWeekly && cultureKey && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={handleResetWeeklyToTemplate}
+                                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                                                        >
+                                                            <span>↺</span>
+                                                            <span>
+                                                                {loc === 'uk'
+                                                                    ? 'За шаблоном'
+                                                                    : loc === 'es'
+                                                                      ? 'Por plantilla'
+                                                                      : 'Reset to template'}
+                                                            </span>
+                                                        </button>
+                                                    )}
+                                                </>
+                                            )}
+
+                                            <div className="inline-flex items-center p-0.5 bg-slate-200/70 rounded-lg text-xs font-semibold">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setScheduleTab('table')}
+                                                    className={`px-3 py-1 rounded-md transition-colors cursor-pointer ${
+                                                        scheduleTab === 'table'
+                                                            ? 'bg-white text-slate-900 shadow-xs'
+                                                            : 'text-slate-600 hover:text-slate-900'
+                                                    }`}
+                                                >
+                                                    {loc === 'uk' ? 'Таблиця' : loc === 'es' ? 'Tabla' : 'Table'}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setScheduleTab('chart')}
+                                                    className={`px-3 py-1 rounded-md transition-colors cursor-pointer ${
+                                                        scheduleTab === 'chart'
+                                                            ? 'bg-white text-slate-900 shadow-xs'
+                                                            : 'text-slate-600 hover:text-slate-900'
+                                                    }`}
+                                                >
+                                                    {loc === 'uk' ? 'Графік' : loc === 'es' ? 'Gráfico' : 'Chart'}
+                                                </button>
+                                            </div>
                                         </div>
                                     </div>
 
@@ -1799,59 +2012,212 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                 <thead>
                                                     <tr className="border-b border-slate-200 bg-slate-50/40 text-slate-500 font-semibold">
                                                         <th className="py-2.5 px-4 whitespace-nowrap">
-                                                            {loc === 'uk' ? 'Тиждень' : 'Week'}
+                                                            {loc === 'uk' ? 'Тиждень' : loc === 'es' ? 'Semana' : 'Week'}
                                                         </th>
                                                         {formData.sowingDate && (
                                                             <th className="py-2.5 px-3 whitespace-nowrap">
-                                                                {loc === 'uk' ? 'Дати' : 'Dates'}
+                                                                {loc === 'uk' ? 'Дати' : loc === 'es' ? 'Fechas' : 'Dates'}
                                                             </th>
                                                         )}
-                                                        <th className="py-2.5 px-3 text-right">{nFertName}</th>
-                                                        <th className="py-2.5 px-3 text-right">{t('phosphoricAcid', lang)}</th>
-                                                        <th className="py-2.5 px-3 text-right">{kFertName}</th>
-                                                        <th className="py-2.5 px-3 text-right">{t('calciumNitrate', lang)}</th>
-                                                        <th className="py-2.5 px-4 text-right">{t('magnesiumSulfate', lang)}</th>
+                                                        <th className="py-2.5 px-2.5 text-right">{nFertName}</th>
+                                                        <th className="py-2.5 px-2.5 text-right">{t('phosphoricAcid', lang)}</th>
+                                                        <th className="py-2.5 px-2.5 text-right">{kFertName}</th>
+                                                        <th className="py-2.5 px-2.5 text-right">{t('calciumNitrate', lang)}</th>
+                                                        <th className="py-2.5 px-3 text-right">{t('magnesiumSulfate', lang)}</th>
+                                                        {canEditWeekly && (
+                                                            <th className="py-2.5 pr-3 w-8" aria-label={loc === 'uk' ? 'Дії' : 'Actions'} />
+                                                        )}
                                                     </tr>
                                                 </thead>
                                                 <tbody className="divide-y divide-slate-100">
-                                                    {fertPlan.weeklyPlan.map((w: any) => (
-                                                        <tr key={w.week} className="hover:bg-slate-50/60">
-                                                            <td className="py-2 px-4 font-bold text-slate-800 whitespace-nowrap">
-                                                                {loc === 'uk' ? `Тиждень ${w.week}` : `Week ${w.week}`}
-                                                            </td>
-                                                            {formData.sowingDate && (
-                                                                <td className="py-2 px-3 text-slate-500 whitespace-nowrap">
-                                                                    {getWeekDateRange(formData.sowingDate, w.week, lang)}
+                                                    {fertPlan.weeklyPlan.map((w) => {
+                                                        const weeklyCols: {
+                                                            key: FertRateKey;
+                                                            label: string;
+                                                            val: number;
+                                                            disabled: boolean;
+                                                        }[] = [
+                                                            {
+                                                                key: 'nitrogen',
+                                                                label: nFertName,
+                                                                val: w.nitrogen,
+                                                                disabled: !nitrogenFertilizer,
+                                                            },
+                                                            {
+                                                                key: 'phosphorus',
+                                                                label: t('phosphoricAcid', lang),
+                                                                val: w.phosphorus,
+                                                                disabled: false,
+                                                            },
+                                                            {
+                                                                key: 'potassium',
+                                                                label: kFertName,
+                                                                val: w.potassium,
+                                                                disabled: !potassiumFertilizer,
+                                                            },
+                                                            {
+                                                                key: 'calcium',
+                                                                label: t('calciumNitrate', lang),
+                                                                val: w.calcium,
+                                                                disabled: false,
+                                                            },
+                                                            {
+                                                                key: 'magnesium',
+                                                                label: t('magnesiumSulfate', lang),
+                                                                val: w.magnesium,
+                                                                disabled: false,
+                                                            },
+                                                        ];
+
+                                                        return (
+                                                            <tr key={w.week} className="hover:bg-slate-50/70 transition-colors">
+                                                                <td className="py-1.5 px-4 font-bold text-slate-800 whitespace-nowrap">
+                                                                    {loc === 'uk'
+                                                                        ? `Тиждень ${w.week}`
+                                                                        : loc === 'es'
+                                                                          ? `Semana ${w.week}`
+                                                                          : `Week ${w.week}`}
                                                                 </td>
-                                                            )}
-                                                            <td className="py-2 px-3 text-right text-slate-800">
-                                                                {w.nitrogen > 0.05 ? formatNum(w.nitrogen) : '—'}
-                                                            </td>
-                                                            <td className="py-2 px-3 text-right text-slate-800">
-                                                                {w.phosphorus > 0.05 ? formatNum(w.phosphorus) : '—'}
-                                                            </td>
-                                                            <td className="py-2 px-3 text-right text-slate-800">
-                                                                {w.potassium > 0.05 ? formatNum(w.potassium) : '—'}
-                                                            </td>
-                                                            <td className="py-2 px-3 text-right text-slate-800">
-                                                                {w.calcium > 0.05 ? formatNum(w.calcium) : '—'}
-                                                            </td>
-                                                            <td className="py-2 px-4 text-right text-slate-800">
-                                                                {w.magnesium > 0.05 ? formatNum(w.magnesium) : '—'}
-                                                            </td>
-                                                        </tr>
-                                                    ))}
+                                                                {formData.sowingDate && (
+                                                                    <td className="py-1.5 px-3 text-slate-500 whitespace-nowrap">
+                                                                        {getWeekDateRange(formData.sowingDate, w.week, lang)}
+                                                                    </td>
+                                                                )}
+                                                                {weeklyCols.map((col, colIdx) => {
+                                                                    const isEditingThis =
+                                                                        editingWeeklyCell?.week === w.week &&
+                                                                        editingWeeklyCell?.key === col.key;
+                                                                    const displayStr = isEditingThis
+                                                                        ? editingWeeklyCell.raw
+                                                                        : col.val > 0.05
+                                                                          ? formatNum(col.val)
+                                                                          : '';
+
+                                                                    if (!canEditWeekly) {
+                                                                        return (
+                                                                            <td
+                                                                                key={col.key}
+                                                                                className={`py-2 ${colIdx === weeklyCols.length - 1 ? 'px-3' : 'px-2.5'} text-right text-slate-800`}
+                                                                            >
+                                                                                {col.val > 0.05 ? formatNum(col.val) : '—'}
+                                                                            </td>
+                                                                        );
+                                                                    }
+
+                                                                    return (
+                                                                        <td
+                                                                            key={col.key}
+                                                                            className={`py-1.5 ${colIdx === weeklyCols.length - 1 ? 'px-3' : 'px-2.5'} text-right`}
+                                                                        >
+                                                                            <input
+                                                                                type="text"
+                                                                                inputMode="decimal"
+                                                                                disabled={col.disabled}
+                                                                                value={col.disabled ? '' : displayStr}
+                                                                                placeholder={col.disabled ? '—' : '0'}
+                                                                                title={
+                                                                                    col.disabled
+                                                                                        ? loc === 'uk'
+                                                                                            ? 'Спочатку оберіть добриво у таблиці вище'
+                                                                                            : 'Select this fertilizer in the table above first'
+                                                                                        : `${col.label} · ${loc === 'uk' ? 'Тиждень' : 'Week'} ${w.week} (кг/га)`
+                                                                                }
+                                                                                aria-label={`${col.label}, ${loc === 'uk' ? 'Тиждень' : 'Week'} ${w.week}`}
+                                                                                onFocus={(e) => {
+                                                                                    setEditingWeeklyCell({
+                                                                                        week: w.week,
+                                                                                        key: col.key,
+                                                                                        raw: col.val > 0.05 ? formatNum(col.val) : '',
+                                                                                    });
+                                                                                    e.currentTarget.select();
+                                                                                }}
+                                                                                onChange={(e) =>
+                                                                                    handleWeeklyCellChange(w.week, col.key, e.target.value)
+                                                                                }
+                                                                                onBlur={() => setEditingWeeklyCell(null)}
+                                                                                onKeyDown={(e) => {
+                                                                                    if (e.key === 'Enter') {
+                                                                                        e.currentTarget.blur();
+                                                                                    }
+                                                                                }}
+                                                                                className={`w-[4.75rem] text-right tabular-nums px-2 py-1 rounded-lg border text-xs transition-colors focus:outline-none ${
+                                                                                    col.disabled
+                                                                                        ? 'border-transparent bg-slate-50/70 text-slate-300 cursor-not-allowed'
+                                                                                        : col.val > 0.05
+                                                                                          ? 'border-slate-200 bg-white font-semibold text-slate-900 hover:border-emerald-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20'
+                                                                                          : 'border-slate-200/70 bg-slate-50/40 text-slate-500 hover:border-slate-300 hover:bg-white focus:border-emerald-500 focus:bg-white focus:text-slate-900 focus:ring-2 focus:ring-emerald-500/20'
+                                                                                }`}
+                                                                            />
+                                                                        </td>
+                                                                    );
+                                                                })}
+                                                                {canEditWeekly && (
+                                                                    <td className="py-1.5 pr-3 text-right">
+                                                                        {fertPlan.weeklyPlan.length > 1 && (
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => handleRemoveWeeklyRow(w.week)}
+                                                                                title={
+                                                                                    loc === 'uk'
+                                                                                        ? `Видалити тиждень ${w.week}`
+                                                                                        : `Remove week ${w.week}`
+                                                                                }
+                                                                                aria-label={
+                                                                                    loc === 'uk'
+                                                                                        ? `Видалити тиждень ${w.week}`
+                                                                                        : `Remove week ${w.week}`
+                                                                                }
+                                                                                className="w-6 h-6 inline-flex items-center justify-center rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                                                            >
+                                                                                ×
+                                                                            </button>
+                                                                        )}
+                                                                    </td>
+                                                                )}
+                                                            </tr>
+                                                        );
+                                                    })}
                                                 </tbody>
                                                 <tfoot>
                                                     <tr className="border-t border-slate-200 bg-slate-50 font-bold text-slate-900">
                                                         <td className="py-2.5 px-4" colSpan={formData.sowingDate ? 2 : 1}>
-                                                            {loc === 'uk' ? 'Всього (кг/га)' : 'Total (kg/ha)'}
+                                                            {loc === 'uk'
+                                                                ? 'Всього (кг/га)'
+                                                                : loc === 'es'
+                                                                  ? 'Total (kg/ha)'
+                                                                  : 'Total (kg/ha)'}
                                                         </td>
-                                                        <td className="py-2.5 px-3 text-right">{formatNum(nRatePhys)}</td>
-                                                        <td className="py-2.5 px-3 text-right">{formatNum(pRatePhys)}</td>
-                                                        <td className="py-2.5 px-3 text-right">{formatNum(kRatePhys)}</td>
-                                                        <td className="py-2.5 px-3 text-right">{formatNum(caRatePhys)}</td>
-                                                        <td className="py-2.5 px-4 text-right">{formatNum(mgRatePhys)}</td>
+                                                        <td className="py-2.5 px-2.5 text-right">{formatNum(nRatePhys)}</td>
+                                                        <td className="py-2.5 px-2.5 text-right">{formatNum(pRatePhys)}</td>
+                                                        <td className="py-2.5 px-2.5 text-right">{formatNum(kRatePhys)}</td>
+                                                        <td className="py-2.5 px-2.5 text-right">{formatNum(caRatePhys)}</td>
+                                                        <td className="py-2.5 px-3 text-right">{formatNum(mgRatePhys)}</td>
+                                                        {canEditWeekly && <td className="pr-3" />}
+                                                    </tr>
+                                                    <tr className="border-t border-slate-100 bg-emerald-50/40 text-emerald-800 font-semibold">
+                                                        <td className="py-2 px-4 text-[11px]" colSpan={formData.sowingDate ? 2 : 1}>
+                                                            {loc === 'uk'
+                                                                ? `На поле (${formatNum(fieldArea)} га), кг`
+                                                                : loc === 'es'
+                                                                  ? `Total parcela (${formatNum(fieldArea)} ha), kg`
+                                                                  : `Field total (${formatNum(fieldArea)} ha), kg`}
+                                                        </td>
+                                                        <td className="py-2 px-2.5 text-right text-[11px]">
+                                                            {nRatePhys > 0.05 ? formatNum(nRatePhys * fieldArea, 0) : '—'}
+                                                        </td>
+                                                        <td className="py-2 px-2.5 text-right text-[11px]">
+                                                            {pRatePhys > 0.05 ? formatNum(pRatePhys * fieldArea, 0) : '—'}
+                                                        </td>
+                                                        <td className="py-2 px-2.5 text-right text-[11px]">
+                                                            {kRatePhys > 0.05 ? formatNum(kRatePhys * fieldArea, 0) : '—'}
+                                                        </td>
+                                                        <td className="py-2 px-2.5 text-right text-[11px]">
+                                                            {caRatePhys > 0.05 ? formatNum(caRatePhys * fieldArea, 0) : '—'}
+                                                        </td>
+                                                        <td className="py-2 px-3 text-right text-[11px]">
+                                                            {mgRatePhys > 0.05 ? formatNum(mgRatePhys * fieldArea, 0) : '—'}
+                                                        </td>
+                                                        {canEditWeekly && <td className="pr-3" />}
                                                     </tr>
                                                 </tfoot>
                                             </table>
@@ -1859,7 +2225,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                     ) : (
                                         <div className="p-4">
                                             <FertigationChart
-                                                data={fertPlan.weeklyPlan as any}
+                                                data={fertPlan.weeklyPlan}
                                                 labels={chartLabels}
                                                 fieldArea={fieldArea}
                                                 lang={lang}
@@ -1869,14 +2235,32 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                     )}
                                 </div>
                             ) : (
-                                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/50 px-4 py-6 text-center text-xs text-slate-500">
-                                    {!cultureKey
-                                        ? loc === 'uk'
-                                            ? 'Сезонні норми фертигації розраховано вище. Для цієї культури ще не задано шаблон тижневого розподілу.'
-                                            : 'Seasonal fertigation rates are calculated above. No weekly distribution template is configured for this crop yet.'
-                                        : loc === 'uk'
-                                          ? 'Оберіть азотне та/або калійне добриво у таблиці вище, щоб автоматично розрахувати сезонні норми та сформувати тижневий графік.'
-                                          : 'Select nitrogen and/or potassium fertilizers above to auto-calculate seasonal rates and generate the weekly schedule.'}
+                                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/50 px-4 py-6 text-center text-xs text-slate-500 space-y-3">
+                                    <p>
+                                        {!cultureKey
+                                            ? loc === 'uk'
+                                                ? 'Сезонні норми фертигації розраховано вище. Для цієї культури ще не задано шаблон тижневого розподілу.'
+                                                : 'Seasonal fertigation rates are calculated above. No weekly distribution template is configured for this crop yet.'
+                                            : loc === 'uk'
+                                              ? 'Оберіть азотне та/або калійне добриво у таблиці вище, щоб автоматично розрахувати сезонні норми та сформувати тижневий графік.'
+                                              : 'Select nitrogen and/or potassium fertilizers above to auto-calculate seasonal rates and generate the weekly schedule.'}
+                                    </p>
+                                    {canEditWeekly && !cultureKey && totalFertPhysicalKgPerHa > 0.05 && (
+                                        <button
+                                            type="button"
+                                            onClick={handleCreateCustomWeeklyFromSeasonal}
+                                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                                        >
+                                            <span>+</span>
+                                            <span>
+                                                {loc === 'uk'
+                                                    ? 'Створити тижневий розподіл вручну'
+                                                    : loc === 'es'
+                                                      ? 'Crear distribución semanal manual'
+                                                      : 'Create custom weekly schedule'}
+                                            </span>
+                                        </button>
+                                    )}
                                 </div>
                             )}
                         </>

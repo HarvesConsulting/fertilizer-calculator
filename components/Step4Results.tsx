@@ -488,7 +488,8 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
         Boolean(nitrogenFertilizer) ||
         Boolean(potassiumFertilizer) ||
         Object.keys(basicFertilizers).length > 0 ||
-        (fertigationRates.topdressingItems?.length ?? 0) > 0;
+        (fertigationRates.topdressingItems?.length ?? 0) > 0 ||
+        (fertigationRates.customWeeklyPlan?.length ?? 0) > 0;
 
     const handleClearAll = () => {
         setBasicFertilizers({});
