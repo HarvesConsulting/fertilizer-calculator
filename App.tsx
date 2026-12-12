@@ -58,6 +58,7 @@ import {
     isNonIrrigatedTopdressingCrop,
     subtractBasicSuppliedFromFertigationNeeds,
 } from './utils/fertigationCalculator';
+import { optimizeNutritionSystem } from './utils/autoSystemOptimizer';
 import { findScheduleKeyForCulture } from './utils/cropReferenceStorage';
 import {
     clearCropRatioOverride,
@@ -72,10 +73,10 @@ import { FarmProfilesModal } from './components/FarmProfilesModal';
 import { ReferenceGuide } from './components/ReferenceGuide';
 import { DatabasesHub, DatabaseTabId } from './components/DatabasesHub';
 import {
-    NutritionAnalysisView,
     extractSystemFertilizerTargets,
     savedReportToAnalysisSystem,
 } from './components/NutritionAnalysisView';
+import { NutritionAnalysisDashboard } from './components/NutritionAnalysisDashboard';
 import { WeeklySchedulesView } from './components/WeeklySchedulesView';
 import { AboutProgramView } from './components/AboutProgramView';
 import { OnboardingGuide, ONBOARDING_STORAGE_KEY } from './components/OnboardingGuide';
@@ -659,7 +660,13 @@ function App() {
     };
 
     const handleSaveFieldSoilAnalysis = (payload: SaveFieldSoilPayload): SavedSoilAnalysis => {
-        const { item, isUpdate } = upsertFarmSoilAnalysis(activeFarmId, payload);
+        const { item, isUpdate } = upsertFarmSoilAnalysis(activeFarmId, {
+            ...payload,
+            fieldArea: currentFormData.fieldArea || undefined,
+            currentCulture: currentFormData.culture || undefined,
+            hybridName: currentFormData.hybridName || undefined,
+            sowingDate: currentFormData.sowingDate || undefined,
+        });
         if (cloudUser?.uid && activeFarm) {
             runCloudWrite(pushSoilAnalysisToCloud(cloudUser.uid, activeFarm, item));
         }
@@ -686,7 +693,90 @@ function App() {
         }
     };
 
+    const persistFieldPassportSilently = (fd: FormData) => {
+        const trimmedName = (fd.fieldName || '').trim();
+        if (!trimmedName) return;
+        const { item } = upsertFarmSoilAnalysis(activeFarmId, {
+            fieldName: trimmedName,
+            fieldArea: fd.fieldArea,
+            currentCulture: fd.culture,
+            hybridName: fd.hybridName,
+            sowingDate: fd.sowingDate,
+            nitrogenAnalysis: fd.nitrogenAnalysis,
+            phosphorus: fd.phosphorus,
+            potassium: fd.potassium,
+            calcium: fd.calcium,
+            magnesium: fd.magnesium,
+            ph: fd.ph,
+            cec: fd.cec,
+            boron: fd.boron,
+            zinc: fd.zinc,
+            manganese: fd.manganese,
+            copper: fd.copper,
+            iron: fd.iron,
+            sulfur: fd.sulfur,
+            molybdenum: fd.molybdenum,
+            baseSatK: fd.baseSatK,
+            baseSatCa: fd.baseSatCa,
+            baseSatMg: fd.baseSatMg,
+        });
+        if (cloudUser?.uid && activeFarm) {
+            runCloudWrite(pushSoilAnalysisToCloud(cloudUser.uid, activeFarm, item));
+        }
+    };
+
+    const handleUseFieldPassportInCalculator = (passport: SavedSoilAnalysis) => {
+        const soilPatch: Partial<FormData> = {
+            fieldName: passport.fieldName,
+            ...(passport.fieldArea?.trim() ? { fieldArea: passport.fieldArea.trim() } : {}),
+            ...(passport.currentCulture?.trim() ? { culture: passport.currentCulture.trim() } : {}),
+            ...(passport.hybridName?.trim() ? { hybridName: passport.hybridName.trim() } : {}),
+            ...(passport.sowingDate?.trim() ? { sowingDate: passport.sowingDate.trim() } : {}),
+            nitrogenAnalysis: passport.nitrogenAnalysis,
+            phosphorus: passport.phosphorus,
+            potassium: passport.potassium,
+            calcium: passport.calcium,
+            magnesium: passport.magnesium,
+            ph: passport.ph,
+            cec: passport.cec,
+            boron: passport.boron || '',
+            zinc: passport.zinc || '',
+            manganese: passport.manganese || '',
+            copper: passport.copper || '',
+            iron: passport.iron || '',
+            sulfur: passport.sulfur || '',
+            molybdenum: passport.molybdenum || '',
+            baseSatK: passport.baseSatK || '',
+            baseSatCa: passport.baseSatCa || '',
+            baseSatMg: passport.baseSatMg || '',
+        };
+        setEditingReportId(null);
+        setAnalysisMode('single');
+        setActiveAnalysisIndex(0);
+        setAnalyses(prev => {
+            const next = [...prev];
+            next[0] = { ...(next[0] || currentFormData), ...soilPatch };
+            return next;
+        });
+        setCurrentStep(1);
+        setMainView('calculator');
+        pushHistory({ mainView: 'calculator', analysisMode: 'single', calculatorStep: 1 });
+        showToast(
+            language === 'uk'
+                ? `Завантажено паспорт поля «${passport.fieldName}»`
+                : `Loaded field passport "${passport.fieldName}"`,
+            'success'
+        );
+    };
+
     const handleNext = () => {
+        if (currentStep === 1) {
+            if (analysisMode === 'group') {
+                analyses.forEach(item => persistFieldPassportSilently(item));
+            } else {
+                persistFieldPassportSilently(currentFormData);
+            }
+        }
         const nextStep = currentStep + 1;
         setCurrentStep(nextStep);
         pushHistory({ mainView: 'calculator', analysisMode: analysisMode || 'single', calculatorStep: nextStep });
@@ -699,14 +789,34 @@ function App() {
     };
 
     const handleCalculate = () => {
+        persistFieldPassportSilently(currentFormData);
+        const computedResults = calculateNutrientNeeds(currentFormData, ratioSettings);
         if (!editingReportId) {
             suppressNextAutoSaveRef.current = true;
             syncManualSavedOnLoadRef.current = false;
             setAutoSaveStatus('idle');
             setLastSavedTime(null);
             setManualSavedSig(null);
+
+            if (computedResults) {
+                const optimized = optimizeNutritionSystem({
+                    formData: currentFormData,
+                    results: computedResults,
+                    calculationType: 'full',
+                    ratioSettings,
+                    farmId: activeFarmId,
+                });
+                setSelectedAmendment(optimized.selectedAmendment);
+                setComplexFertilizer(optimized.complexFertilizer);
+                setBasicFertilizers(optimized.basicFertilizers);
+                setSpringFertilizer(optimized.springFertilizer);
+                setSpringFertilizerRate(optimized.springFertilizerRate);
+                setNitrogenFertilizer(optimized.nitrogenFertilizer);
+                setPotassiumFertilizer(optimized.potassiumFertilizer);
+                setFertigationRates(optimized.fertigationRates);
+            }
         }
-        setResults(calculateNutrientNeeds(currentFormData, ratioSettings));
+        setResults(computedResults);
         setGroupResults([]);
         setCalculationType('full');
         setCurrentStep(3);
@@ -714,11 +824,44 @@ function App() {
     };
 
     const handleCalculateAll = () => {
+        analyses.forEach(f => persistFieldPassportSilently(f));
         const allResults = analyses.map(f => calculateNutrientNeeds(f, ratioSettings));
         setGroupResults(allResults);
 
         setGroupFertilizerSelections(prev =>
-            analyses.map((_, i) => (prev[i] ? prev[i] : createInitialSelections()))
+            analyses.map((formItem, i) => {
+                const existing = prev[i];
+                const hasExistingSelection = Boolean(
+                    existing &&
+                        (existing.selectedAmendment ||
+                            existing.complexFertilizer.enabled ||
+                            Object.keys(existing.basicFertilizers || {}).length > 0 ||
+                            existing.springFertilizer.enabled ||
+                            existing.nitrogenFertilizer ||
+                            existing.potassiumFertilizer ||
+                            (existing.fertigationRates?.topdressingItems?.length ?? 0) > 0)
+                );
+                if (hasExistingSelection) return existing!;
+                const res = allResults[i];
+                if (!res) return createInitialSelections();
+                const optimized = optimizeNutritionSystem({
+                    formData: formItem,
+                    results: res,
+                    calculationType: 'full',
+                    ratioSettings,
+                    farmId: activeFarmId,
+                });
+                return {
+                    springFertilizer: optimized.springFertilizer,
+                    nitrogenFertilizer: optimized.nitrogenFertilizer,
+                    potassiumFertilizer: optimized.potassiumFertilizer,
+                    basicFertilizers: optimized.basicFertilizers,
+                    selectedAmendment: optimized.selectedAmendment,
+                    complexFertilizer: optimized.complexFertilizer,
+                    springFertilizerRate: optimized.springFertilizerRate,
+                    fertigationRates: optimized.fertigationRates,
+                };
+            })
         );
 
         setRecordedIndices(new Set(analyses.map((_, i) => i)));
@@ -1208,6 +1351,7 @@ function App() {
             autoSaveTimerRef.current = null;
         }
         pendingSaveFnRef.current = null;
+        persistFieldPassportSilently(currentFormData);
         persistCurrentReport(false);
     };
 
@@ -1494,6 +1638,7 @@ function App() {
     const brandTitle = 'Frai';
 
     const dbMenuItems: { id: DatabaseTabId; label: string }[] = [
+        { id: 'fields', label: loc === 'uk' ? 'Паспорт поля (аналізи ґрунту)' : loc === 'es' ? 'Pasaporte de parcela' : 'Field Passport (Soil)' },
         { id: 'stock', label: loc === 'uk' ? 'База залишків добрив' : loc === 'es' ? 'Inventario' : 'Stock Database' },
         { id: 'compatibility', label: loc === 'uk' ? 'База сумісності добрив' : loc === 'es' ? 'Compatibilidad' : 'Compatibility DB' },
         { id: 'prices', label: loc === 'uk' ? 'База цін та моніторинг' : loc === 'es' ? 'Precios y Monitoreo' : 'Prices & Monitoring' },
@@ -2340,7 +2485,7 @@ function App() {
                             {/* Card 6: Databases */}
                             <button
                                 type="button"
-                                onClick={() => openDatabaseTab('stock')}
+                                onClick={() => openDatabaseTab('fields')}
                                 className="bg-white rounded-2xl border border-slate-200 hover:border-slate-300 p-6 min-h-[215px] flex flex-col justify-between text-left transition-colors group"
                             >
                                 <div className="flex items-start justify-between w-full">
@@ -2350,7 +2495,7 @@ function App() {
                                         </svg>
                                     </div>
                                     <span className="text-xs font-medium text-slate-500">
-                                        {loc === 'uk' ? '4 бази даних' : '4 databases'}
+                                        {loc === 'uk' ? '5 баз даних' : '5 databases'}
                                     </span>
                                 </div>
                                 <div className="space-y-2 mt-6 w-full">
@@ -2360,8 +2505,8 @@ function App() {
                                     </div>
                                     <p className="text-sm text-slate-600 leading-relaxed">
                                         {loc === 'uk'
-                                            ? 'Залишки на складі, сумісність добрив, реальні ціни та моніторинг, каталог усіх добрив.'
-                                            : 'Warehouse stock, tank-mix compatibility, real market price monitoring, and full catalog.'}
+                                            ? 'Паспорт поля (аналізи ґрунту), залишки на складі, сумісність добрив, реальні ціни та каталог усіх добрив.'
+                                            : 'Field passports (soil analyses), warehouse stock, tank-mix compatibility, real market prices, and full catalog.'}
                                     </p>
                                 </div>
                             </button>
@@ -2677,6 +2822,7 @@ function App() {
                                     recordedIndices={recordedIndices}
                                     activeAnalysisIndex={activeAnalysisIndex}
                                     ratioSettings={ratioSettings}
+                                    farmId={activeFarmId}
                                 />
                             )}
                         </div>
@@ -2746,7 +2892,7 @@ function App() {
                 )}
 
                 {mainView === 'analysis' && (
-                    <NutritionAnalysisView
+                    <NutritionAnalysisDashboard
                         key={activeFarm.id}
                         farmId={activeFarm.id}
                         farmName={activeFarm.name}
@@ -2828,6 +2974,7 @@ function App() {
                         }}
                         priceParseRequest={priceParseRequest}
                         analysisFertilizerTargets={analysisFertilizerTargets}
+                        onUseFieldInCalculator={handleUseFieldPassportInCalculator}
                     />
                 )}
 

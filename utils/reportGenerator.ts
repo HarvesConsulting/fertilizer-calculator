@@ -9,6 +9,7 @@ import {
     calculateNonIrrigatedNitrogenPlan,
     getAdjustedFertigationNeedsForFullMode,
     getEffectiveAmendmentRateTons,
+    getEffectiveAmendmentSuppliedForForm,
     isManualTopdressingMode,
     isNonIrrigatedTopdressingCrop,
     subtractBasicSuppliedFromFertigationNeeds,
@@ -175,7 +176,7 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
             const n = basicNeeds.find(n => n.element === el)?.norm || 0;
             const hasManual = Boolean(sel && sel.manualRate !== undefined);
             const rateKgPerHa = hasManual
-                ? (n > 0 ? Math.max(0, sel.manualRate ?? 0) : 0)
+                ? Math.max(0, sel.manualRate ?? 0)
                 : (pct > 0 && n > 0 ? (n / pct) * 100 : 0);
             if (pct > 0 && fertLabel && rateKgPerHa > 0) {
                 addValueToProcurement(preSeasonTotals, fertLabel, rateKgPerHa * area);
@@ -211,6 +212,7 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
         if (!isNonIrrigated && cultureParams && report.calculationType !== 'basic') {
             let effectiveFertigationNeeds = results.fertigation;
             if (report.calculationType === 'full') {
+                const amendSupplied = getEffectiveAmendmentSuppliedForForm(formData, selectedAmendment);
                 const basicSupplied = calculateBasicSuppliedNutrients({
                     basicNeeds: results.basic,
                     formData,
@@ -225,7 +227,7 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
                     getEffectiveSoilUtilization(),
                     basicSupplied
                 );
-                const basicSurplus = calculateBasicSurplus(results.basic, basicSupplied);
+                const basicSurplus = calculateBasicSurplus(results.basic, basicSupplied, amendSupplied);
                 effectiveFertigationNeeds = subtractBasicSuppliedFromFertigationNeeds(
                     dynamicAdjustedFert,
                     basicSurplus
@@ -387,7 +389,7 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
                 needs = needs.map(n => ({ ...n, norm: Math.max(0, n.norm - (sup[n.element as keyof typeof sup] || 0)) }));
             }
             
-            needs.filter(n => n.element !== 'Меліорант' && n.norm > 0).forEach(n => {
+            needs.filter(n => n.element !== 'Меліорант').forEach(n => {
                 const sel = basicFertilizers[n.element];
                 if (sel?.skipBasic) return;
                 const f = SIMPLE_FERTILIZERS[n.element]?.find(f => f.value.toString() === sel?.selectedFertilizer);
@@ -396,7 +398,7 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
                 const hasManual = Boolean(sel && sel.manualRate !== undefined);
                 const r = hasManual
                     ? Math.max(0, sel.manualRate ?? 0)
-                    : (pct > 0 ? (n.norm / pct) * 100 : 0);
+                    : (pct > 0 && n.norm > 0 ? (n.norm / pct) * 100 : 0);
                 if (pct > 0 && fertLabel && r > 0) {
                     aoa.push([`${t('fertilizerLabel', lang)} (${n.element})`, fertLabel, parseFloat(r.toFixed(1)), parseFloat((r * area).toFixed(1))]);
                 }
@@ -476,6 +478,7 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
             if (!isNonIrrigated && cultureParams) {
                 let effectiveFertigationNeeds = results.fertigation;
                 if (report.calculationType === 'full') {
+                    const amendSupplied = getEffectiveAmendmentSuppliedForForm(formData, selectedAmendment);
                     const basicSupplied = calculateBasicSuppliedNutrients({
                         basicNeeds: results.basic,
                         formData,
@@ -490,7 +493,7 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
                         getEffectiveSoilUtilization(),
                         basicSupplied
                     );
-                    const basicSurplus = calculateBasicSurplus(results.basic, basicSupplied);
+                    const basicSurplus = calculateBasicSurplus(results.basic, basicSupplied, amendSupplied);
                     effectiveFertigationNeeds = subtractBasicSuppliedFromFertigationNeeds(
                         dynamicAdjustedFert,
                         basicSurplus

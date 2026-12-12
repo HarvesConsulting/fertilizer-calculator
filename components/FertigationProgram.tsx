@@ -8,6 +8,7 @@ import type {
     FertigationManualRates,
     TopdressingItem,
     WeeklyFertigationRow,
+    CompatibilityRule,
 } from '../types';
 import {
     FERTILIZER_CONTENTS,
@@ -30,7 +31,13 @@ import { findScheduleKeyForCulture } from '../utils/cropReferenceStorage';
 import { Language, t } from '../i18n';
 import { FertigationChart } from './FertigationChart';
 import { CompatibilityModal } from './CompatibilityModal';
-import { loadCatalogFromStorage } from '../data/fertilizerDatabases';
+import {
+    DB_STORAGE_KEYS,
+    INITIAL_COMPATIBILITY_RULES,
+    loadCatalogFromStorage,
+    loadFromDbStorage,
+} from '../data/fertilizerDatabases';
+import { CLOUD_SYNC_EVENT } from '../utils/cloudSync';
 import {
     CATALOG_UPDATED_EVENT,
     findMatchingCatalogFertilizer,
@@ -124,10 +131,30 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         raw: string;
     } | null>(null);
 
+    const [compatibilityRules, setCompatibilityRules] = useState<CompatibilityRule[]>(() =>
+        loadFromDbStorage<CompatibilityRule[]>(
+            DB_STORAGE_KEYS.COMPATIBILITY,
+            INITIAL_COMPATIBILITY_RULES
+        )
+    );
+
     useEffect(() => {
         const reload = () => setCatalog(loadCatalogFromStorage());
+        const reloadCompat = () =>
+            setCompatibilityRules(
+                loadFromDbStorage<CompatibilityRule[]>(
+                    DB_STORAGE_KEYS.COMPATIBILITY,
+                    INITIAL_COMPATIBILITY_RULES
+                )
+            );
         window.addEventListener(CATALOG_UPDATED_EVENT, reload);
-        return () => window.removeEventListener(CATALOG_UPDATED_EVENT, reload);
+        window.addEventListener(CLOUD_SYNC_EVENT, reloadCompat);
+        window.addEventListener('storage', reloadCompat);
+        return () => {
+            window.removeEventListener(CATALOG_UPDATED_EVENT, reload);
+            window.removeEventListener(CLOUD_SYNC_EVENT, reloadCompat);
+            window.removeEventListener('storage', reloadCompat);
+        };
     }, []);
 
     const fieldArea = useMemo(() => {
@@ -1004,6 +1031,174 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         t('calciumNitrate', lang),
         t('magnesiumSulfate', lang),
     ];
+
+    // Automatic Tank A / Tank B separation & compatibility check against DB rules
+    const tankAnalysis = useMemo(() => {
+        if (isNonIrrigated) {
+            return {
+                activeItems: [] as {
+                    key: FertRateKey;
+                    id: string;
+                    name: string;
+                    shortFormula: string;
+                    rateKgPerHa: number;
+                    tank: 'A' | 'B';
+                }[],
+                tankA: [] as {
+                    key: FertRateKey;
+                    id: string;
+                    name: string;
+                    shortFormula: string;
+                    rateKgPerHa: number;
+                    tank: 'A' | 'B';
+                }[],
+                tankB: [] as {
+                    key: FertRateKey;
+                    id: string;
+                    name: string;
+                    shortFormula: string;
+                    rateKgPerHa: number;
+                    tank: 'A' | 'B';
+                }[],
+                incompatiblePairs: [] as { aName: string; bName: string; reason: string }[],
+                cautionPairs: [] as { aName: string; bName: string; reason: string }[],
+                needsTwoTanks: false,
+            };
+        }
+
+        const nCatalogId = isUrea ? 'urea' : 'ammonium-nitrate';
+        const kCatalogId = isKNO3 ? 'potassium-nitrate' : 'potassium-sulfate';
+
+        const activeItems: {
+            key: FertRateKey;
+            id: string;
+            name: string;
+            shortFormula: string;
+            rateKgPerHa: number;
+            tank: 'A' | 'B';
+        }[] = [];
+
+        if (caRatePhys > 0.05) {
+            activeItems.push({
+                key: 'calcium',
+                id: 'calcium-nitrate',
+                name: t('calciumNitrate', lang),
+                shortFormula: 'Ca(NO₃)₂',
+                rateKgPerHa: caRatePhys,
+                tank: 'A',
+            });
+        }
+        if (nitrogenFertilizer && nRatePhys > 0.05) {
+            activeItems.push({
+                key: 'nitrogen',
+                id: nCatalogId,
+                name: nFertName,
+                shortFormula: isUrea ? 'CO(NH₂)₂' : 'NH₄NO₃',
+                rateKgPerHa: nRatePhys,
+                tank: 'A',
+            });
+        }
+        if (potassiumFertilizer && kRatePhys > 0.05) {
+            activeItems.push({
+                key: 'potassium',
+                id: kCatalogId,
+                name: kFertName,
+                shortFormula: isKNO3 ? 'KNO₃' : 'K₂SO₄',
+                rateKgPerHa: kRatePhys,
+                tank: isKNO3 ? 'A' : 'B',
+            });
+        }
+        if (pRatePhys > 0.05) {
+            activeItems.push({
+                key: 'phosphorus',
+                id: 'phosphoric-acid',
+                name: t('phosphoricAcid', lang),
+                shortFormula: 'H₃PO₄',
+                rateKgPerHa: pRatePhys,
+                tank: 'B',
+            });
+        }
+        if (mgRatePhys > 0.05) {
+            activeItems.push({
+                key: 'magnesium',
+                id: 'magnesium-sulfate',
+                name: t('magnesiumSulfate', lang),
+                shortFormula: 'MgSO₄',
+                rateKgPerHa: mgRatePhys,
+                tank: 'B',
+            });
+        }
+
+        const findRule = (idA: string, idB: string) =>
+            compatibilityRules.find(
+                (r) =>
+                    (r.fertAId === idA && r.fertBId === idB) ||
+                    (r.fertAId === idB && r.fertBId === idA)
+            );
+
+        const incompatiblePairs: { aName: string; bName: string; reason: string }[] = [];
+        const cautionPairs: { aName: string; bName: string; reason: string }[] = [];
+
+        for (let i = 0; i < activeItems.length; i++) {
+            for (let j = i + 1; j < activeItems.length; j++) {
+                const a = activeItems[i];
+                const b = activeItems[j];
+                const rule = findRule(a.id, b.id);
+                if (rule?.status === 'incompatible') {
+                    incompatiblePairs.push({
+                        aName: `${a.name} (${a.shortFormula})`,
+                        bName: `${b.name} (${b.shortFormula})`,
+                        reason: rule.reason,
+                    });
+                } else if (rule?.status === 'caution') {
+                    cautionPairs.push({
+                        aName: `${a.name} (${a.shortFormula})`,
+                        bName: `${b.name} (${b.shortFormula})`,
+                        reason: rule.reason,
+                    });
+                }
+            }
+        }
+
+        const tankA = activeItems.filter((item) => item.tank === 'A');
+        const tankB = activeItems.filter((item) => item.tank === 'B');
+        const needsTwoTanks = tankA.length > 0 && tankB.length > 0 && incompatiblePairs.length > 0;
+
+        return {
+            activeItems,
+            tankA,
+            tankB,
+            incompatiblePairs,
+            cautionPairs,
+            needsTwoTanks,
+        };
+    }, [
+        isNonIrrigated,
+        isUrea,
+        isKNO3,
+        nitrogenFertilizer,
+        potassiumFertilizer,
+        nFertName,
+        kFertName,
+        nRatePhys,
+        pRatePhys,
+        kRatePhys,
+        caRatePhys,
+        mgRatePhys,
+        compatibilityRules,
+        lang,
+    ]);
+
+    const keyTankMap = useMemo<Record<FertRateKey, 'A' | 'B'>>(
+        () => ({
+            nitrogen: 'A',
+            calcium: 'A',
+            potassium: isKNO3 ? 'A' : 'B',
+            phosphorus: 'B',
+            magnesium: 'B',
+        }),
+        [isKNO3]
+    );
 
     return (
         <div className="space-y-6">
@@ -1909,6 +2104,239 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                 </div>
                             </div>
 
+                            {/* Automatic Tank A / Tank B Split & Compatibility Guard */}
+                            {tankAnalysis.activeItems.length > 0 && (
+                                <div
+                                    className={`rounded-xl border overflow-hidden ${
+                                        tankAnalysis.needsTwoTanks
+                                            ? 'border-amber-200 bg-white'
+                                            : 'border-slate-200 bg-white'
+                                    }`}
+                                >
+                                    <div
+                                        className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2.5 ${
+                                            tankAnalysis.needsTwoTanks
+                                                ? 'bg-amber-50/70 border-amber-200/80'
+                                                : 'bg-slate-50/70 border-slate-200'
+                                        }`}
+                                    >
+                                        <div className="min-w-0">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <h4 className="text-sm font-bold text-slate-900">
+                                                    {loc === 'uk'
+                                                        ? 'Маточні баки (Бак A / Бак B) та контроль сумісності'
+                                                        : loc === 'es'
+                                                          ? 'Tanques madre (Tanque A / Tanque B) y compatibilidad'
+                                                          : 'Stock Tanks (Tank A / Tank B) & Compatibility Guard'}
+                                                </h4>
+                                                {tankAnalysis.needsTwoTanks ? (
+                                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold">
+                                                        {loc === 'uk'
+                                                            ? 'Обов’язкове розділення A / B'
+                                                            : 'Split Tank A / B required'}
+                                                    </span>
+                                                ) : (
+                                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold">
+                                                        ✓{' '}
+                                                        {loc === 'uk'
+                                                            ? 'Сумісні в одному баку'
+                                                            : 'Single-tank compatible'}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <p className="text-[11px] text-slate-600 mt-0.5">
+                                                {tankAnalysis.needsTwoTanks
+                                                    ? loc === 'uk'
+                                                        ? 'Кальцієві добрива (Бак A) не можна змішувати з фосфатами та сульфатами (Бак B) в одному концентрованому розчині — випадає нерозчинний осад.'
+                                                        : 'Calcium fertilizers (Tank A) must not be mixed with phosphates or sulfates (Tank B) in one concentrated stock solution due to precipitation.'
+                                                    : loc === 'uk'
+                                                      ? 'Усі активні добрива поточного плану не утворюють нерозчинного осаду за матрицею сумісності.'
+                                                      : 'All active fertilizers in this plan are free of precipitation conflicts.'}
+                                            </p>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsCompatibilityModalOpen(true)}
+                                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                        >
+                                            {loc === 'uk' ? 'Матриця сумісності' : 'Compatibility matrix'}
+                                        </button>
+                                    </div>
+
+                                    <div className="p-4 space-y-3">
+                                        {tankAnalysis.needsTwoTanks ? (
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 tabular-nums">
+                                                {/* Tank A */}
+                                                <div className="rounded-xl border border-sky-200 bg-sky-50/40 p-3.5">
+                                                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-sky-200/70">
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-sky-600 text-white text-xs font-extrabold">
+                                                                A
+                                                            </span>
+                                                            <div>
+                                                                <div className="text-xs font-bold text-slate-900">
+                                                                    {loc === 'uk'
+                                                                        ? 'Бак A · Кальцієво-нітратний'
+                                                                        : 'Tank A · Calcium & Nitrates'}
+                                                                </div>
+                                                                <div className="text-[10px] text-slate-500">
+                                                                    {loc === 'uk'
+                                                                        ? 'Без фосфатів та сульфатів'
+                                                                        : 'No phosphates or sulfates'}
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                        <span className="text-xs font-bold text-sky-800">
+                                                            {formatNum(
+                                                                tankAnalysis.tankA.reduce(
+                                                                    (s, i) => s + i.rateKgPerHa,
+                                                                    0
+                                                                ),
+                                                                0
+                                                            )}{' '}
+                                                            кг/га
+                                                        </span>
+                                                    </div>
+                                                    <ul className="mt-2.5 space-y-1.5">
+                                                        {tankAnalysis.tankA.map((item) => (
+                                                            <li
+                                                                key={item.id}
+                                                                className="flex items-center justify-between gap-2 text-xs"
+                                                            >
+                                                                <span className="text-slate-800 font-medium truncate">
+                                                                    {item.name}{' '}
+                                                                    <span className="text-slate-400">
+                                                                        ({item.shortFormula})
+                                                                    </span>
+                                                                </span>
+                                                                <span className="font-semibold text-slate-900 whitespace-nowrap">
+                                                                    {formatNum(item.rateKgPerHa)} кг/га
+                                                                    <span className="text-slate-400 font-normal">
+                                                                        {' '}
+                                                                        · {formatNum(item.rateKgPerHa * fieldArea, 0)} кг
+                                                                    </span>
+                                                                </span>
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                </div>
+
+                                                {/* Tank B */}
+                                                <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-3.5">
+                                                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-amber-200/70">
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-amber-600 text-white text-xs font-extrabold">
+                                                                B
+                                                            </span>
+                                                            <div>
+                                                                <div className="text-xs font-bold text-slate-900">
+                                                                    {loc === 'uk'
+                                                                        ? 'Бак B · Фосфати + Сульфати'
+                                                                        : 'Tank B · Phosphates + Sulfates'}
+                                                                </div>
+                                                                <div className="text-[10px] text-slate-500">
+                                                                    {loc === 'uk'
+                                                                        ? 'Кислотний / сульфатний концентрат'
+                                                                        : 'Acid / sulfate concentrate'}
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                        <span className="text-xs font-bold text-amber-800">
+                                                            {formatNum(
+                                                                tankAnalysis.tankB.reduce(
+                                                                    (s, i) => s + i.rateKgPerHa,
+                                                                    0
+                                                                ),
+                                                                0
+                                                            )}{' '}
+                                                            кг/га
+                                                        </span>
+                                                    </div>
+                                                    <ul className="mt-2.5 space-y-1.5">
+                                                        {tankAnalysis.tankB.map((item) => (
+                                                            <li
+                                                                key={item.id}
+                                                                className="flex items-center justify-between gap-2 text-xs"
+                                                            >
+                                                                <span className="text-slate-800 font-medium truncate">
+                                                                    {item.name}{' '}
+                                                                    <span className="text-slate-400">
+                                                                        ({item.shortFormula})
+                                                                    </span>
+                                                                </span>
+                                                                <span className="font-semibold text-slate-900 whitespace-nowrap">
+                                                                    {formatNum(item.rateKgPerHa)} кг/га
+                                                                    <span className="text-slate-400 font-normal">
+                                                                        {' '}
+                                                                        · {formatNum(item.rateKgPerHa * fieldArea, 0)} кг
+                                                                    </span>
+                                                                </span>
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700 tabular-nums">
+                                                {tankAnalysis.activeItems.map((item) => (
+                                                    <span
+                                                        key={item.id}
+                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200"
+                                                    >
+                                                        <span className="font-semibold text-slate-900">
+                                                            {item.shortFormula}
+                                                        </span>
+                                                        <span className="text-slate-500">
+                                                            {formatNum(item.rateKgPerHa)} кг/га
+                                                        </span>
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+
+                                        {/* Explicit Precipitation Warnings */}
+                                        {tankAnalysis.incompatiblePairs.length > 0 && (
+                                            <div className="rounded-lg bg-rose-50/70 border border-rose-200 px-3.5 py-2.5 space-y-1">
+                                                <div className="text-[11px] font-bold uppercase tracking-wider text-rose-800">
+                                                    {loc === 'uk'
+                                                        ? `Виявлено несумісні пари (${tankAnalysis.incompatiblePairs.length}) — не змішувати в одному баку:`
+                                                        : `Incompatible pairs detected (${tankAnalysis.incompatiblePairs.length}) — do not mix:`}
+                                                </div>
+                                                <ul className="space-y-1 text-xs text-rose-900">
+                                                    {tankAnalysis.incompatiblePairs.map((pair, idx) => (
+                                                        <li key={idx}>
+                                                            <strong>
+                                                                {pair.aName} × {pair.bName}:
+                                                            </strong>{' '}
+                                                            <span className="text-rose-800">{pair.reason}</span>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        )}
+
+                                        {tankAnalysis.cautionPairs.length > 0 && (
+                                            <div className="rounded-lg bg-amber-50/70 border border-amber-200 px-3.5 py-2 text-xs text-amber-900 space-y-1">
+                                                <div className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
+                                                    {loc === 'uk'
+                                                        ? 'Обережно при змішуванні:'
+                                                        : 'Mixing caution:'}
+                                                </div>
+                                                {tankAnalysis.cautionPairs.map((pair, idx) => (
+                                                    <div key={idx}>
+                                                        <strong>
+                                                            {pair.aName} + {pair.bName}:
+                                                        </strong>{' '}
+                                                        {pair.reason}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+
                             {/* Weekly Schedule & Chart */}
                             {fertPlan.weeklyPlan.length > 0 ? (
                                 <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
@@ -2019,11 +2447,52 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                 {loc === 'uk' ? 'Дати' : loc === 'es' ? 'Fechas' : 'Dates'}
                                                             </th>
                                                         )}
-                                                        <th className="py-2.5 px-2.5 text-right">{nFertName}</th>
-                                                        <th className="py-2.5 px-2.5 text-right">{t('phosphoricAcid', lang)}</th>
-                                                        <th className="py-2.5 px-2.5 text-right">{kFertName}</th>
-                                                        <th className="py-2.5 px-2.5 text-right">{t('calciumNitrate', lang)}</th>
-                                                        <th className="py-2.5 px-3 text-right">{t('magnesiumSulfate', lang)}</th>
+                                                        <th className="py-2.5 px-2.5 text-right">
+                                                            <span>{nFertName}</span>
+                                                            {tankAnalysis.needsTwoTanks && (
+                                                                <span className="ml-1 inline-flex items-center px-1 rounded bg-sky-100 text-sky-800 text-[10px] font-bold">
+                                                                    A
+                                                                </span>
+                                                            )}
+                                                        </th>
+                                                        <th className="py-2.5 px-2.5 text-right">
+                                                            <span>{t('phosphoricAcid', lang)}</span>
+                                                            {tankAnalysis.needsTwoTanks && (
+                                                                <span className="ml-1 inline-flex items-center px-1 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                                                    B
+                                                                </span>
+                                                            )}
+                                                        </th>
+                                                        <th className="py-2.5 px-2.5 text-right">
+                                                            <span>{kFertName}</span>
+                                                            {tankAnalysis.needsTwoTanks && (
+                                                                <span
+                                                                    className={`ml-1 inline-flex items-center px-1 rounded text-[10px] font-bold ${
+                                                                        keyTankMap.potassium === 'A'
+                                                                            ? 'bg-sky-100 text-sky-800'
+                                                                            : 'bg-amber-100 text-amber-800'
+                                                                    }`}
+                                                                >
+                                                                    {keyTankMap.potassium}
+                                                                </span>
+                                                            )}
+                                                        </th>
+                                                        <th className="py-2.5 px-2.5 text-right">
+                                                            <span>{t('calciumNitrate', lang)}</span>
+                                                            {tankAnalysis.needsTwoTanks && (
+                                                                <span className="ml-1 inline-flex items-center px-1 rounded bg-sky-100 text-sky-800 text-[10px] font-bold">
+                                                                    A
+                                                                </span>
+                                                            )}
+                                                        </th>
+                                                        <th className="py-2.5 px-3 text-right">
+                                                            <span>{t('magnesiumSulfate', lang)}</span>
+                                                            {tankAnalysis.needsTwoTanks && (
+                                                                <span className="ml-1 inline-flex items-center px-1 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                                                    B
+                                                                </span>
+                                                            )}
+                                                        </th>
                                                         {canEditWeekly && (
                                                             <th className="py-2.5 pr-3 w-8" aria-label={loc === 'uk' ? 'Дії' : 'Actions'} />
                                                         )}
@@ -2069,14 +2538,38 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                             },
                                                         ];
 
+                                                        const weekHasCa = w.calcium > 0.05;
+                                                        const weekHasB =
+                                                            w.phosphorus > 0.05 ||
+                                                            w.magnesium > 0.05 ||
+                                                            (!isKNO3 && Boolean(potassiumFertilizer) && w.potassium > 0.05);
+                                                        const weekNeedsSplitAB =
+                                                            tankAnalysis.needsTwoTanks && weekHasCa && weekHasB;
+
                                                         return (
                                                             <tr key={w.week} className="hover:bg-slate-50/70 transition-colors">
                                                                 <td className="py-1.5 px-4 font-bold text-slate-800 whitespace-nowrap">
-                                                                    {loc === 'uk'
-                                                                        ? `Тиждень ${w.week}`
-                                                                        : loc === 'es'
-                                                                          ? `Semana ${w.week}`
-                                                                          : `Week ${w.week}`}
+                                                                    <div className="inline-flex items-center gap-1.5">
+                                                                        <span>
+                                                                            {loc === 'uk'
+                                                                                ? `Тиждень ${w.week}`
+                                                                                : loc === 'es'
+                                                                                  ? `Semana ${w.week}`
+                                                                                  : `Week ${w.week}`}
+                                                                        </span>
+                                                                        {weekNeedsSplitAB && (
+                                                                            <span
+                                                                                title={
+                                                                                    loc === 'uk'
+                                                                                        ? 'На цьому тижні є кальцій (Бак A) і фосфати/сульфати (Бак B) — подавайте через окремі баки або в різні поливи.'
+                                                                                        : 'This week includes both Calcium (Tank A) and Phosphates/Sulfates (Tank B) — inject via separate tanks or separate irrigations.'
+                                                                                }
+                                                                                className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-800 text-[10px] font-extrabold"
+                                                                            >
+                                                                                A+B
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
                                                                 </td>
                                                                 {formData.sowingDate && (
                                                                     <td className="py-1.5 px-3 text-slate-500 whitespace-nowrap">

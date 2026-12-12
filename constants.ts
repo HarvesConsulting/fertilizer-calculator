@@ -598,7 +598,7 @@ export const SIMPLE_FERTILIZERS: Record<string, SimpleFertilizer[]> = {
         { label: { uk: 'Сульфат калію', en: 'Potassium sulfate', es: 'Sulfato de potasio', pt: 'Sulfato de potássio', fr: 'Sulfate de potassium', kk: 'Калий сульфаты', sw: 'Sulfate ya Potasiamu' }, value: 52 },
     ],
     'CaO': [
-        { label: { uk: 'Нітрат кальцію', en: 'Calcium nitrate', es: 'Nitrato de calcio', pt: 'Nitrato de cálcio', fr: 'Nitrate de calcium', kk: 'Кальций нитраты', sw: 'Nitrati ya Kalisi' }, value: 26 },
+        { label: { uk: 'Нітрат кальцію', en: 'Calcium nitrate', es: 'Nitrato de calcio', pt: 'Nitrato de cálcio', fr: 'Nitrate de calcium', kk: 'Кальций нитраты', sw: 'Nitrati ya Kalisi' }, value: 26.3 },
         { label: { uk: 'Сульфат кальцію (гіпс)', en: 'Calcium sulfate (gypsum)', es: 'Sulfato de calcio (yeso)', pt: 'Sulfato de cálcio (gesso)', fr: 'Sulfate de calcium (gypse)', kk: 'Кальций сульфаты (гипс)', sw: 'Sulfate ya Kalisi (jasi)' }, value: 35 },
     ],
     'MgO': [

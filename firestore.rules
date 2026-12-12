@@ -45,6 +45,11 @@ service cloud.firestore {
       return !(key in data) || (data[key] is bool);
     }
 
+    function isOptionalMapList(data, key, maxLen) {
+      return !(key in data)
+        || (data[key] is list && data[key].size() <= maxLen && (data[key].size() == 0 || data[key][0] is map));
+    }
+
     function parentFarmOwned(userId, farmId) {
       return exists(/databases/$(database)/documents/users/$(userId)/farms/$(farmId))
         && get(/databases/$(database)/documents/users/$(userId)/farms/$(farmId)).data.ownerId == request.auth.uid;
@@ -163,9 +168,11 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'farmId', 'id', 'fieldName',
+          'fieldArea', 'currentCulture', 'hybridName', 'sowingDate',
           'nitrogenAnalysis', 'phosphorus', 'potassium', 'calcium', 'magnesium', 'ph', 'cec',
           'boron', 'zinc', 'manganese', 'copper', 'iron', 'sulfur', 'molybdenum',
           'baseSatK', 'baseSatCa', 'baseSatMg',
+          'soilHistory', 'cropHistory',
           'updatedIso', 'createdAt', 'updatedAt'
         ])
         && data.ownerId == request.auth.uid
@@ -175,6 +182,10 @@ service cloud.firestore {
         && isValidId(data.farmId)
         && isValidId(data.id)
         && data.fieldName is string && data.fieldName.size() >= 1 && data.fieldName.size() <= 120
+        && isOptionalString(data, 'fieldArea', 24)
+        && isOptionalString(data, 'currentCulture', 120)
+        && isOptionalString(data, 'hybridName', 120)
+        && isOptionalString(data, 'sowingDate', 40)
         && data.nitrogenAnalysis is string && data.nitrogenAnalysis.size() >= 1 && data.nitrogenAnalysis.size() <= 24
         && data.phosphorus is string && data.phosphorus.size() >= 1 && data.phosphorus.size() <= 24
         && data.potassium is string && data.potassium.size() >= 1 && data.potassium.size() <= 24
@@ -192,6 +203,8 @@ service cloud.firestore {
         && isOptionalString(data, 'baseSatK', 24)
         && isOptionalString(data, 'baseSatCa', 24)
         && isOptionalString(data, 'baseSatMg', 24)
+        && isOptionalMapList(data, 'soilHistory', 30)
+        && isOptionalMapList(data, 'cropHistory', 50)
         && data.updatedIso is string && data.updatedIso.size() >= 1 && data.updatedIso.size() <= 40
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -486,9 +499,11 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'fieldName', 'nitrogenAnalysis', 'phosphorus', 'potassium', 'calcium', 'magnesium',
+            'fieldName', 'fieldArea', 'currentCulture', 'hybridName', 'sowingDate',
+            'nitrogenAnalysis', 'phosphorus', 'potassium', 'calcium', 'magnesium',
             'ph', 'cec', 'boron', 'zinc', 'manganese', 'copper', 'iron', 'sulfur', 'molybdenum',
-            'baseSatK', 'baseSatCa', 'baseSatMg', 'updatedIso', 'updatedAt'
+            'baseSatK', 'baseSatCa', 'baseSatMg', 'soilHistory', 'cropHistory',
+            'updatedIso', 'updatedAt'
           ])
           && parentFarmOwned(userId, farmId);
         allow delete: if isVerifiedOwner(userId)

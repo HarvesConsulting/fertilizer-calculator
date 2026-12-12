@@ -9,6 +9,8 @@ import type {
   FertilizerStockItem,
   PriceParseRequest,
   PriceParseTarget,
+  SavedReport,
+  SavedSoilAnalysis,
   StockMovement,
 } from '../types';
 import { auth } from '../firebase';
@@ -17,10 +19,12 @@ import {
   deleteCatalogItemFromCloud,
   deleteCompatibilityRuleFromCloud,
   deletePriceItemFromCloud,
+  deleteSoilAnalysisFromCloud,
   deleteStockItemFromCloud,
   pushCatalogItemToCloud,
   pushCompatibilityRuleToCloud,
   pushPriceItemToCloud,
+  pushSoilAnalysisToCloud,
   pushStockItemToCloud,
   pushStockMovementToCloud,
 } from '../utils/cloudSync';
@@ -36,18 +40,27 @@ import {
 } from '../data/fertilizerDatabases';
 import {
   DEFAULT_FARM_ID,
+  deleteFarmSoilAnalysis,
   loadFarmMovements,
+  loadFarmReports,
+  loadFarmSoilAnalyses,
   loadFarmStock,
   saveFarmMovements,
   saveFarmStock,
+  updateFarmSoilAnalysisById,
+  upsertFarmSoilAnalysis,
 } from '../utils/farmProfiles';
 import { Language, t } from '../i18n';
 import { StockDatabaseTab } from './databases/StockDatabaseTab';
 import { CompatibilityDatabaseTab } from './databases/CompatibilityDatabaseTab';
 import { PricesDatabaseTab } from './databases/PricesDatabaseTab';
 import { CatalogDatabaseTab } from './databases/CatalogDatabaseTab';
+import {
+  FieldPassportsDatabaseTab,
+  type SoilPassportDraft,
+} from './databases/FieldPassportsDatabaseTab';
 
-export type DatabaseTabId = 'stock' | 'compatibility' | 'prices' | 'catalog';
+export type DatabaseTabId = 'fields' | 'stock' | 'compatibility' | 'prices' | 'catalog';
 
 interface DatabasesHubProps {
   lang: Language;
@@ -58,6 +71,7 @@ interface DatabasesHubProps {
   onTabChange?: (tab: DatabaseTabId) => void;
   priceParseRequest?: PriceParseRequest | null;
   analysisFertilizerTargets?: PriceParseTarget[];
+  onUseFieldInCalculator?: (passport: SavedSoilAnalysis) => void;
 }
 
 export const DatabasesHub: React.FC<DatabasesHubProps> = ({
@@ -65,9 +79,11 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
   farmId = DEFAULT_FARM_ID,
   farmName,
   farmProfile,
-  initialTab = 'stock',
+  initialTab = 'fields',
+  onTabChange,
   priceParseRequest = null,
   analysisFertilizerTargets = [],
+  onUseFieldInCalculator,
 }) => {
   const loc = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
   const [activeTab, setActiveTab] = useState<DatabaseTabId>(initialTab);
@@ -76,6 +92,17 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
     setActiveTab(initialTab);
   }, [initialTab]);
 
+  const selectTab = (tab: DatabaseTabId) => {
+    setActiveTab(tab);
+    onTabChange?.(tab);
+  };
+
+  const [soilAnalyses, setSoilAnalyses] = useState<SavedSoilAnalysis[]>(() =>
+    loadFarmSoilAnalyses(farmId)
+  );
+  const [farmReports, setFarmReports] = useState<SavedReport[]>(() =>
+    loadFarmReports(farmId)
+  );
   const [catalog, setCatalog] = useState<FertilizerCatalogItem[]>(() =>
     loadCatalogFromStorage()
   );
@@ -110,6 +137,8 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
       const nextPrices = loadFromDbStorage(DB_STORAGE_KEYS.PRICES, INITIAL_PRICE_ITEMS);
       rulesRef.current = nextRules;
       pricesRef.current = nextPrices;
+      setSoilAnalyses(loadFarmSoilAnalyses(farmId));
+      setFarmReports(loadFarmReports(farmId));
       setCatalog(loadCatalogFromStorage());
       setStock(loadFarmStock(farmId));
       setMovements(loadFarmMovements(farmId));
@@ -134,6 +163,45 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
     const uid = auth?.currentUser?.uid;
     if (!uid) return;
     void fn(uid).catch((err) => console.error('Cloud DB sync write failed:', err));
+  };
+
+  // Field Passport (Soil Analysis) handlers
+  const handleCreateSoilPassport = (draft: SoilPassportDraft) => {
+    const { item, all } = upsertFarmSoilAnalysis(farmId, draft);
+    setSoilAnalyses(all);
+    syncIfSignedIn((uid) => pushSoilAnalysisToCloud(uid, resolvedFarmProfile, item));
+  };
+
+  const handleUpdateSoilPassport = (id: string, draft: SoilPassportDraft) => {
+    const updated = updateFarmSoilAnalysisById(farmId, id, draft);
+    if (!updated) return;
+    setSoilAnalyses(updated.all);
+    syncIfSignedIn((uid) => pushSoilAnalysisToCloud(uid, resolvedFarmProfile, updated.item));
+  };
+
+  const handleDeleteSoilPassport = (id: string) => {
+    const remaining = deleteFarmSoilAnalysis(farmId, id);
+    setSoilAnalyses(remaining);
+    syncIfSignedIn((uid) => deleteSoilAnalysisFromCloud(uid, farmId, id));
+  };
+
+  const handleImportSoilPassports = (drafts: SoilPassportDraft[]) => {
+    if (!drafts.length) return;
+    const savedItems: SavedSoilAnalysis[] = [];
+    let latestAll = soilAnalyses;
+    drafts.forEach((draft) => {
+      const { item, all } = upsertFarmSoilAnalysis(farmId, draft);
+      savedItems.push(item);
+      latestAll = all;
+    });
+    setSoilAnalyses(latestAll);
+    if (savedItems.length > 0) {
+      syncIfSignedIn(async (uid) => {
+        for (const rec of savedItems) {
+          await pushSoilAnalysisToCloud(uid, resolvedFarmProfile, rec);
+        }
+      });
+    }
   };
 
   // Catalog handlers
@@ -623,6 +691,33 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
     }
   };
 
+  const dbTabs: { id: DatabaseTabId; label: string; count?: number }[] = [
+    {
+      id: 'fields',
+      label: loc === 'uk' ? 'Паспорт поля' : loc === 'es' ? 'Pasaporte de parcela' : 'Field Passport',
+      count: soilAnalyses.length,
+    },
+    {
+      id: 'stock',
+      label: loc === 'uk' ? 'Залишки добрив' : loc === 'es' ? 'Inventario' : 'Stock',
+      count: stock.length,
+    },
+    {
+      id: 'compatibility',
+      label: loc === 'uk' ? 'Сумісність' : loc === 'es' ? 'Compatibilidad' : 'Compatibility',
+    },
+    {
+      id: 'prices',
+      label: loc === 'uk' ? 'Ціни та моніторинг' : loc === 'es' ? 'Precios' : 'Prices',
+      count: prices.length,
+    },
+    {
+      id: 'catalog',
+      label: loc === 'uk' ? 'Усі добрива' : loc === 'es' ? 'Catálogo' : 'All Fertilizers',
+      count: catalog.length,
+    },
+  ];
+
   return (
     <main className="bg-white rounded-2xl border border-slate-200 p-5 md:p-8 space-y-6">
       {/* Page header */}
@@ -633,7 +728,7 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
         </div>
 
         <div className="text-xs font-medium text-slate-500 whitespace-nowrap shrink-0">
-          {activeTab === 'stock' ? (
+          {activeTab === 'stock' || activeTab === 'fields' ? (
             <span className="text-emerald-700 font-semibold">
               {t('farmScopedDbNotice', lang, { name: farmName || '' })}
             </span>
@@ -643,8 +738,50 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
         </div>
       </div>
 
+      {/* Clean In-Page Database Tabs */}
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-3">
+        {dbTabs.map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => selectTab(tab.id)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                active
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-slate-100/80 text-slate-700 hover:bg-slate-200/70'
+              }`}
+            >
+              <span>{tab.label}</span>
+              {typeof tab.count === 'number' && (
+                <span
+                  className={`px-1.5 py-0.2 rounded-md text-[10px] font-bold tabular-nums ${
+                    active ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Active Database Panel */}
       <div>
+        {activeTab === 'fields' && (
+          <FieldPassportsDatabaseTab
+            soilAnalyses={soilAnalyses}
+            reports={farmReports}
+            onCreatePassport={handleCreateSoilPassport}
+            onUpdatePassport={handleUpdateSoilPassport}
+            onDeletePassport={handleDeleteSoilPassport}
+            onImportFromReports={handleImportSoilPassports}
+            onUseInCalculator={onUseFieldInCalculator}
+            lang={lang}
+          />
+        )}
         {activeTab === 'stock' && (
           <StockDatabaseTab
             catalog={catalog}

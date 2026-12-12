@@ -55,9 +55,38 @@ export interface FormData {
     baseSatMg?: string;
 }
 
+export interface SoilHistoryEntry {
+    id: string;
+    year: number;
+    recordedAt: string;
+    ph: string;
+    cec: string;
+    nitrogenAnalysis: string;
+    phosphorus: string;
+    potassium: string;
+    calcium: string;
+    magnesium: string;
+    notes?: string;
+}
+
+export interface FieldCropRecord {
+    id: string;
+    year: number;
+    culture: string;
+    hybridName?: string;
+    fieldArea?: string;
+    sowingDate?: string;
+    plannedYield?: string;
+    recordedAt: string;
+}
+
 export interface SavedSoilAnalysis {
     id: string;
     fieldName: string;
+    fieldArea?: string;
+    currentCulture?: string;
+    hybridName?: string;
+    sowingDate?: string;
     nitrogenAnalysis: string;
     phosphorus: string;
     potassium: string;
@@ -75,6 +104,8 @@ export interface SavedSoilAnalysis {
     baseSatK?: string;
     baseSatCa?: string;
     baseSatMg?: string;
+    soilHistory?: SoilHistoryEntry[];
+    cropHistory?: FieldCropRecord[];
     updatedAt: string;
 }
 

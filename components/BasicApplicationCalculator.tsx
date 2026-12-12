@@ -246,48 +246,42 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
         };
     }, [needs, amendmentEffect, complexSupplied]);
 
-    // Keep non-overridden simple fertilizer rates synced when amendment or complex rate changes
-    useEffect(() => {
-        if (readOnly) return;
-        let hasUpdates = false;
-        const updates: BasicFertilizerSelections = {};
-
-        SIMPLE_ELEMENTS.forEach((element) => {
-            const sel = selections[element];
-            if (!sel || sel.skipBasic || sel.isManualRate !== false) return;
-            const pct = parseFloat(sel.selectedFertilizer || '') || 0;
-            if (pct <= 0) return;
-            const remNeed = soilNeedsMap.afterComplex[element];
-            const expectedRate = remNeed > 0 ? Math.round((remNeed / pct) * 100) : 0;
-            if ((sel.manualRate ?? 0) !== expectedRate) {
-                hasUpdates = true;
-                updates[element] = { ...sel, manualRate: expectedRate };
+    // Helper: extract side nutrient percentages for a selected simple fertilizer
+    const getSimpleSidePcts = (
+        element: 'P2O5' | 'K2O' | 'CaO' | 'MgO',
+        selectedPctStr: string,
+        catalogId?: string
+    ): { N: number; P2O5: number; K2O: number; CaO: number; MgO: number } => {
+        const res = { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
+        if (catalogId) {
+            const cat = catalog.find((c) => c.id === catalogId);
+            if (cat) {
+                if (cat.composition.n > 0) res.N = cat.composition.n;
+                if (element !== 'P2O5' && cat.composition.p2o5 > 0) res.P2O5 = cat.composition.p2o5;
+                if (element !== 'K2O' && cat.composition.k2o > 0) res.K2O = cat.composition.k2o;
+                if (element !== 'CaO' && cat.composition.cao > 0) res.CaO = cat.composition.cao;
+                if (element !== 'MgO' && cat.composition.mgo > 0) res.MgO = cat.composition.mgo;
             }
-        });
-
-        if (hasUpdates) {
-            onSelectionsChange((prev) => {
-                let changed = false;
-                const next = { ...prev };
-                Object.entries(updates).forEach(([el, val]) => {
-                    const curr = prev[el];
-                    if (curr && curr.isManualRate === false && (curr.manualRate ?? 0) !== val.manualRate) {
-                        next[el] = { ...curr, manualRate: val.manualRate };
-                        changed = true;
-                    }
-                });
-                return changed ? next : prev;
-            });
+            return res;
         }
-    }, [readOnly, selections, soilNeedsMap.afterComplex, onSelectionsChange]);
+        if (element === 'P2O5' && selectedPctStr === '52') res.N = 12;
+        else if (element === 'P2O5' && selectedPctStr === '19') res.CaO = 12;
+        else if (element === 'P2O5' && selectedPctStr === '46') res.CaO = 10;
+        else if (element === 'CaO' && (selectedPctStr === '26' || selectedPctStr === '26.3')) res.N = 15.5;
+        return res;
+    };
 
-    // Simple fertilizer rows calculation
+    // Simple fertilizer rows calculation (sequential so e.g. superphosphate CaO reduces remaining CaO need)
     const simpleRows = useMemo(() => {
+        const runningRemaining: Record<'P2O5' | 'K2O' | 'CaO' | 'MgO', number> = {
+            ...soilNeedsMap.afterComplex,
+        };
+
         return SIMPLE_ELEMENTS.map((element) => {
             const sel = selections[element];
             const selectedPctStr = sel?.selectedFertilizer || '';
             const pct = parseFloat(selectedPctStr) || 0;
-            const remainingSoilNeed = soilNeedsMap.afterComplex[element];
+            const remainingSoilNeed = runningRemaining[element];
             const autoSimpleRate =
                 pct > 0 && remainingSoilNeed > 0 ? Math.round((remainingSoilNeed / pct) * 100) : 0;
 
@@ -303,17 +297,24 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
             }
 
             const activePrimary = physRate > 0 && pct > 0 ? physRate * (pct / 100) : 0;
-            let secondaryN = 0;
+            const sidePcts =
+                physRate > 0
+                    ? getSimpleSidePcts(element, selectedPctStr, sel?.catalogId)
+                    : { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
+            const secondaryN = physRate * (sidePcts.N / 100);
+
             if (physRate > 0) {
-                if (sel?.catalogId) {
-                    const cat = catalog.find((c) => c.id === sel.catalogId);
-                    if (cat && cat.composition.n > 0) {
-                        secondaryN = physRate * (cat.composition.n / 100);
-                    }
-                } else if (element === 'P2O5' && selectedPctStr === '52') {
-                    secondaryN = physRate * 0.12;
-                } else if (element === 'CaO' && selectedPctStr === '26') {
-                    secondaryN = physRate * 0.155;
+                if (sidePcts.P2O5 > 0) {
+                    runningRemaining.P2O5 = Math.max(0, Math.round(runningRemaining.P2O5 - physRate * (sidePcts.P2O5 / 100)));
+                }
+                if (sidePcts.K2O > 0) {
+                    runningRemaining.K2O = Math.max(0, Math.round(runningRemaining.K2O - physRate * (sidePcts.K2O / 100)));
+                }
+                if (sidePcts.CaO > 0) {
+                    runningRemaining.CaO = Math.max(0, Math.round(runningRemaining.CaO - physRate * (sidePcts.CaO / 100)));
+                }
+                if (sidePcts.MgO > 0) {
+                    runningRemaining.MgO = Math.max(0, Math.round(runningRemaining.MgO - physRate * (sidePcts.MgO / 100)));
                 }
             }
 
@@ -334,10 +335,44 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                 physRate,
                 activePrimary,
                 secondaryN,
+                sidePcts,
                 totalAreaKg: physRate * fieldArea,
             };
         });
     }, [selections, soilNeedsMap, manualMode, catalog, fieldArea]);
+
+    // Keep non-overridden simple fertilizer rates synced when amendment, complex rate, or earlier side-nutrients change
+    useEffect(() => {
+        if (readOnly) return;
+        let hasUpdates = false;
+        const updates: BasicFertilizerSelections = {};
+
+        simpleRows.forEach((row) => {
+            const sel = row.sel;
+            if (!sel || sel.skipBasic || sel.isManualRate !== false) return;
+            if (row.pct <= 0) return;
+            const expectedRate = row.autoSimpleRate;
+            if ((sel.manualRate ?? 0) !== expectedRate) {
+                hasUpdates = true;
+                updates[row.element] = { ...sel, manualRate: expectedRate };
+            }
+        });
+
+        if (hasUpdates) {
+            onSelectionsChange((prev) => {
+                let changed = false;
+                const next = { ...prev };
+                Object.entries(updates).forEach(([el, val]) => {
+                    const curr = prev[el];
+                    if (curr && curr.isManualRate === false && (curr.manualRate ?? 0) !== val.manualRate) {
+                        next[el] = { ...curr, manualRate: val.manualRate };
+                        changed = true;
+                    }
+                });
+                return changed ? next : prev;
+            });
+        }
+    }, [readOnly, simpleRows, onSelectionsChange]);
 
     // Total active nutrients supplied by entire Basic stage
     const stageTotals = useMemo(() => {
@@ -354,26 +389,13 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
             totals.physicalKgPerHa += row.physRate;
             totals[row.element] += row.activePrimary;
             totals.N += row.secondaryN;
-            if (row.sel?.catalogId) {
-                const cat = catalog.find((c) => c.id === row.sel?.catalogId);
-                if (cat) {
-                    if (row.element !== 'P2O5' && cat.composition.p2o5 > 0) {
-                        totals.P2O5 += row.physRate * (cat.composition.p2o5 / 100);
-                    }
-                    if (row.element !== 'K2O' && cat.composition.k2o > 0) {
-                        totals.K2O += row.physRate * (cat.composition.k2o / 100);
-                    }
-                    if (row.element !== 'CaO' && cat.composition.cao > 0) {
-                        totals.CaO += row.physRate * (cat.composition.cao / 100);
-                    }
-                    if (row.element !== 'MgO' && cat.composition.mgo > 0) {
-                        totals.MgO += row.physRate * (cat.composition.mgo / 100);
-                    }
-                }
-            }
+            if (row.sidePcts.P2O5 > 0) totals.P2O5 += row.physRate * (row.sidePcts.P2O5 / 100);
+            if (row.sidePcts.K2O > 0) totals.K2O += row.physRate * (row.sidePcts.K2O / 100);
+            if (row.sidePcts.CaO > 0) totals.CaO += row.physRate * (row.sidePcts.CaO / 100);
+            if (row.sidePcts.MgO > 0) totals.MgO += row.physRate * (row.sidePcts.MgO / 100);
         });
         return totals;
-    }, [complexSupplied, amendmentEffect, complexRateNum, simpleRows, catalog]);
+    }, [complexSupplied, amendmentEffect, complexRateNum, simpleRows]);
 
     // Handlers
     const handleComplexFieldChange = (field: keyof ComplexFertilizer, value: string | boolean) => {
@@ -514,7 +536,9 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
             });
             return;
         }
-        const remNeed = soilNeedsMap.afterComplex[element];
+        const remNeed =
+            simpleRows.find((r) => r.element === element)?.remainingSoilNeed ??
+            soilNeedsMap.afterComplex[element];
         if (value.startsWith('cat:')) {
             const catId = value.slice(4);
             const catItem = catalog.find((c) => c.id === catId);

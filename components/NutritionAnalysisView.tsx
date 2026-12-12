@@ -83,7 +83,7 @@ export interface ActiveAnalysisSystem {
   };
 }
 
-interface NutritionAnalysisViewProps {
+export interface NutritionAnalysisViewProps {
   lang: Language;
   farmId?: string;
   farmName?: string;
@@ -94,9 +94,9 @@ interface NutritionAnalysisViewProps {
   onOpenStockDb: () => void;
 }
 
-type StageKey = 'basic' | 'amendment' | 'starter' | 'fertigation';
+export type StageKey = 'basic' | 'amendment' | 'starter' | 'fertigation';
 
-interface NomenclatureLine {
+export interface NomenclatureLine {
   key: string;
   fertilizerId: string | null;
   name: string;
@@ -122,7 +122,7 @@ const DEFAULT_SIMPLE_FERTILIZERS: Record<string, string> = {
   MgO: '16',
 };
 
-const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
+export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
   UAH: '₴',
   USD: '$',
   EUR: '€',
@@ -139,7 +139,7 @@ function mapSimpleFertilizerId(element: string, pctVal: string): string | null {
     if (pctVal === '52') return 'potassium-sulfate';
   }
   if (element === 'CaO') {
-    if (pctVal === '26') return 'calcium-nitrate';
+    if (pctVal === '26' || pctVal === '26.3') return 'calcium-nitrate';
     if (pctVal === '35') return 'gypsum';
   }
   if (element === 'MgO') {
@@ -227,11 +227,11 @@ function computeEffectiveComplexRate(
   return calculateBasicComplexAutoRate(complex, displayNeeds);
 }
 
-function normalizeFertNameKey(name: string): string {
+export function normalizeFertNameKey(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
-function assessSoilParam(
+export function assessSoilParam(
   param: 'n' | 'p' | 'k' | 'ca' | 'mg' | 'ph' | 'cec',
   rawValue: string,
   loc: 'uk' | 'en' | 'es'
@@ -274,7 +274,7 @@ function assessSoilParam(
   return { level: 'optimal', label: loc === 'uk' ? 'Висока буферність' : 'High CEC' };
 }
 
-interface ExtractedSystemEntry {
+export interface ExtractedSystemEntry {
   key: string;
   fertilizerId: string | null;
   fallbackName: string;
@@ -337,6 +337,7 @@ export function extractSystemBreakdown(
 
   // 1. Soil Amendment + Basic Application
   let displayNeeds = results.basic.map((n) => ({ ...n }));
+  const appliedAmendSupplied = { CaO: 0, MgO: 0 };
   if ((showBasic || Boolean(effectiveAmendmentKey)) && effectiveAmendmentKey && needsAmendment) {
     const amendRateTons = getEffectiveAmendmentRateTons(formData);
     const amendSupplied = calculateAmendmentSuppliedNutrients(effectiveAmendmentKey, amendRateTons);
@@ -357,6 +358,10 @@ export function extractSystemBreakdown(
       if (amendSupplied.CaO > 0 || amendSupplied.MgO > 0) {
         suppliedActive.CaO += amendSupplied.CaO;
         suppliedActive.MgO += amendSupplied.MgO;
+        basicSuppliedActive.CaO += amendSupplied.CaO;
+        basicSuppliedActive.MgO += amendSupplied.MgO;
+        appliedAmendSupplied.CaO += amendSupplied.CaO;
+        appliedAmendSupplied.MgO += amendSupplied.MgO;
       }
     }
     if (showBasic && (amendSupplied.CaO > 0 || amendSupplied.MgO > 0)) {
@@ -527,7 +532,15 @@ export function extractSystemBreakdown(
         const addN = fertRate * 0.12;
         suppliedActive.N += addN;
         basicSuppliedActive.N += addN;
-      } else if (element === 'CaO' && selectedPct === '26') {
+      } else if (element === 'P2O5' && selectedPct === '19') {
+        const addCa = fertRate * 0.12;
+        suppliedActive.CaO += addCa;
+        basicSuppliedActive.CaO += addCa;
+      } else if (element === 'P2O5' && selectedPct === '46') {
+        const addCa = fertRate * 0.10;
+        suppliedActive.CaO += addCa;
+        basicSuppliedActive.CaO += addCa;
+      } else if (element === 'CaO' && (selectedPct === '26' || selectedPct === '26.3')) {
         const addN = fertRate * 0.155;
         suppliedActive.N += addN;
         basicSuppliedActive.N += addN;
@@ -558,7 +571,7 @@ export function extractSystemBreakdown(
 
   // Only surplus above basic soil-correction needs (plus all basic N) offsets fertigation needs
   const basicSurplus: SuppliedNutrients = showBasic
-    ? calculateBasicSurplus(results.basic, basicSuppliedActive)
+    ? calculateBasicSurplus(results.basic, basicSuppliedActive, appliedAmendSupplied)
     : { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
 
   const effectiveFertigationNeeds = showBasic

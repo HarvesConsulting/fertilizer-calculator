@@ -86,18 +86,30 @@ export const getAdjustedFertigationNeedsForFullMode = (
 /**
  * Computes basic nutrient surplus above basic soil-correction needs.
  * All basic N counts as surplus since basic N need is 0.
+ * Slow-release CaO/MgO from pH-correcting amendments (lime, dolomite, defecate)
+ * offsets basic soil-correction needs (preventing unnecessary gypsum/MgSO4),
+ * but excess amendment CaO/MgO above basic soil need does NOT create a soluble
+ * surplus that cancels drip Ca(NO3)2 or MgSO4 fertigation.
  */
 export const calculateBasicSurplus = (
     basicNeeds: NutrientNeeds[],
-    basicSupplied: SuppliedNutrients
+    basicSupplied: SuppliedNutrients,
+    amendmentSupplied?: { CaO?: number; MgO?: number }
 ): SuppliedNutrients => {
     const getBasicNeed = (el: string) => basicNeeds.find((b) => b.element === el)?.norm ?? 0;
+    const amendCa = Math.max(0, amendmentSupplied?.CaO ?? 0);
+    const amendMg = Math.max(0, amendmentSupplied?.MgO ?? 0);
+    const nonAmendCa = Math.max(0, basicSupplied.CaO - amendCa);
+    const nonAmendMg = Math.max(0, basicSupplied.MgO - amendMg);
+    const remBasicCa = Math.max(0, getBasicNeed('CaO') - amendCa);
+    const remBasicMg = Math.max(0, getBasicNeed('MgO') - amendMg);
+
     return {
         N: Math.max(0, basicSupplied.N),
         P2O5: Math.max(0, basicSupplied.P2O5 - getBasicNeed('P2O5')),
         K2O: Math.max(0, basicSupplied.K2O - getBasicNeed('K2O')),
-        CaO: Math.max(0, basicSupplied.CaO - getBasicNeed('CaO')),
-        MgO: Math.max(0, basicSupplied.MgO - getBasicNeed('MgO')),
+        CaO: Math.max(0, nonAmendCa - remBasicCa),
+        MgO: Math.max(0, nonAmendMg - remBasicMg),
     };
 };
 
@@ -190,6 +202,19 @@ export const calculateAmendmentSuppliedNutrients = (
     };
 };
 
+export const getEffectiveAmendmentSuppliedForForm = (
+    formData: Partial<FormData>,
+    selectedAmendment?: string
+): AmendmentSuppliedNutrients => {
+    const effectiveKey = (selectedAmendment || formData.amendment || '').trim();
+    const phVal = parseFloat(formData.ph || '7.0');
+    if (!effectiveKey || isNaN(phVal) || phVal > 6.8) {
+        return { CaO: 0, MgO: 0, totalCaO: 0, totalMgO: 0, caUtilizationPct: 0, mgUtilizationPct: 0 };
+    }
+    const rateTons = getEffectiveAmendmentRateTons(formData);
+    return calculateAmendmentSuppliedNutrients(effectiveKey, rateTons);
+};
+
 export const calculateBasicSuppliedNutrients = ({
     basicNeeds,
     formData,
@@ -208,27 +233,20 @@ export const calculateBasicSuppliedNutrients = ({
     manualMode?: boolean;
 }): SuppliedNutrients => {
     const supplied: SuppliedNutrients = { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
-    const phVal = parseFloat(formData.ph || '7.0');
-    const needsAmendment = !isNaN(phVal) && phVal <= 6.8;
+    const amendSupplied = getEffectiveAmendmentSuppliedForForm(formData, selectedAmendment);
 
     let displayNeeds = basicNeeds.map(n => ({ ...n }));
-    if (selectedAmendment && needsAmendment) {
-        const amendRateTons = getEffectiveAmendmentRateTons(formData);
-        const amendSupplied = calculateAmendmentSuppliedNutrients(selectedAmendment, amendRateTons);
-        if (amendSupplied.CaO > 0 || amendSupplied.MgO > 0) {
-            if (manualMode) {
-                supplied.CaO += amendSupplied.CaO;
-                supplied.MgO += amendSupplied.MgO;
-            }
-            displayNeeds = displayNeeds.map(need => {
-                if (need.element === 'CaO') return { ...need, norm: Math.round(Math.max(0, need.norm - amendSupplied.CaO)) };
-                if (need.element === 'MgO') return { ...need, norm: Math.round(Math.max(0, need.norm - amendSupplied.MgO)) };
-                return need;
-            });
-        }
+    if (amendSupplied.CaO > 0 || amendSupplied.MgO > 0) {
+        supplied.CaO += amendSupplied.CaO;
+        supplied.MgO += amendSupplied.MgO;
+        displayNeeds = displayNeeds.map(need => {
+            if (need.element === 'CaO') return { ...need, norm: Math.round(Math.max(0, need.norm - amendSupplied.CaO)) };
+            if (need.element === 'MgO') return { ...need, norm: Math.round(Math.max(0, need.norm - amendSupplied.MgO)) };
+            return need;
+        });
     }
 
-    let finalNeeds = displayNeeds;
+    let finalNeeds = displayNeeds.map(n => ({ ...n }));
 
     if (complexFertilizer?.enabled) {
         const parsedManual = parseFloat(complexFertilizer.rate || '0');
@@ -263,6 +281,50 @@ export const calculateBasicSuppliedNutrients = ({
     let resolvedCatalog: FertilizerCatalogItem[] | null = catalog || null;
     const simpleElements: ('P2O5' | 'K2O' | 'CaO' | 'MgO')[] = ['P2O5', 'K2O', 'CaO', 'MgO'];
 
+    const applySideNutrients = (
+        element: 'P2O5' | 'K2O' | 'CaO' | 'MgO',
+        selectedPct: string,
+        fertRate: number,
+        catalogId?: string
+    ) => {
+        const added = { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
+        if (catalogId) {
+            if (!resolvedCatalog) resolvedCatalog = loadCatalogFromStorage();
+            const catItem = resolvedCatalog.find(c => c.id === catalogId);
+            if (catItem) {
+                if (catItem.composition.n > 0) added.N = fertRate * (catItem.composition.n / 100);
+                if (element !== 'P2O5' && catItem.composition.p2o5 > 0) added.P2O5 = fertRate * (catItem.composition.p2o5 / 100);
+                if (element !== 'K2O' && catItem.composition.k2o > 0) added.K2O = fertRate * (catItem.composition.k2o / 100);
+                if (element !== 'CaO' && catItem.composition.cao > 0) added.CaO = fertRate * (catItem.composition.cao / 100);
+                if (element !== 'MgO' && catItem.composition.mgo > 0) added.MgO = fertRate * (catItem.composition.mgo / 100);
+            }
+        } else if (element === 'P2O5' && selectedPct === '52') {
+            added.N = fertRate * 0.12;
+        } else if (element === 'P2O5' && selectedPct === '19') {
+            added.CaO = fertRate * 0.12;
+        } else if (element === 'P2O5' && selectedPct === '46') {
+            added.CaO = fertRate * 0.10;
+        } else if (element === 'CaO' && (selectedPct === '26' || selectedPct === '26.3')) {
+            added.N = fertRate * 0.155;
+        }
+
+        supplied.N += added.N;
+        supplied.P2O5 += added.P2O5;
+        supplied.K2O += added.K2O;
+        supplied.CaO += added.CaO;
+        supplied.MgO += added.MgO;
+
+        if (!manualMode && (added.P2O5 > 0 || added.K2O > 0 || added.CaO > 0 || added.MgO > 0)) {
+            finalNeeds = finalNeeds.map(need => {
+                if (need.element === 'P2O5' && added.P2O5 > 0) return { ...need, norm: Math.round(Math.max(0, need.norm - added.P2O5)) };
+                if (need.element === 'K2O' && added.K2O > 0) return { ...need, norm: Math.round(Math.max(0, need.norm - added.K2O)) };
+                if (need.element === 'CaO' && added.CaO > 0) return { ...need, norm: Math.round(Math.max(0, need.norm - added.CaO)) };
+                if (need.element === 'MgO' && added.MgO > 0) return { ...need, norm: Math.round(Math.max(0, need.norm - added.MgO)) };
+                return need;
+            });
+        }
+    };
+
     simpleElements.forEach(element => {
         const need = finalNeeds.find(n => n.element === element);
         const needNorm = need?.norm ?? 0;
@@ -278,22 +340,7 @@ export const calculateBasicSuppliedNutrients = ({
 
             const targetSupplied = fertRate * (pctNum / 100);
             supplied[element] += targetSupplied;
-
-            if (sel?.catalogId) {
-                if (!resolvedCatalog) resolvedCatalog = loadCatalogFromStorage();
-                const catItem = resolvedCatalog.find(c => c.id === sel.catalogId);
-                if (catItem) {
-                    if (catItem.composition.n > 0) supplied.N += fertRate * (catItem.composition.n / 100);
-                    if (element !== 'P2O5' && catItem.composition.p2o5 > 0) supplied.P2O5 += fertRate * (catItem.composition.p2o5 / 100);
-                    if (element !== 'K2O' && catItem.composition.k2o > 0) supplied.K2O += fertRate * (catItem.composition.k2o / 100);
-                    if (element !== 'CaO' && catItem.composition.cao > 0) supplied.CaO += fertRate * (catItem.composition.cao / 100);
-                    if (element !== 'MgO' && catItem.composition.mgo > 0) supplied.MgO += fertRate * (catItem.composition.mgo / 100);
-                }
-            } else if (element === 'P2O5' && selectedPct === '52') {
-                supplied.N += fertRate * 0.12;
-            } else if (element === 'CaO' && selectedPct === '26') {
-                supplied.N += fertRate * 0.155;
-            }
+            applySideNutrients(element, selectedPct, fertRate, sel?.catalogId);
             return;
         }
 
@@ -312,22 +359,7 @@ export const calculateBasicSuppliedNutrients = ({
 
         const targetSupplied = hasManualRate ? fertRate * (pctNum / 100) : needNorm;
         supplied[element] += targetSupplied;
-
-        if (sel?.catalogId) {
-            if (!resolvedCatalog) resolvedCatalog = loadCatalogFromStorage();
-            const catItem = resolvedCatalog.find(c => c.id === sel.catalogId);
-            if (catItem) {
-                if (catItem.composition.n > 0) supplied.N += fertRate * (catItem.composition.n / 100);
-                if (element !== 'P2O5' && catItem.composition.p2o5 > 0) supplied.P2O5 += fertRate * (catItem.composition.p2o5 / 100);
-                if (element !== 'K2O' && catItem.composition.k2o > 0) supplied.K2O += fertRate * (catItem.composition.k2o / 100);
-                if (element !== 'CaO' && catItem.composition.cao > 0) supplied.CaO += fertRate * (catItem.composition.cao / 100);
-                if (element !== 'MgO' && catItem.composition.mgo > 0) supplied.MgO += fertRate * (catItem.composition.mgo / 100);
-            }
-        } else if (element === 'P2O5' && selectedPct === '52') {
-            supplied.N += fertRate * 0.12;
-        } else if (element === 'CaO' && selectedPct === '26') {
-            supplied.N += fertRate * 0.155;
-        }
+        applySideNutrients(element, selectedPct, fertRate, sel?.catalogId);
     });
 
     return supplied;

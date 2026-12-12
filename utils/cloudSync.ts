@@ -431,8 +431,40 @@ function docToStockMovement(data: Record<string, any>, fallbackId: string): Stoc
 function buildSoilAnalysisPayloads(uid: string, farmIdRaw: string, item: SavedSoilAnalysis) {
   const farmId = sanitizeDocId(farmIdRaw, 'farm');
   const soilId = sanitizeDocId(item.id, 'soil');
+  const soilHistory = Array.isArray(item.soilHistory)
+    ? item.soilHistory.slice(0, 30).map((h, i) => ({
+        id: clampString(h.id || `sh-${i}`, 80, `sh-${i}`),
+        year: Math.max(1990, Math.min(2100, Math.round(Number(h.year) || new Date().getFullYear()))),
+        recordedAt: clampString(h.recordedAt, 40, new Date().toISOString()),
+        ph: clampString(h.ph, 24, ''),
+        cec: clampString(h.cec, 24, ''),
+        nitrogenAnalysis: clampString(h.nitrogenAnalysis, 24, ''),
+        phosphorus: clampString(h.phosphorus, 24, ''),
+        potassium: clampString(h.potassium, 24, ''),
+        calcium: clampString(h.calcium, 24, ''),
+        magnesium: clampString(h.magnesium, 24, ''),
+        ...(h.notes ? { notes: clampString(h.notes, 200, '') } : {}),
+      }))
+    : [];
+  const cropHistory = Array.isArray(item.cropHistory)
+    ? item.cropHistory.slice(0, 50).map((c, i) => ({
+        id: clampString(c.id || `ch-${i}`, 80, `ch-${i}`),
+        year: Math.max(1990, Math.min(2100, Math.round(Number(c.year) || new Date().getFullYear()))),
+        culture: clampString(c.culture, 120, ''),
+        ...(c.hybridName ? { hybridName: clampString(c.hybridName, 120, '') } : {}),
+        ...(c.fieldArea ? { fieldArea: clampString(c.fieldArea, 24, '') } : {}),
+        ...(c.sowingDate ? { sowingDate: clampString(c.sowingDate, 40, '') } : {}),
+        ...(c.plannedYield ? { plannedYield: clampString(c.plannedYield, 24, '') } : {}),
+        recordedAt: clampString(c.recordedAt, 40, new Date().toISOString()),
+      }))
+    : [];
+
   const updateFields: Record<string, unknown> = {
     fieldName: clampString(item.fieldName, 120, 'Поле') || 'Поле',
+    fieldArea: clampString(item.fieldArea ?? '', 24, ''),
+    currentCulture: clampString(item.currentCulture ?? '', 120, ''),
+    hybridName: clampString(item.hybridName ?? '', 120, ''),
+    sowingDate: clampString(item.sowingDate ?? '', 40, ''),
     nitrogenAnalysis: clampString(item.nitrogenAnalysis, 24, '0') || '0',
     phosphorus: clampString(item.phosphorus, 24, '0') || '0',
     potassium: clampString(item.potassium, 24, '0') || '0',
@@ -450,6 +482,8 @@ function buildSoilAnalysisPayloads(uid: string, farmIdRaw: string, item: SavedSo
     baseSatK: clampString(item.baseSatK ?? '', 24, ''),
     baseSatCa: clampString(item.baseSatCa ?? '', 24, ''),
     baseSatMg: clampString(item.baseSatMg ?? '', 24, ''),
+    soilHistory,
+    cropHistory,
     updatedIso: clampString(item.updatedAt, 40, new Date().toISOString()) || new Date().toISOString(),
   };
 
@@ -466,6 +500,10 @@ function docToSoilAnalysis(data: Record<string, any>, fallbackId: string): Saved
   return {
     id: typeof data.id === 'string' && data.id ? data.id : fallbackId,
     fieldName: String(data.fieldName || ''),
+    fieldArea: typeof data.fieldArea === 'string' ? data.fieldArea : '',
+    currentCulture: typeof data.currentCulture === 'string' ? data.currentCulture : '',
+    hybridName: typeof data.hybridName === 'string' ? data.hybridName : '',
+    sowingDate: typeof data.sowingDate === 'string' ? data.sowingDate : '',
     nitrogenAnalysis: String(data.nitrogenAnalysis ?? ''),
     phosphorus: String(data.phosphorus ?? ''),
     potassium: String(data.potassium ?? ''),
@@ -483,6 +521,8 @@ function docToSoilAnalysis(data: Record<string, any>, fallbackId: string): Saved
     baseSatK: typeof data.baseSatK === 'string' ? data.baseSatK : '',
     baseSatCa: typeof data.baseSatCa === 'string' ? data.baseSatCa : '',
     baseSatMg: typeof data.baseSatMg === 'string' ? data.baseSatMg : '',
+    soilHistory: Array.isArray(data.soilHistory) ? data.soilHistory : [],
+    cropHistory: Array.isArray(data.cropHistory) ? data.cropHistory : [],
     updatedAt: typeof data.updatedIso === 'string' && data.updatedIso ? data.updatedIso : new Date().toISOString(),
   };
 }

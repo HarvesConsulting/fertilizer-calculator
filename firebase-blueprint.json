@@ -368,6 +368,12 @@
         "baseSatK": { "type": "string", "maxLength": 24 },
         "baseSatCa": { "type": "string", "maxLength": 24 },
         "baseSatMg": { "type": "string", "maxLength": 24 },
+        "fieldArea": { "type": "string", "maxLength": 24 },
+        "currentCulture": { "type": "string", "maxLength": 120 },
+        "hybridName": { "type": "string", "maxLength": 120 },
+        "sowingDate": { "type": "string", "maxLength": 40 },
+        "soilHistory": { "type": "array" },
+        "cropHistory": { "type": "array" },
         "updatedIso": {
           "type": "string",
           "minLength": 1,

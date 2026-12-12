@@ -200,9 +200,91 @@ export function saveFarmSoilAnalyses(farmId: string, items: SavedSoilAnalysis[])
   }
 }
 
+function resolveYearFromDateOrNow(dateStr?: string): number {
+  if (dateStr) {
+    const parsed = new Date(dateStr);
+    if (!isNaN(parsed.getTime())) {
+      const yr = parsed.getFullYear();
+      if (yr >= 1990 && yr <= 2100) return yr;
+    }
+  }
+  return new Date().getFullYear();
+}
+
+function mergeSoilHistory(
+  existingHistory: SavedSoilAnalysis['soilHistory'] | undefined,
+  snapshot: {
+    year: number;
+    recordedAt: string;
+    ph: string;
+    cec: string;
+    nitrogenAnalysis: string;
+    phosphorus: string;
+    potassium: string;
+    calcium: string;
+    magnesium: string;
+  }
+): NonNullable<SavedSoilAnalysis['soilHistory']> {
+  const base = Array.isArray(existingHistory) ? [...existingHistory] : [];
+  const idx = base.findIndex((h) => h.year === snapshot.year);
+  const entry = {
+    id: idx !== -1 ? base[idx].id : `sh-${snapshot.year}-${Date.now().toString(36).slice(-4)}`,
+    ...snapshot,
+    notes: idx !== -1 ? base[idx].notes : undefined,
+  };
+  if (idx !== -1) {
+    base[idx] = entry;
+  } else {
+    base.push(entry);
+  }
+  return base.sort((a, b) => a.year - b.year).slice(-30);
+}
+
+function mergeCropHistory(
+  existingCrops: SavedSoilAnalysis['cropHistory'] | undefined,
+  record?: {
+    year: number;
+    culture?: string;
+    hybridName?: string;
+    fieldArea?: string;
+    sowingDate?: string;
+    recordedAt: string;
+  }
+): NonNullable<SavedSoilAnalysis['cropHistory']> {
+  const base = Array.isArray(existingCrops) ? [...existingCrops] : [];
+  const culture = (record?.culture || '').trim();
+  if (!culture || !record) return base;
+  const normCulture = culture.toLowerCase();
+  const normDate = (record.sowingDate || '').trim();
+  const idx = base.findIndex(
+    (c) =>
+      c.year === record.year &&
+      c.culture.trim().toLowerCase() === normCulture &&
+      ((!normDate && !c.sowingDate) || (c.sowingDate || '').trim() === normDate)
+  );
+  const nextRec = {
+    id: idx !== -1 ? base[idx].id : `ch-${record.year}-${Date.now().toString(36).slice(-4)}`,
+    year: record.year,
+    culture,
+    hybridName: (record.hybridName || '').trim() || (idx !== -1 ? base[idx].hybridName : undefined),
+    fieldArea: (record.fieldArea || '').trim() || (idx !== -1 ? base[idx].fieldArea : undefined),
+    sowingDate: normDate || (idx !== -1 ? base[idx].sowingDate : undefined),
+    plannedYield: idx !== -1 ? base[idx].plannedYield : undefined,
+    recordedAt: record.recordedAt,
+  };
+  if (idx !== -1) {
+    base[idx] = nextRec;
+  } else {
+    base.push(nextRec);
+  }
+  return base
+    .sort((a, b) => b.year - a.year || String(b.sowingDate || '').localeCompare(String(a.sowingDate || '')))
+    .slice(0, 50);
+}
+
 export function upsertFarmSoilAnalysis(
   farmId: string,
-  input: Omit<SavedSoilAnalysis, 'id' | 'updatedAt'> & { id?: string }
+  input: Omit<SavedSoilAnalysis, 'id' | 'updatedAt'> & { id?: string; analysisYear?: number }
 ): { item: SavedSoilAnalysis; all: SavedSoilAnalysis[]; isUpdate: boolean } {
   const existing = loadFarmSoilAnalyses(farmId);
   const trimmedName = input.fieldName.trim();
@@ -218,11 +300,60 @@ export function upsertFarmSoilAnalysis(
       : undefined;
   const matched = matchByName || matchById;
 
+  const resolvedYear =
+    input.analysisYear && input.analysisYear >= 1990 && input.analysisYear <= 2100
+      ? Math.round(input.analysisYear)
+      : resolveYearFromDateOrNow(input.sowingDate);
+
+  const nextFieldArea =
+    input.fieldArea !== undefined && String(input.fieldArea).trim() !== ''
+      ? String(input.fieldArea).trim()
+      : matched?.fieldArea || '';
+  const nextCulture =
+    input.currentCulture !== undefined && String(input.currentCulture).trim() !== ''
+      ? String(input.currentCulture).trim()
+      : matched?.currentCulture || '';
+  const nextHybrid =
+    input.hybridName !== undefined && String(input.hybridName).trim() !== ''
+      ? String(input.hybridName).trim()
+      : matched?.hybridName || '';
+  const nextSowingDate =
+    input.sowingDate !== undefined && String(input.sowingDate).trim() !== ''
+      ? String(input.sowingDate).trim()
+      : matched?.sowingDate || '';
+
+  const baseSoilHistory = input.soilHistory ?? matched?.soilHistory;
+  const mergedSoilHistory = mergeSoilHistory(baseSoilHistory, {
+    year: resolvedYear,
+    recordedAt: nowIso,
+    ph: String(input.ph ?? ''),
+    cec: String(input.cec ?? ''),
+    nitrogenAnalysis: String(input.nitrogenAnalysis ?? ''),
+    phosphorus: String(input.phosphorus ?? ''),
+    potassium: String(input.potassium ?? ''),
+    calcium: String(input.calcium ?? ''),
+    magnesium: String(input.magnesium ?? ''),
+  });
+
+  const baseCropHistory = input.cropHistory ?? matched?.cropHistory;
+  const mergedCropHistory = mergeCropHistory(baseCropHistory, {
+    year: resolveYearFromDateOrNow(nextSowingDate),
+    culture: nextCulture,
+    hybridName: nextHybrid,
+    fieldArea: nextFieldArea,
+    sowingDate: nextSowingDate,
+    recordedAt: nowIso,
+  });
+
   const item: SavedSoilAnalysis = {
     id: matched
       ? matched.id
       : `soil-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     fieldName: trimmedName,
+    fieldArea: nextFieldArea,
+    currentCulture: nextCulture,
+    hybridName: nextHybrid,
+    sowingDate: nextSowingDate,
     nitrogenAnalysis: String(input.nitrogenAnalysis ?? ''),
     phosphorus: String(input.phosphorus ?? ''),
     potassium: String(input.potassium ?? ''),
@@ -240,6 +371,8 @@ export function upsertFarmSoilAnalysis(
     baseSatK: input.baseSatK ? String(input.baseSatK) : '',
     baseSatCa: input.baseSatCa ? String(input.baseSatCa) : '',
     baseSatMg: input.baseSatMg ? String(input.baseSatMg) : '',
+    soilHistory: mergedSoilHistory,
+    cropHistory: mergedCropHistory,
     updatedAt: nowIso,
   };
 
@@ -252,6 +385,95 @@ export function upsertFarmSoilAnalysis(
   );
   saveFarmSoilAnalyses(farmId, sorted);
   return { item, all: sorted, isUpdate: Boolean(matched) };
+}
+
+export function updateFarmSoilAnalysisById(
+  farmId: string,
+  id: string,
+  input: Omit<SavedSoilAnalysis, 'id' | 'updatedAt'> & { analysisYear?: number }
+): { item: SavedSoilAnalysis; all: SavedSoilAnalysis[] } | null {
+  const existing = loadFarmSoilAnalyses(farmId);
+  const found = existing.find((entry) => entry.id === id);
+  if (!found) return null;
+
+  const trimmedName = input.fieldName.trim() || found.fieldName;
+  const nowIso = new Date().toISOString();
+  const resolvedYear =
+    input.analysisYear && input.analysisYear >= 1990 && input.analysisYear <= 2100
+      ? Math.round(input.analysisYear)
+      : new Date().getFullYear();
+
+  const nextFieldArea =
+    input.fieldArea !== undefined ? String(input.fieldArea).trim() : found.fieldArea || '';
+  const nextCulture =
+    input.currentCulture !== undefined ? String(input.currentCulture).trim() : found.currentCulture || '';
+  const nextHybrid =
+    input.hybridName !== undefined ? String(input.hybridName).trim() : found.hybridName || '';
+  const nextSowingDate =
+    input.sowingDate !== undefined ? String(input.sowingDate).trim() : found.sowingDate || '';
+
+  const soilHistory =
+    input.soilHistory !== undefined
+      ? input.soilHistory
+      : mergeSoilHistory(found.soilHistory, {
+          year: resolvedYear,
+          recordedAt: nowIso,
+          ph: String(input.ph ?? ''),
+          cec: String(input.cec ?? ''),
+          nitrogenAnalysis: String(input.nitrogenAnalysis ?? ''),
+          phosphorus: String(input.phosphorus ?? ''),
+          potassium: String(input.potassium ?? ''),
+          calcium: String(input.calcium ?? ''),
+          magnesium: String(input.magnesium ?? ''),
+        });
+
+  const cropHistory =
+    input.cropHistory !== undefined
+      ? input.cropHistory
+      : mergeCropHistory(found.cropHistory, {
+          year: resolveYearFromDateOrNow(nextSowingDate),
+          culture: nextCulture,
+          hybridName: nextHybrid,
+          fieldArea: nextFieldArea,
+          sowingDate: nextSowingDate,
+          recordedAt: nowIso,
+        });
+
+  const item: SavedSoilAnalysis = {
+    id: found.id,
+    fieldName: trimmedName,
+    fieldArea: nextFieldArea,
+    currentCulture: nextCulture,
+    hybridName: nextHybrid,
+    sowingDate: nextSowingDate,
+    nitrogenAnalysis: String(input.nitrogenAnalysis ?? ''),
+    phosphorus: String(input.phosphorus ?? ''),
+    potassium: String(input.potassium ?? ''),
+    calcium: String(input.calcium ?? ''),
+    magnesium: String(input.magnesium ?? ''),
+    ph: String(input.ph ?? ''),
+    cec: String(input.cec ?? ''),
+    boron: input.boron ? String(input.boron) : '',
+    zinc: input.zinc ? String(input.zinc) : '',
+    manganese: input.manganese ? String(input.manganese) : '',
+    copper: input.copper ? String(input.copper) : '',
+    iron: input.iron ? String(input.iron) : '',
+    sulfur: input.sulfur ? String(input.sulfur) : '',
+    molybdenum: input.molybdenum ? String(input.molybdenum) : '',
+    baseSatK: input.baseSatK ? String(input.baseSatK) : '',
+    baseSatCa: input.baseSatCa ? String(input.baseSatCa) : '',
+    baseSatMg: input.baseSatMg ? String(input.baseSatMg) : '',
+    soilHistory,
+    cropHistory,
+    updatedAt: nowIso,
+  };
+
+  const next = existing.map((entry) => (entry.id === id ? item : entry));
+  const sorted = [...next].sort((a, b) =>
+    String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
+  );
+  saveFarmSoilAnalyses(farmId, sorted);
+  return { item, all: sorted };
 }
 
 export function deleteFarmSoilAnalysis(farmId: string, id: string): SavedSoilAnalysis[] {

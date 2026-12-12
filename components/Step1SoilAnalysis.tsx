@@ -301,6 +301,10 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
         setSelectedFieldId(found.id);
         onDataChange({
             fieldName: found.fieldName,
+            ...(found.fieldArea?.trim() ? { fieldArea: found.fieldArea.trim() } : {}),
+            ...(found.currentCulture?.trim() ? { culture: found.currentCulture.trim() } : {}),
+            ...(found.hybridName?.trim() ? { hybridName: found.hybridName.trim() } : {}),
+            ...(found.sowingDate?.trim() ? { sowingDate: found.sowingDate.trim() } : {}),
             ...extractSoilValues(found),
         });
         showFeedback(
