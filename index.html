@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Система живлення овочевих культур — Agrochemical Fertilizer Calculator</title>
-    <meta name="description" content="Система живлення овочевих культур: агрохімічний розрахунок основного внесення, фертигації, аналіз номенклатури, запасів та реальних цін добрив." />
+    <title>Frai — Система живлення овочевих культур</title>
+    <meta name="description" content="Frai — система живлення овочевих культур: агрохімічний розрахунок основного внесення, фертигації, аналіз номенклатури, запасів та реальних цін добрив." />
     <link rel="manifest" href="manifest.json" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <meta name="theme-color" content="#059669" />
@@ -68,9 +68,80 @@
         .ticker-wrapper:hover .ticker-track {
             animation-play-state: paused;
         }
+        @keyframes frai-card-enter {
+            from {
+                opacity: 0;
+                transform: translateY(10px) scale(0.985);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+        @keyframes frai-step-enter {
+            from {
+                opacity: 0;
+                transform: translateX(12px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+        @keyframes frai-float-gentle {
+            0%, 100% {
+                transform: translateY(0px);
+            }
+            50% {
+                transform: translateY(-4px);
+            }
+        }
+        @keyframes frai-bar-rise {
+            from {
+                transform: scaleY(0.15);
+                opacity: 0.3;
+            }
+            to {
+                transform: scaleY(1);
+                opacity: 1;
+            }
+        }
+        @keyframes frai-spotlight-breathe {
+            0%, 100% {
+                transform: scale(1);
+                opacity: 0.95;
+            }
+            50% {
+                transform: scale(1.015);
+                opacity: 0.65;
+            }
+        }
+        .frai-card-enter {
+            animation: frai-card-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+        .frai-step-enter {
+            animation: frai-step-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+        .frai-float-gentle {
+            animation: frai-float-gentle 3.4s ease-in-out infinite;
+        }
+        .frai-bar-rise {
+            transform-origin: bottom center;
+            animation: frai-bar-rise 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+        .frai-spotlight-ring {
+            animation: frai-spotlight-breathe 2.2s ease-in-out infinite;
+        }
         @media (prefers-reduced-motion: reduce) {
-            .ticker-track, .marquee-content {
+            .ticker-track,
+            .marquee-content,
+            .frai-card-enter,
+            .frai-step-enter,
+            .frai-float-gentle,
+            .frai-bar-rise,
+            .frai-spotlight-ring {
                 animation: none !important;
+                transition: none !important;
             }
         }
     </style>

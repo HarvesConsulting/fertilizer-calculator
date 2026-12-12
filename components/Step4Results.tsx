@@ -538,6 +538,9 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                 setFertigationRates({});
             }
         }
+        requestAnimationFrame(() => {
+            scrollToStage(showBasic ? 'stage-basic' : 'stage-starter');
+        });
     };
 
     return (
@@ -974,13 +977,23 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
 
             {/* 5. Bottom Action Footer */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200">
-                <button
-                    type="button"
-                    onClick={onBack}
-                    className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
-                >
-                    ← {t('backButton', lang)}
-                </button>
+                <div className="flex items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={onBack}
+                        className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                    >
+                        ← {t('backButton', lang)}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleClearAll}
+                        disabled={!hasAnySelection}
+                        className="px-3.5 py-2 text-xs font-semibold text-rose-700 bg-white border border-rose-200 hover:bg-rose-50 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap"
+                    >
+                        {loc === 'uk' ? 'Очистити все' : loc === 'es' ? 'Limpiar todo' : 'Clear all'}
+                    </button>
+                </div>
 
                 <div className="flex items-center gap-2">
                     {!isGroupMode ? (

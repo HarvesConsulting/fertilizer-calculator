@@ -77,6 +77,8 @@ import {
     savedReportToAnalysisSystem,
 } from './components/NutritionAnalysisView';
 import { WeeklySchedulesView } from './components/WeeklySchedulesView';
+import { AboutProgramView } from './components/AboutProgramView';
+import { OnboardingGuide, ONBOARDING_STORAGE_KEY } from './components/OnboardingGuide';
 import {
     DB_STORAGE_KEYS,
     INITIAL_PRICE_ITEMS,
@@ -154,7 +156,7 @@ interface AgroProject {
     selections: FertilizerSelections[];
 }
 
-type MainView = 'landing' | 'calculator' | 'schedules' | 'analysis' | 'reports' | 'reference' | 'databases';
+type MainView = 'landing' | 'calculator' | 'schedules' | 'analysis' | 'reports' | 'reference' | 'databases' | 'about';
 
 interface NavHistoryEntry {
     mainView: MainView;
@@ -302,6 +304,20 @@ function App() {
     );
     const [cropRefVersion, setCropRefVersion] = useState(0);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+    const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
+
+    useEffect(() => {
+        try {
+            if (localStorage.getItem(ONBOARDING_STORAGE_KEY) !== '1') {
+                const timer = window.setTimeout(() => {
+                    setIsOnboardingOpen(true);
+                }, 350);
+                return () => window.clearTimeout(timer);
+            }
+        } catch {
+            // ignore storage errors
+        }
+    }, []);
 
     // Firebase Auth & Cloud Sync state
     const [authReady, setAuthReady] = useState(false);
@@ -862,6 +878,14 @@ function App() {
     };
 
     const startNewConstructor = () => {
+        if (isOnboardingOpen) {
+            try {
+                localStorage.setItem(ONBOARDING_STORAGE_KEY, '1');
+            } catch {
+                // ignore storage errors
+            }
+            setIsOnboardingOpen(false);
+        }
         resetConstructorState(defaultIrrigationMode);
         setAnalysisMode('single');
         setMainView('calculator');
@@ -894,6 +918,7 @@ function App() {
         setPriceParseRequest(null);
         setIsMobileMenuOpen(false);
         setIsDbMenuOpen(false);
+        setIsOnboardingOpen(false);
         pushHistory({ mainView: 'calculator', analysisMode: mode, calculatorStep: currentStep });
     };
 
@@ -904,6 +929,7 @@ function App() {
         setMainView('databases');
         setIsDbMenuOpen(false);
         setIsMobileMenuOpen(false);
+        setIsOnboardingOpen(false);
         pushHistory({ mainView: 'databases', dbTab: tab });
     };
 
@@ -934,11 +960,24 @@ function App() {
         setMainView(view);
         setIsDbMenuOpen(false);
         setIsMobileMenuOpen(false);
+        if (view !== 'landing') {
+            setIsOnboardingOpen(false);
+        }
         pushHistory({
             mainView: view,
             analysisMode: nextMode,
             ...(view === 'reports' ? { selectedReportId: null } : {}),
         });
+    };
+
+    const handleStartOnboardingTour = () => {
+        setIsDbMenuOpen(false);
+        setIsMobileMenuOpen(false);
+        if (mainView !== 'landing') {
+            navigateTo('landing');
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        setIsOnboardingOpen(true);
     };
 
     const effectiveCulturesCount = useMemo(() => getEffectiveCultures().length, [cropRefVersion]);
@@ -1452,7 +1491,7 @@ function App() {
         return [...featured, ...featured];
     }, [loc]);
 
-    const brandTitle = loc === 'uk' ? 'Система живлення овочевих культур' : t('headerTitle', language);
+    const brandTitle = 'Frai';
 
     const dbMenuItems: { id: DatabaseTabId; label: string }[] = [
         { id: 'stock', label: loc === 'uk' ? 'База залишків добрив' : loc === 'es' ? 'Inventario' : 'Stock Database' },
@@ -1467,6 +1506,7 @@ function App() {
         { id: 'schedules', label: t('navSchedules', language) },
         { id: 'analysis', label: t('navAnalysis', language) },
         { id: 'reference', label: t('reference', language) },
+        { id: 'about', label: t('navAbout', language) },
     ];
 
     return (
@@ -1500,6 +1540,13 @@ function App() {
                 onCreateFarm={handleCreateFarm}
                 onUpdateFarm={handleUpdateFarm}
                 onDeleteFarm={handleDeleteFarm}
+                lang={language}
+            />
+
+            <OnboardingGuide
+                isOpen={isOnboardingOpen}
+                onClose={() => setIsOnboardingOpen(false)}
+                onStartCalculation={startNewConstructor}
                 lang={language}
             />
 
@@ -1618,6 +1665,7 @@ function App() {
                     <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
                         <button
                             type="button"
+                            data-tour="header-saved"
                             onClick={() => {
                                 setSelectedReport(null);
                                 navigateTo('reports');
@@ -1691,7 +1739,7 @@ function App() {
 
                 {/* Row 2: Desktop Primary Navigation Bar */}
                 <div className="hidden lg:block border-t border-slate-100 bg-slate-50/50">
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 h-10 flex items-center">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 h-10 flex items-center justify-between gap-4">
                         <nav className="flex items-center gap-7 h-full">
                             {navLinks.map(link => {
                                 const isActive = mainView === link.id;
@@ -1714,6 +1762,7 @@ function App() {
                             {/* Databases Dropdown */}
                             <div
                                 ref={dbMenuRef}
+                                data-tour="nav-databases"
                                 className="relative h-full flex items-center"
                                 onMouseEnter={handleDbMenuMouseEnter}
                                 onMouseLeave={handleDbMenuMouseLeave}
@@ -1757,6 +1806,23 @@ function App() {
                                 )}
                             </div>
                         </nav>
+
+                        <button
+                            type="button"
+                            data-tour="nav-guide"
+                            onClick={handleStartOnboardingTour}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                isOnboardingOpen
+                                    ? 'border-emerald-500 bg-emerald-600 text-white'
+                                    : 'border-emerald-200 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100/70 hover:border-emerald-300'
+                            }`}
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <span>{loc === 'uk' ? 'Гід' : loc === 'es' ? 'Guía' : 'Guide'}</span>
+                        </button>
                     </div>
                 </div>
 
@@ -1993,7 +2059,10 @@ function App() {
                 {mainView === 'landing' && (
                     <main className="space-y-6">
                         {/* Irrigation Mode Switcher Bar */}
-                        <div className="bg-white rounded-2xl border border-slate-200 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div
+                            data-tour="irrigation-mode"
+                            className="bg-white rounded-2xl border border-slate-200 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                        >
                             <div className="min-w-0">
                                 <div className="text-sm font-bold text-slate-900">
                                     {loc === 'uk'
@@ -2059,6 +2128,7 @@ function App() {
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                             {/* Card 1: Featured Emerald Primary Card */}
                             <div
+                                data-tour="start-calc"
                                 role="button"
                                 tabIndex={0}
                                 onClick={() => startNewConstructor()}
@@ -2112,6 +2182,7 @@ function App() {
                             {/* Card 2: Weekly Schedules */}
                             <button
                                 type="button"
+                                data-tour="card-schedules"
                                 onClick={() => navigateTo('schedules')}
                                 className="bg-white rounded-2xl border border-slate-200 hover:border-slate-300 p-6 min-h-[215px] flex flex-col justify-between text-left transition-colors group"
                             >
@@ -2177,6 +2248,7 @@ function App() {
                             {/* Card 4: Nutrition System Analysis */}
                             <button
                                 type="button"
+                                data-tour="card-analysis"
                                 onClick={() => navigateTo('analysis')}
                                 className="bg-white rounded-2xl border border-slate-200 hover:border-slate-300 p-6 min-h-[215px] flex flex-col justify-between text-left transition-colors group"
                             >
@@ -2727,6 +2799,18 @@ function App() {
                         }}
                         priceParseRequest={priceParseRequest}
                         analysisFertilizerTargets={analysisFertilizerTargets}
+                    />
+                )}
+
+                {mainView === 'about' && (
+                    <AboutProgramView
+                        lang={language}
+                        culturesCount={effectiveCulturesCount}
+                        savedReportsCount={reports.length}
+                        onStartCalculation={startNewConstructor}
+                        onStartTour={handleStartOnboardingTour}
+                        onNavigate={view => navigateTo(view)}
+                        onOpenDatabase={tab => openDatabaseTab(tab)}
                     />
                 )}
             </div>
