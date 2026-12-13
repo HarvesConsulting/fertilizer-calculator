@@ -10,6 +10,12 @@ import { calculateSoilNitrogenMineralization } from './soilMineralization';
 
 const safeNum = (val: number | undefined): number => (typeof val === 'number' && Number.isFinite(val) ? val : 0);
 
+/**
+ * In non-irrigated cultivation mode, 70% of seasonal crop nitrogen demand is allocated
+ * to Basic Application (основне внесення) and 30% remains for Topdressing (підживлення).
+ */
+export const NON_IRRIGATED_BASIC_N_SHARE = 0.7;
+
 export const calculateNutrientNeeds = (
     formData: FormData,
     ratioSettings?: FertigationRatioSettings
@@ -24,7 +30,7 @@ export const calculateNutrientNeeds = (
     const params = getEffectiveCultureParams(formData.culture, ratioSettings);
     if (!params) return null;
 
-    // --- 1. Basic Application Logic (Основне внесення — без змін) ---
+    // --- 1. Basic Application Logic (Основне внесення) ---
 
     const pSoil = safeNum(numericData.phosphorus);
     const kSoil = safeNum(numericData.potassium);
@@ -50,15 +56,7 @@ export const calculateNutrientNeeds = (
     const calciumRate = Math.max(0, (130 * cec) - caSoil) * SOIL_MG_KG_TO_KG_HA * BASIC_ANNUAL_CORRECTION_SHARE;
     const magnesiumRate = Math.max(0, (8 * cec) - mgSoil) * SOIL_MG_KG_TO_KG_HA * BASIC_ANNUAL_CORRECTION_SHARE;
 
-    const basicNeeds: NutrientNeeds[] = [
-        { element: 'P2O5', norm: phosphorusRate },
-        { element: 'K2O', norm: potassiumNeed },
-        { element: 'CaO', norm: calciumRate },
-        { element: 'MgO', norm: magnesiumRate },
-        { element: 'Меліорант', norm: 0 },
-    ];
-
-    // --- 2. Fertigation Logic (Фертигація — балансовий метод для всіх 5 елементів) ---
+    // --- 2. Fertigation / Crop Balance Logic (Балансовий метод для всіх 5 елементів) ---
     // Потреба = (коефіцієнт виносу × плановий врожай) − (запаси в ґрунті [мг/кг × 3] × коефіцієнт засвоєння)
     // Для азоту додатково віднімається мінералізація азоту з органічної речовини ґрунту:
     // N_min_adj = min(SOM_pct * 22, N_cap) * K_soil * K_irr * K_pH (або базова норма культури, якщо SOM не вказано).
@@ -69,10 +67,34 @@ export const calculateNutrientNeeds = (
         baseMineralization
     ).nitrogenKgPerHa;
 
-    const nitrogenRate =
-        (params.nitrogenFactor * plannedYield) -
-        (nSoil * 3 * util.N) -
-        nitrogenMineralization;
+    const totalNitrogenRounded = Math.round(
+        Math.max(
+            0,
+            (params.nitrogenFactor * plannedYield) -
+                (nSoil * 3 * util.N) -
+                nitrogenMineralization
+        )
+    );
+
+    const includeNitrogenInBasic =
+        formData.irrigationMode === 'non-irrigated' &&
+        formData.culture !== 'Морква (без поливу)';
+
+    const basicNitrogenNorm = includeNitrogenInBasic
+        ? Math.round(totalNitrogenRounded * NON_IRRIGATED_BASIC_N_SHARE)
+        : 0;
+    const fertigationNitrogenNorm = includeNitrogenInBasic
+        ? Math.max(0, totalNitrogenRounded - basicNitrogenNorm)
+        : totalNitrogenRounded;
+
+    const basicNeeds: NutrientNeeds[] = [
+        ...(includeNitrogenInBasic ? [{ element: 'N', norm: basicNitrogenNorm }] : []),
+        { element: 'P2O5', norm: phosphorusRate },
+        { element: 'K2O', norm: potassiumNeed },
+        { element: 'CaO', norm: calciumRate },
+        { element: 'MgO', norm: magnesiumRate },
+        { element: 'Меліорант', norm: 0 },
+    ];
 
     const phosphorusFertRate =
         (params.phosphorusFactor * plannedYield) -
@@ -91,7 +113,7 @@ export const calculateNutrientNeeds = (
         (mgSoil * 3 * util.MgO);
 
     const fertigationNeeds: NutrientNeeds[] = [
-        { element: 'N', norm: Math.max(0, nitrogenRate) },
+        { element: 'N', norm: fertigationNitrogenNorm },
         { element: 'P2O5', norm: Math.max(0, phosphorusFertRate) },
         { element: 'K2O', norm: Math.max(0, potassiumFertRate) },
         { element: 'CaO', norm: Math.max(0, calciumFertRate) },

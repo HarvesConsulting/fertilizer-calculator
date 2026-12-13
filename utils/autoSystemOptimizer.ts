@@ -87,6 +87,12 @@ const AMENDMENT_TO_CATALOG_ID: Record<string, string> = {
 };
 
 const SIMPLE_PCT_TO_CATALOG_ID: Record<string, Record<string, string>> = {
+    N: {
+        '34.4': 'ammonium-nitrate',
+        '46': 'urea',
+        '32': 'kas-32',
+        '21': 'ammonium-sulfate',
+    },
     P2O5: {
         '19': 'superphosphate',
         '46': 'double-superphosphate',
@@ -434,7 +440,7 @@ export function estimateSystemCost({
             }
         }
 
-        (['P2O5', 'K2O', 'CaO', 'MgO'] as const).forEach((el) => {
+        (['N', 'P2O5', 'K2O', 'CaO', 'MgO'] as const).forEach((el) => {
             const sel = basicFertilizers[el];
             if (!sel || sel.skipBasic || !sel.selectedFertilizer) return;
             const rate = Math.max(0, Number(sel.manualRate ?? 0) || 0);
@@ -608,7 +614,7 @@ export function computeBalanceScorePct(
  * Balances lowest cost/ha with minimal unwanted side-nutrient excess.
  */
 function pickBestSimpleBasic(
-    element: 'P2O5' | 'K2O' | 'CaO' | 'MgO',
+    element: 'N' | 'P2O5' | 'K2O' | 'CaO' | 'MgO',
     needKg: number,
     cropNHeadroom: number,
     remainingCaNeed: number,
@@ -627,7 +633,13 @@ function pickBestSimpleBasic(
     if (needKg <= 1) return null;
 
     type OptionDef = { pct: string; catalogId: string; nSidePct?: number; caSidePct?: number };
-    const optionsByElement: Record<'P2O5' | 'K2O' | 'CaO' | 'MgO', OptionDef[]> = {
+    const optionsByElement: Record<'N' | 'P2O5' | 'K2O' | 'CaO' | 'MgO', OptionDef[]> = {
+        N: [
+            { pct: '34.4', catalogId: 'ammonium-nitrate' },
+            { pct: '46', catalogId: 'urea' },
+            { pct: '32', catalogId: 'kas-32' },
+            { pct: '21', catalogId: 'ammonium-sulfate' },
+        ],
         P2O5: [
             { pct: '19', catalogId: 'superphosphate', caSidePct: 12 },
             { pct: '46', catalogId: 'double-superphosphate', caSidePct: 10 },
@@ -745,7 +757,8 @@ export function optimizeNutritionSystem({
 
     const rawCropN = isLegacyRainfedCarrot
         ? 50
-        : (results.fertigation.find((f) => f.element === 'N')?.norm ?? 0);
+        : (results.basic.find((b) => b.element === 'N')?.norm ?? 0) +
+          (results.fertigation.find((f) => f.element === 'N')?.norm ?? 0);
 
     // =========================================================================
     // STAGE 1: AMENDMENT (if pH <= 6.8) + BASIC APPLICATION
@@ -888,6 +901,7 @@ export function optimizeNutritionSystem({
                 const supMg = finalRate * (cand.composition.mgo / 100);
 
                 remNeeds = remNeeds.map((n) => {
+                    if (n.element === 'N') return { ...n, norm: Math.max(0, Math.round(n.norm - complexN)) };
                     if (n.element === 'P2O5') return { ...n, norm: Math.max(0, Math.round(n.norm - supP)) };
                     if (n.element === 'K2O') return { ...n, norm: Math.max(0, Math.round(n.norm - supK)) };
                     if (n.element === 'CaO') return { ...n, norm: Math.max(0, Math.round(n.norm - supCa)) };
@@ -900,7 +914,7 @@ export function optimizeNutritionSystem({
             let simpleCost = 0;
             let remainingNHeadroom = Math.max(0, rawCropN - complexN);
 
-            (['P2O5', 'K2O', 'CaO', 'MgO'] as const).forEach((el) => {
+            (['P2O5', 'K2O', 'CaO', 'MgO', 'N'] as const).forEach((el) => {
                 const need = remNeeds.find((n) => n.element === el)?.norm ?? 0;
                 const remCaNeed = remNeeds.find((n) => n.element === 'CaO')?.norm ?? 0;
                 const picked = pickBestSimpleBasic(
@@ -925,6 +939,7 @@ export function optimizeNutritionSystem({
                     simpleCost += picked.costUah;
                     const pickedCat = catalog.find((c) => c.id === picked.catalogId);
                     if (pickedCat) {
+                        const sideN = el !== 'N' ? picked.manualRate * ((pickedCat.composition.n || 0) / 100) : 0;
                         if (pickedCat.composition.n > 0) {
                             remainingNHeadroom = Math.max(
                                 0,
@@ -935,8 +950,9 @@ export function optimizeNutritionSystem({
                         const sideK = el !== 'K2O' ? picked.manualRate * ((pickedCat.composition.k2o || 0) / 100) : 0;
                         const sideCa = el !== 'CaO' ? picked.manualRate * ((pickedCat.composition.cao || 0) / 100) : 0;
                         const sideMg = el !== 'MgO' ? picked.manualRate * ((pickedCat.composition.mgo || 0) / 100) : 0;
-                        if (sideP > 0 || sideK > 0 || sideCa > 0 || sideMg > 0) {
+                        if (sideN > 0 || sideP > 0 || sideK > 0 || sideCa > 0 || sideMg > 0) {
                             remNeeds = remNeeds.map((n) => {
+                                if (n.element === 'N' && sideN > 0) return { ...n, norm: Math.max(0, Math.round(n.norm - sideN)) };
                                 if (n.element === 'P2O5' && sideP > 0) return { ...n, norm: Math.max(0, Math.round(n.norm - sideP)) };
                                 if (n.element === 'K2O' && sideK > 0) return { ...n, norm: Math.max(0, Math.round(n.norm - sideK)) };
                                 if (n.element === 'CaO' && sideCa > 0) return { ...n, norm: Math.max(0, Math.round(n.norm - sideCa)) };
@@ -945,7 +961,11 @@ export function optimizeNutritionSystem({
                             });
                         }
                     } else if (picked.catalogId === 'ammophos') {
-                        remainingNHeadroom = Math.max(0, remainingNHeadroom - picked.manualRate * 0.12);
+                        const sideN = picked.manualRate * 0.12;
+                        remainingNHeadroom = Math.max(0, remainingNHeadroom - sideN);
+                        remNeeds = remNeeds.map((n) =>
+                            n.element === 'N' ? { ...n, norm: Math.max(0, Math.round(n.norm - sideN)) } : n
+                        );
                     }
                 }
             });

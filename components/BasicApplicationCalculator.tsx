@@ -37,16 +37,18 @@ interface BasicApplicationCalculatorProps {
     lang: Language;
 }
 
-const ELEMENT_META: Record<'P2O5' | 'K2O' | 'CaO' | 'MgO', { label: string; color: string }> = {
-    P2O5: { label: 'P₂O₅', color: 'text-amber-700' },
-    K2O: { label: 'K₂O', color: 'text-purple-700' },
-    CaO: { label: 'CaO', color: 'text-sky-700' },
-    MgO: { label: 'MgO', color: 'text-teal-700' },
+type SimpleBasicElement = 'N' | 'P2O5' | 'K2O' | 'CaO' | 'MgO';
+
+const ELEMENT_META: Record<SimpleBasicElement, { label: string; color: string }> = {
+    N: { label: 'N', color: 'text-emerald-700 dark:text-emerald-400' },
+    P2O5: { label: 'P₂O₅', color: 'text-amber-700 dark:text-amber-400' },
+    K2O: { label: 'K₂O', color: 'text-purple-700 dark:text-purple-400' },
+    CaO: { label: 'CaO', color: 'text-sky-700 dark:text-sky-400' },
+    MgO: { label: 'MgO', color: 'text-teal-700 dark:text-teal-400' },
 };
 
-const SIMPLE_ELEMENTS: ('P2O5' | 'K2O' | 'CaO' | 'MgO')[] = ['P2O5', 'K2O', 'CaO', 'MgO'];
-
 function getElementPctFromCatalog(item: FertilizerCatalogItem, element: string): number {
+    if (element === 'N') return item.composition.n || 0;
     if (element === 'P2O5') return item.composition.p2o5 || 0;
     if (element === 'K2O') return item.composition.k2o || 0;
     if (element === 'CaO') return item.composition.cao || 0;
@@ -187,24 +189,31 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
         [complexFertilizer, displayNeedsAfterAmendment]
     );
 
+    const hasBasicN = useMemo(() => needs.some((n) => n.element === 'N'), [needs]);
+
     // Detailed maximum needed quantity guidance for manual entry of complex basic fertilizer
     const complexRateGuidance = useMemo(() => {
         if (!complexFertilizer.enabled) return null;
-        const pctMap: Record<'P2O5' | 'K2O' | 'CaO' | 'MgO', number> = {
+        const pctMap: Record<SimpleBasicElement, number> = {
+            N: parseFloat(complexFertilizer.n || '0') || 0,
             P2O5: parseFloat(complexFertilizer.p2o5 || '0') || 0,
             K2O: parseFloat(complexFertilizer.k2o || '0') || 0,
             CaO: parseFloat(complexFertilizer.cao || '0') || 0,
             MgO: parseFloat(complexFertilizer.mg || '0') || 0,
         };
         const entries: {
-            element: 'P2O5' | 'K2O' | 'CaO' | 'MgO';
+            element: SimpleBasicElement;
             label: string;
             pct: number;
             needKg: number;
             maxRateKgPerHa: number;
         }[] = [];
 
-        (['P2O5', 'K2O', 'CaO', 'MgO'] as const).forEach((el) => {
+        const guidedElements: readonly SimpleBasicElement[] = hasBasicN
+            ? ['N', 'P2O5', 'K2O', 'CaO', 'MgO']
+            : ['P2O5', 'K2O', 'CaO', 'MgO'];
+
+        guidedElements.forEach((el) => {
             const pct = pctMap[el];
             if (pct <= 0) return;
             const needKg = displayNeedsAfterAmendment.find((n) => n.element === el)?.norm ?? 0;
@@ -255,7 +264,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
             maxSafeRate: limitingEntry ? limitingEntry.maxRateKgPerHa : 0,
             exceededEntries,
         };
-    }, [complexFertilizer, displayNeedsAfterAmendment]);
+    }, [complexFertilizer, displayNeedsAfterAmendment, hasBasicN]);
 
     // Keep non-overridden complex fertilizer rate synced if amendment/needs change
     useEffect(() => {
@@ -299,7 +308,8 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
 
     // Soil needs before simple fertilizers (after amendment + complex)
     const soilNeedsMap = useMemo(() => {
-        const base: Record<'P2O5' | 'K2O' | 'CaO' | 'MgO', number> = {
+        const base: Record<SimpleBasicElement, number> = {
+            N: needs.find((n) => n.element === 'N')?.norm ?? 0,
             P2O5: needs.find((n) => n.element === 'P2O5')?.norm ?? 0,
             K2O: needs.find((n) => n.element === 'K2O')?.norm ?? 0,
             CaO: needs.find((n) => n.element === 'CaO')?.norm ?? 0,
@@ -308,6 +318,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
         return {
             base,
             afterComplex: {
+                N: Math.max(0, Math.round(base.N - complexSupplied.N)),
                 P2O5: Math.max(0, Math.round(base.P2O5 - complexSupplied.P2O5)),
                 K2O: Math.max(0, Math.round(base.K2O - complexSupplied.K2O)),
                 CaO: Math.max(0, Math.round(base.CaO - amendmentEffect.CaO - complexSupplied.CaO)),
@@ -318,7 +329,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
 
     // Helper: extract side nutrient percentages for a selected simple fertilizer
     const getSimpleSidePcts = (
-        element: 'P2O5' | 'K2O' | 'CaO' | 'MgO',
+        element: SimpleBasicElement,
         selectedPctStr: string,
         catalogId?: string
     ): { N: number; P2O5: number; K2O: number; CaO: number; MgO: number } => {
@@ -326,7 +337,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
         if (catalogId) {
             const cat = catalog.find((c) => c.id === catalogId);
             if (cat) {
-                if (cat.composition.n > 0) res.N = cat.composition.n;
+                if (element !== 'N' && cat.composition.n > 0) res.N = cat.composition.n;
                 if (element !== 'P2O5' && cat.composition.p2o5 > 0) res.P2O5 = cat.composition.p2o5;
                 if (element !== 'K2O' && cat.composition.k2o > 0) res.K2O = cat.composition.k2o;
                 if (element !== 'CaO' && cat.composition.cao > 0) res.CaO = cat.composition.cao;
@@ -341,13 +352,36 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
         return res;
     };
 
-    // Simple fertilizer rows calculation (sequential so e.g. superphosphate CaO reduces remaining CaO need)
+    // Simple fertilizer rows calculation: process P/K/Ca/Mg before N so side N (ammophos, Ca(NO3)2)
+    // automatically reduces remaining basic N need; then display N first when in non-irrigated mode.
     const simpleRows = useMemo(() => {
-        const runningRemaining: Record<'P2O5' | 'K2O' | 'CaO' | 'MgO', number> = {
+        const runningRemaining: Record<SimpleBasicElement, number> = {
             ...soilNeedsMap.afterComplex,
         };
 
-        return SIMPLE_ELEMENTS.map((element) => {
+        const calcOrder: SimpleBasicElement[] = hasBasicN
+            ? ['P2O5', 'K2O', 'CaO', 'MgO', 'N']
+            : ['P2O5', 'K2O', 'CaO', 'MgO'];
+
+        const computedByEl = new Map<
+            SimpleBasicElement,
+            {
+                element: SimpleBasicElement;
+                baseSoilNeed: number;
+                remainingSoilNeed: number;
+                autoSimpleRate: number;
+                sel: BasicFertilizerSelections[string] | undefined;
+                selectValue: string;
+                pct: number;
+                physRate: number;
+                activePrimary: number;
+                secondaryN: number;
+                sidePcts: { N: number; P2O5: number; K2O: number; CaO: number; MgO: number };
+                totalAreaKg: number;
+            }
+        >();
+
+        calcOrder.forEach((element) => {
             const sel = selections[element];
             const selectedPctStr = sel?.selectedFertilizer || '';
             const pct = parseFloat(selectedPctStr) || 0;
@@ -374,6 +408,9 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
             const secondaryN = physRate * (sidePcts.N / 100);
 
             if (physRate > 0) {
+                if (sidePcts.N > 0) {
+                    runningRemaining.N = Math.max(0, Math.round(runningRemaining.N - physRate * (sidePcts.N / 100)));
+                }
                 if (sidePcts.P2O5 > 0) {
                     runningRemaining.P2O5 = Math.max(0, Math.round(runningRemaining.P2O5 - physRate * (sidePcts.P2O5 / 100)));
                 }
@@ -394,7 +431,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                   ? ''
                   : selectedPctStr;
 
-            return {
+            computedByEl.set(element, {
                 element,
                 baseSoilNeed: soilNeedsMap.base[element],
                 remainingSoilNeed,
@@ -407,9 +444,14 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                 secondaryN,
                 sidePcts,
                 totalAreaKg: physRate * fieldArea,
-            };
+            });
         });
-    }, [selections, soilNeedsMap, manualMode, catalog, fieldArea]);
+
+        const displayOrder: SimpleBasicElement[] = hasBasicN
+            ? ['N', 'P2O5', 'K2O', 'CaO', 'MgO']
+            : ['P2O5', 'K2O', 'CaO', 'MgO'];
+        return displayOrder.map((el) => computedByEl.get(el)!);
+    }, [selections, soilNeedsMap, manualMode, catalog, fieldArea, hasBasicN]);
 
     // Keep non-overridden simple fertilizer rates synced when amendment, complex rate, or earlier side-nutrients change
     useEffect(() => {
@@ -584,12 +626,13 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
         });
     };
 
-    const handleSimpleSelectChange = (element: 'P2O5' | 'K2O' | 'CaO' | 'MgO', value: string) => {
+    const handleSimpleSelectChange = (element: SimpleBasicElement, value: string) => {
         if (value === '__add_new__') {
             setAddModalState({
                 open: true,
                 target: element,
                 initialComposition: {
+                    n: element === 'N' ? 34.4 : 0,
                     p2o5: element === 'P2O5' ? 19 : 0,
                     k2o: element === 'K2O' ? 50 : 0,
                     cao: element === 'CaO' ? 25 : 0,
@@ -658,7 +701,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
         }));
     };
 
-    const handleResetSimpleAutoRate = (element: 'P2O5' | 'K2O' | 'CaO' | 'MgO', autoRate: number) => {
+    const handleResetSimpleAutoRate = (element: SimpleBasicElement, autoRate: number) => {
         onSelectionsChange((prev) => {
             const curr = prev[element];
             if (!curr) return prev;
@@ -700,14 +743,14 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
             {/* Section Title Bar */}
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h3 className="text-lg font-bold text-slate-900">
+                    <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                         {loc === 'uk'
                             ? 'Основне внесення добрив'
                             : loc === 'es'
                               ? 'Aplicación de fondo'
                               : 'Basic Soil Application'}
                     </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                         {loc === 'uk'
                             ? 'Оберіть комплексне та/або прості добрива — норма розрахується автоматично з можливістю зміни вручну (кг/га).'
                             : 'Select complex and/or simple fertilizers — rates auto-calculate with full manual override (kg/ha).'}
@@ -717,7 +760,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                     <button
                         type="button"
                         onClick={handleClearBasic}
-                        className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-rose-700 hover:bg-rose-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                        className="px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-slate-200 dark:border-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
                     >
                         {loc === 'uk' ? 'Очистити етап' : 'Clear stage'}
                     </button>
@@ -726,10 +769,10 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
 
             {/* 1. Soil Amendment (only when pH <= 6.8) */}
             {needsAmendment && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+                <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/50 dark:bg-amber-950/40 p-4">
                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                         <div className="space-y-1 min-w-0">
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-bold text-amber-900">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-bold text-amber-900 dark:text-amber-200">
                                 <span>
                                     {loc === 'uk'
                                         ? 'Меліорація ґрунту'
@@ -737,14 +780,14 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                           ? 'Enmienda del suelo'
                                           : 'Soil Amendment'}
                                 </span>
-                                <span className="text-xs font-medium text-amber-700 tabular-nums">
+                                <span className="text-xs font-medium text-amber-700 dark:text-amber-400 tabular-nums">
                                     · pH {phVal.toFixed(1)} →{' '}
                                     {loc === 'uk' ? 'орієнтовна норма' : 'suggested rate'}{' '}
                                     {autoAmendmentRateTons} {loc === 'uk' ? 'т/га' : 't/ha'}
                                 </span>
                             </div>
                             {amendment && amendmentRateTons > 0 && (amendmentEffect.CaO > 0 || amendmentEffect.MgO > 0) && (
-                                <p className="text-xs text-amber-800 tabular-nums">
+                                <p className="text-xs text-amber-800 dark:text-amber-300 tabular-nums">
                                     {loc === 'uk' ? 'Доступно (з урахуванням Квик):' : 'Available (with util. coeff.):'}{' '}
                                     {amendmentEffect.CaO > 0 && (
                                         <strong>
@@ -769,7 +812,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                 value={amendment}
                                 onChange={(e) => onAmendmentChange(e.target.value)}
                                 disabled={readOnly}
-                                className="w-full sm:w-56 px-3 py-2 text-sm bg-white border border-amber-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:bg-slate-100"
+                                className="w-full sm:w-56 px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700/80 rounded-lg text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:bg-slate-100 dark:disabled:bg-slate-800/60"
                             >
                                 <option value="">
                                     {loc === 'uk' ? '— Не вносити меліорант —' : '— No amendment —'}
@@ -784,9 +827,9 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                     </div>
 
                     {amendment && (
-                        <div className="mt-3 pt-3 border-t border-amber-200/70">
+                        <div className="mt-3 pt-3 border-t border-amber-200/70 dark:border-amber-800/70">
                             <div className="flex items-center justify-between gap-2 mb-1.5">
-                                <span className="text-xs font-bold text-amber-900">
+                                <span className="text-xs font-bold text-amber-900 dark:text-amber-200">
                                     {loc === 'uk' ? 'Норма внесення меліоранту (т/га)' : 'Amendment rate (t/ha)'}
                                 </span>
                             </div>
@@ -833,7 +876,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                                     ? `Повернути автонорму (${autoAmendmentRateTons} т/га)`
                                                     : `Reset to auto rate (${autoAmendmentRateTons} t/ha)`
                                             }
-                                            className="px-2.5 py-1.5 text-xs font-semibold text-amber-800 bg-white hover:bg-amber-100 border border-amber-300 rounded-lg transition-colors whitespace-nowrap"
+                                            className="px-2.5 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 bg-white dark:bg-slate-900 hover:bg-amber-100 dark:hover:bg-amber-900/60 border border-amber-300 dark:border-amber-700/80 rounded-lg transition-colors whitespace-nowrap"
                                         >
                                             ↺ {loc === 'uk' ? 'Авто' : 'Auto'}
                                         </button>
@@ -846,17 +889,17 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
             )}
 
             {/* 2. Complex Basic Fertilizer Block */}
-            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-slate-50/70 border-b border-slate-200">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-slate-50/70 dark:bg-slate-800/45 border-b border-slate-200 dark:border-slate-800">
                     <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
                         <input
                             type="checkbox"
                             checked={complexFertilizer.enabled}
                             onChange={(e) => handleComplexFieldChange('enabled', e.target.checked)}
                             disabled={readOnly}
-                            className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                            className="h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 focus:ring-emerald-500"
                         />
-                        <span className="text-sm font-bold text-slate-900">
+                        <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
                             {loc === 'uk'
                                 ? 'Комплексне добриво (NPK)'
                                 : loc === 'es'
@@ -865,7 +908,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                         </span>
                     </label>
                     {complexFertilizer.enabled && complexRateNum > 0 && (
-                        <span className="text-xs font-semibold text-emerald-700 tabular-nums">
+                        <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
                             {formatNum(complexRateNum, 0)} кг/га · {formatNum(complexRateNum * fieldArea, 0)} кг на поле
                         </span>
                     )}
@@ -880,7 +923,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                     <select
                                         value={matchedComplexCatalog?.id || ''}
                                         onChange={(e) => handleSelectComplexFromCatalog(e.target.value)}
-                                        className="flex-1 min-w-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                        className="flex-1 min-w-0 px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                                     >
                                         <option value="">
                                             {loc === 'uk'
@@ -920,7 +963,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                                 },
                                             })
                                         }
-                                        className="px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                        className="px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/70 rounded-lg transition-colors whitespace-nowrap shrink-0"
                                     >
                                         + {loc === 'uk' ? 'В базу' : 'Add'}
                                     </button>
@@ -937,7 +980,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                             key={p.id}
                                             type="button"
                                             onClick={() => applyPreset(p)}
-                                            className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0 tabular-nums"
+                                            className="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0 tabular-nums"
                                         >
                                             {p.label}
                                         </button>
@@ -958,7 +1001,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                 ] as const
                             ).map(([field, label]) => (
                                 <div key={field}>
-                                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
                                         {label}
                                     </label>
                                     <input
@@ -970,20 +1013,20 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                         onChange={(e) => handleComplexFieldChange(field, e.target.value)}
                                         disabled={readOnly}
                                         placeholder="0"
-                                        className="w-full px-2.5 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50"
+                                        className="w-full px-2.5 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50 dark:disabled:bg-slate-800/40"
                                     />
                                 </div>
                             ))}
                         </div>
 
                         {/* Manual Rate Slider Row */}
-                        <div className="p-3 rounded-lg bg-emerald-50/40 border border-emerald-200/80 space-y-2">
+                        <div className="p-3 rounded-lg bg-emerald-50/40 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/70 space-y-2">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                <label className="text-xs font-bold text-emerald-800">
+                                <label className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
                                     {loc === 'uk' ? 'Норма внесення (кг/га)' : 'Application rate (kg/ha)'}
                                 </label>
                                 {complexRateGuidance && (
-                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-600 tabular-nums">
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
                                         {complexRateGuidance.limitingEntry ? (
                                             <>
                                                 <span>
@@ -1007,11 +1050,11 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                                             ? `Застосувати ${complexRateGuidance.maxSafeRate} кг/га (${formatNum(complexRateGuidance.maxSafeRate * fieldArea, 0)} кг на поле)`
                                                             : `Apply ${complexRateGuidance.maxSafeRate} kg/ha`
                                                     }
-                                                    className="font-bold text-emerald-800 bg-white border border-emerald-300 hover:bg-emerald-100 px-1.5 py-0.5 rounded transition-colors disabled:pointer-events-none"
+                                                    className="font-bold text-emerald-800 dark:text-emerald-300 bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700/80 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 px-1.5 py-0.5 rounded transition-colors disabled:pointer-events-none"
                                                 >
                                                     {complexRateGuidance.maxSafeRate} кг/га
                                                 </button>
-                                                <span className="text-slate-500">
+                                                <span className="text-slate-500 dark:text-slate-400">
                                                     ({loc === 'uk' ? 'лімітує' : 'limited by'}{' '}
                                                     {complexRateGuidance.limitingEntry.label}
                                                     {fieldArea !== 1
@@ -1021,7 +1064,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                                 </span>
                                             </>
                                         ) : (
-                                            <span className="text-slate-500">
+                                            <span className="text-slate-500 dark:text-slate-400">
                                                 {loc === 'uk'
                                                     ? 'Макс. необхідна норма: 0 кг/га (потреба ґрунту по цих елементах закрита)'
                                                     : 'Max needed: 0 kg/ha (soil needs already covered)'}
@@ -1053,7 +1096,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                         <button
                                             type="button"
                                             onClick={handleResetComplexAutoRate}
-                                            className="px-2.5 py-1.5 text-xs font-semibold text-emerald-800 bg-white hover:bg-emerald-100 border border-emerald-300 rounded-lg transition-colors whitespace-nowrap tabular-nums"
+                                            className="px-2.5 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-white dark:bg-slate-900 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-300 dark:border-emerald-700/80 rounded-lg transition-colors whitespace-nowrap tabular-nums"
                                             title={loc === 'uk' ? 'Повернути автоматичну норму' : 'Reset to auto rate'}
                                         >
                                             ↺ {loc === 'uk' ? 'Авто' : 'Auto'} ({autoComplexRate})
@@ -1066,20 +1109,20 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                             {complexRateGuidance && complexRateGuidance.entries.length > 0 && (
                                 <div className="space-y-1 pt-0.5 text-[11px] tabular-nums">
                                     {complexRateGuidance.neededEntries.length > 1 && (
-                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-slate-600">
-                                            <span className="font-medium text-slate-500">
+                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-slate-600 dark:text-slate-300">
+                                            <span className="font-medium text-slate-500 dark:text-slate-400">
                                                 {loc === 'uk' ? 'Потреба по елементах:' : 'Max by element:'}
                                             </span>
                                             {complexRateGuidance.neededEntries.map((e) => (
                                                 <span key={e.element}>
-                                                    <strong className="text-slate-700">{e.label}</strong>: до{' '}
-                                                    <strong className="text-slate-900">{e.maxRateKgPerHa} кг/га</strong>
+                                                    <strong className="text-slate-700 dark:text-slate-200">{e.label}</strong>: до{' '}
+                                                    <strong className="text-slate-900 dark:text-slate-100">{e.maxRateKgPerHa} кг/га</strong>
                                                 </span>
                                             ))}
                                         </div>
                                     )}
                                     {complexRateGuidance.exceededEntries.length > 0 && (
-                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2.5 py-1.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 font-medium">
+                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2.5 py-1.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-200 font-medium">
                                             <span>
                                                 {loc === 'uk'
                                                     ? 'Увага — перевищення потреби ґрунту:'
@@ -1098,7 +1141,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
 
                         {/* Missing catalog notice (non-blocking inline prompt) */}
                         {!readOnly && hasNonZeroComplexFormula && !matchedComplexCatalog && (
-                            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-xs text-amber-900 dark:text-amber-200">
                                 <span>
                                     {loc === 'uk'
                                         ? 'Введеної формули немає в базі добрив — додайте її для обліку цін та складу.'
@@ -1123,7 +1166,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                                     : 'Add this fertilizer to the catalog for full analysis.',
                                         })
                                     }
-                                    className="px-2.5 py-1 text-xs font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+                                    className="px-2.5 py-1 text-xs font-semibold text-amber-900 dark:text-amber-200 bg-amber-100 dark:bg-amber-900/45 hover:bg-amber-200 dark:hover:bg-amber-800/60 rounded-md transition-colors whitespace-nowrap shrink-0"
                                 >
                                     + {loc === 'uk' ? 'Додати в базу' : 'Add to DB'}
                                 </button>
@@ -1132,15 +1175,15 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
 
                         {/* Supplied active readout */}
                         {complexRateNum > 0 && (
-                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-2 border-t border-slate-100 text-xs text-slate-600 tabular-nums">
-                                <span className="font-semibold text-slate-700">
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-2 border-t border-slate-100 dark:border-slate-800/80 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
+                                <span className="font-semibold text-slate-700 dark:text-slate-200">
                                     {loc === 'uk' ? 'Вносить д.р. (кг/га):' : 'Active supplied (kg/ha):'}
                                 </span>
-                                <span>N: <strong className="text-slate-900">{formatNum(complexSupplied.N)}</strong></span>
-                                <span>P₂O₅: <strong className="text-slate-900">{formatNum(complexSupplied.P2O5)}</strong></span>
-                                <span>K₂O: <strong className="text-slate-900">{formatNum(complexSupplied.K2O)}</strong></span>
-                                <span>CaO: <strong className="text-slate-900">{formatNum(complexSupplied.CaO)}</strong></span>
-                                <span>MgO: <strong className="text-slate-900">{formatNum(complexSupplied.MgO)}</strong></span>
+                                <span>N: <strong className="text-slate-900 dark:text-slate-100">{formatNum(complexSupplied.N)}</strong></span>
+                                <span>P₂O₅: <strong className="text-slate-900 dark:text-slate-100">{formatNum(complexSupplied.P2O5)}</strong></span>
+                                <span>K₂O: <strong className="text-slate-900 dark:text-slate-100">{formatNum(complexSupplied.K2O)}</strong></span>
+                                <span>CaO: <strong className="text-slate-900 dark:text-slate-100">{formatNum(complexSupplied.CaO)}</strong></span>
+                                <span>MgO: <strong className="text-slate-900 dark:text-slate-100">{formatNum(complexSupplied.MgO)}</strong></span>
                             </div>
                         )}
                     </div>
@@ -1148,16 +1191,16 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
             </div>
 
             {/* 3. Simple Basic Fertilizers Table */}
-            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-                <div className="px-4 py-3 bg-slate-50/70 border-b border-slate-200 flex items-center justify-between gap-2">
-                    <h4 className="text-sm font-bold text-slate-900">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+                <div className="px-4 py-3 bg-slate-50/70 dark:bg-slate-800/45 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                         {loc === 'uk'
                             ? 'Прості добрива в основне внесення'
                             : loc === 'es'
                               ? 'Fertilizantes simples de fondo'
                               : 'Simple Basic Fertilizers'}
                     </h4>
-                    <span className="text-xs text-slate-500 tabular-nums">
+                    <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                         {loc === 'uk' ? `Площа поля: ${fieldArea} га` : `Field area: ${fieldArea} ha`}
                     </span>
                 </div>
@@ -1165,7 +1208,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm text-left border-collapse">
                         <thead>
-                            <tr className="border-b border-slate-200 bg-slate-50/40 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                            <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/45 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                                 <th className="py-2.5 px-4">{loc === 'uk' ? 'Елемент' : 'Element'}</th>
                                 <th className="py-2.5 px-3 text-right whitespace-nowrap">
                                     {loc === 'uk' ? 'Потреба ґрунту' : 'Soil Need'}
@@ -1182,7 +1225,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                 </th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 tabular-nums">
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 tabular-nums">
                             {simpleRows.map((row) => {
                                 const builtInList = SIMPLE_FERTILIZERS[row.element] || [];
                                 const catalogExtras = getCatalogOptionsForElement(row.element);
@@ -1194,20 +1237,29 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                         key={row.element}
                                         className={
                                             row.physRate > 0
-                                                ? 'bg-emerald-50/25'
+                                                ? 'bg-emerald-50/25 dark:bg-emerald-950/40'
                                                 : hasNeed
-                                                  ? 'bg-white'
-                                                  : 'bg-slate-50/30'
+                                                  ? 'bg-white dark:bg-slate-900'
+                                                  : 'bg-slate-50/30 dark:bg-slate-800/45'
                                         }
                                     >
-                                        <td className="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">
+                                        <td className="py-3 px-4 font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                                             <span className={ELEMENT_META[row.element].color}>
                                                 {ELEMENT_META[row.element].label}
                                             </span>
+                                            {row.element === 'N' && (
+                                                <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                                                    {loc === 'uk'
+                                                        ? '70% без поливу'
+                                                        : loc === 'es'
+                                                          ? '70% secano'
+                                                          : '70% rainfed'}
+                                                </div>
+                                            )}
                                         </td>
                                         <td className="py-3 px-3 text-right whitespace-nowrap">
                                             {hasNeed ? (
-                                                <span className="font-semibold text-slate-800">
+                                                <span className="font-semibold text-slate-800 dark:text-slate-100">
                                                     {row.remainingSoilNeed}{' '}
                                                     <span className="text-xs font-normal text-slate-400">кг/га</span>
                                                 </span>
@@ -1226,7 +1278,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                                 value={row.selectValue}
                                                 onChange={(e) => handleSimpleSelectChange(row.element, e.target.value)}
                                                 disabled={readOnly}
-                                                className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50"
+                                                className="w-full px-2.5 py-1.5 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50 dark:disabled:bg-slate-800/40"
                                             >
                                                 <option value="">
                                                     {loc === 'uk' ? '— Не обрано —' : '— Not selected —'}
@@ -1286,7 +1338,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                                             onClick={() =>
                                                                 handleResetSimpleAutoRate(row.element, row.autoSimpleRate)
                                                             }
-                                                            className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline whitespace-nowrap tabular-nums"
+                                                            className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-200 hover:underline whitespace-nowrap tabular-nums"
                                                         >
                                                             ↺ {loc === 'uk' ? 'Авто' : 'Auto'} ({row.autoSimpleRate})
                                                         </button>
@@ -1297,18 +1349,18 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                                 <div className="mt-1 text-[11px] leading-tight text-right tabular-nums">
                                                     {row.autoSimpleRate > 0 ? (
                                                         row.physRate > row.autoSimpleRate ? (
-                                                            <span className="text-amber-700 font-semibold">
+                                                            <span className="text-amber-700 dark:text-amber-400 font-semibold">
                                                                 {loc === 'uk' ? 'Макс. потреба:' : 'Max needed:'}{' '}
                                                                 {row.autoSimpleRate} кг/га (+
                                                                 {formatNum(row.physRate - row.autoSimpleRate, 0)})
                                                             </span>
                                                         ) : (
                                                             <span
-                                                                className="text-slate-500"
+                                                                className="text-slate-500 dark:text-slate-400"
                                                                 title={`${formatNum(row.autoSimpleRate * fieldArea, 0)} ${loc === 'uk' ? 'кг на поле' : 'kg/field'}`}
                                                             >
                                                                 {loc === 'uk' ? 'Макс. потреба:' : 'Max needed:'}{' '}
-                                                                <strong className="text-slate-700">
+                                                                <strong className="text-slate-700 dark:text-slate-200">
                                                                     {row.autoSimpleRate} кг/га
                                                                 </strong>
                                                                 {fieldArea !== 1
@@ -1317,7 +1369,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                                             </span>
                                                         )
                                                     ) : row.physRate > 0 ? (
-                                                        <span className="text-amber-700 font-semibold">
+                                                        <span className="text-amber-700 dark:text-amber-400 font-semibold">
                                                             {loc === 'uk'
                                                                 ? 'Макс. потреба: 0 кг/га (потреба закрита)'
                                                                 : 'Max needed: 0 kg/ha (covered)'}
@@ -1333,22 +1385,22 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                         <td className="py-3 px-3 text-right whitespace-nowrap">
                                             {row.activePrimary > 0 ? (
                                                 <div>
-                                                    <span className="font-bold text-emerald-700">
+                                                    <span className="font-bold text-emerald-700 dark:text-emerald-400">
                                                         {formatNum(row.activePrimary)}
                                                     </span>
                                                     <span className="text-xs text-slate-400"> кг/га</span>
                                                     {row.secondaryN > 0 && (
-                                                        <div className="text-[11px] text-slate-500">
+                                                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
                                                             +N {formatNum(row.secondaryN)}
                                                         </div>
                                                     )}
                                                 </div>
                                             ) : (
-                                                <span className="text-slate-300">—</span>
+                                                <span className="text-slate-300 dark:text-slate-600">—</span>
                                             )}
                                         </td>
-                                        <td className="py-3 px-4 text-right whitespace-nowrap font-semibold text-slate-800">
-                                            {row.totalAreaKg > 0 ? formatNum(row.totalAreaKg, 0) : <span className="text-slate-300 font-normal">—</span>}
+                                        <td className="py-3 px-4 text-right whitespace-nowrap font-semibold text-slate-800 dark:text-slate-100">
+                                            {row.totalAreaKg > 0 ? formatNum(row.totalAreaKg, 0) : <span className="text-slate-300 dark:text-slate-600 font-normal">—</span>}
                                         </td>
                                     </tr>
                                 );
@@ -1358,20 +1410,20 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                 </div>
 
                 {/* Stage Summary Footer */}
-                <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-600">
-                        <span className="font-bold text-slate-800">
+                <div className="px-4 py-3 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-600 dark:text-slate-300">
+                        <span className="font-bold text-slate-800 dark:text-slate-100">
                             {loc === 'uk' ? 'Разом основне (д.р., кг/га):' : 'Basic total (a.i., kg/ha):'}
                         </span>
-                        <span>N: <strong className="text-slate-900">{formatNum(stageTotals.N)}</strong></span>
-                        <span>P₂O₅: <strong className="text-slate-900">{formatNum(stageTotals.P2O5)}</strong></span>
-                        <span>K₂O: <strong className="text-slate-900">{formatNum(stageTotals.K2O)}</strong></span>
-                        <span>CaO: <strong className="text-slate-900">{formatNum(stageTotals.CaO)}</strong></span>
-                        <span>MgO: <strong className="text-slate-900">{formatNum(stageTotals.MgO)}</strong></span>
+                        <span>N: <strong className="text-slate-900 dark:text-slate-100">{formatNum(stageTotals.N)}</strong></span>
+                        <span>P₂O₅: <strong className="text-slate-900 dark:text-slate-100">{formatNum(stageTotals.P2O5)}</strong></span>
+                        <span>K₂O: <strong className="text-slate-900 dark:text-slate-100">{formatNum(stageTotals.K2O)}</strong></span>
+                        <span>CaO: <strong className="text-slate-900 dark:text-slate-100">{formatNum(stageTotals.CaO)}</strong></span>
+                        <span>MgO: <strong className="text-slate-900 dark:text-slate-100">{formatNum(stageTotals.MgO)}</strong></span>
                     </div>
-                    <div className="font-semibold text-slate-700">
+                    <div className="font-semibold text-slate-700 dark:text-slate-200">
                         {loc === 'uk' ? 'Фіз. вага:' : 'Physical:'}{' '}
-                        <strong className="text-slate-900">{formatNum(stageTotals.physicalKgPerHa, 0)} кг/га</strong>
+                        <strong className="text-slate-900 dark:text-slate-100">{formatNum(stageTotals.physicalKgPerHa, 0)} кг/га</strong>
                     </div>
                 </div>
             </div>
@@ -1401,7 +1453,7 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                             return next;
                         });
                     } else {
-                        const targetEl = addModalState.target as 'P2O5' | 'K2O' | 'CaO' | 'MgO';
+                        const targetEl = addModalState.target as SimpleBasicElement;
                         const pct = getElementPctFromCatalog(newItem, targetEl);
                         if (pct > 0) {
                             const remNeed = soilNeedsMap.afterComplex[targetEl] || 0;

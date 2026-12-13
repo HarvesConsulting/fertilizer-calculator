@@ -159,6 +159,7 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
         if (complexFertilizer?.enabled && parseFloat(complexFertilizer.rate) > 0) {
             const r = parseFloat(complexFertilizer.rate);
             const sup = { 
+                'N': r * (parseFloat(complexFertilizer.n||'0')/100),
                 'P2O5': r * (parseFloat(complexFertilizer.p2o5||'0')/100), 
                 'K2O': r * (parseFloat(complexFertilizer.k2o||'0')/100), 
                 'CaO': r * (parseFloat(complexFertilizer.cao||'0')/100), 

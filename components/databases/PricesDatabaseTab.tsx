@@ -1208,10 +1208,10 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
       {/* Header + clean action toolbar */}
       <div className="space-y-3">
         <div>
-          <h3 className="text-lg font-bold text-slate-900">
+          <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
             {loc === 'uk' ? 'База реальних цін та моніторинг' : 'Real Price Database & Monitoring'}
           </h3>
-          <p className="text-sm text-slate-600 mt-0.5 max-w-3xl">
+          <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5 max-w-3xl">
             {loc === 'uk'
               ? 'Отримуйте актуальні ціни парсингом веб-ресурсів (за посиланням або пошуком) чи вводьте вручну з перерахунком на тонну.'
               : 'Collect real fertilizer prices via web resource parsing or manual entry.'}
@@ -1239,8 +1239,8 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
               onClick={() => setPanelMode((prev) => (prev === 'manual' ? 'none' : 'manual'))}
               className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                 panelMode === 'manual'
-                  ? 'bg-emerald-50 text-emerald-800 border-emerald-600'
-                  : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-600'
+                  : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-800 dark:text-slate-100 border-slate-300 dark:border-slate-700'
               }`}
             >
               <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -1255,7 +1255,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
               type="button"
               onClick={handleExportXlsx}
               disabled={filteredPrices.length === 0}
-              className="px-3.5 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap"
+              className="px-3.5 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 disabled:opacity-50 border border-emerald-200 dark:border-emerald-800/70 rounded-lg transition-colors whitespace-nowrap"
             >
               {loc === 'uk' ? 'Експорт XLSX' : 'Export XLSX'}
             </button>
@@ -1263,7 +1263,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
               type="button"
               onClick={handleExportJson}
               disabled={prices.length === 0}
-              className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-300 rounded-lg transition-colors whitespace-nowrap"
+              className="px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors whitespace-nowrap"
               title={loc === 'uk' ? 'Зберегти резервну копію бази цін у JSON' : 'Export prices backup as JSON'}
             >
               {loc === 'uk' ? 'Експорт JSON' : 'Export JSON'}
@@ -1280,7 +1280,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                 <button
                   type="button"
                   onClick={() => importFileInputRef.current?.click()}
-                  className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg transition-colors whitespace-nowrap"
+                  className="px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors whitespace-nowrap"
                   title={loc === 'uk' ? 'Завантажити базу цін із JSON-файлу' : 'Import prices from JSON backup'}
                 >
                   {loc === 'uk' ? 'Імпорт JSON' : 'Import JSON'}
@@ -1293,32 +1293,32 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
 
       {/* KPIs */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
-        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70">
-          <div className="text-xs text-slate-500">{loc === 'uk' ? 'Ціни / Добрив у базі' : 'Priced / Catalog'}</div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">
+        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45">
+          <div className="text-xs text-slate-500 dark:text-slate-400">{loc === 'uk' ? 'Ціни / Добрив у базі' : 'Priced / Catalog'}</div>
+          <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">
             {summary.catalogCoveredCount}
             <span className="text-base font-medium text-slate-400"> / {summary.catalogTotal}</span>
           </div>
           {summary.catalogMissingCount > 0 && (
-            <div className="text-[11px] text-amber-700 mt-0.5">
+            <div className="text-[11px] text-amber-700 dark:text-amber-400 mt-0.5">
               {loc === 'uk' ? `Без ціни: ${summary.catalogMissingCount}` : `Missing: ${summary.catalogMissingCount}`}
             </div>
           )}
         </div>
-        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70">
-          <div className="text-xs text-slate-500">{loc === 'uk' ? 'З веб-ресурсів' : 'Web Parsed'}</div>
-          <div className="text-2xl font-bold text-emerald-700 mt-1">{summary.webParsedCount}</div>
+        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45">
+          <div className="text-xs text-slate-500 dark:text-slate-400">{loc === 'uk' ? 'З веб-ресурсів' : 'Web Parsed'}</div>
+          <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-400 mt-1">{summary.webParsedCount}</div>
         </div>
-        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70">
-          <div className="text-xs text-slate-500">{loc === 'uk' ? 'Введено вручну' : 'Manual Entries'}</div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">{summary.manualCount}</div>
+        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45">
+          <div className="text-xs text-slate-500 dark:text-slate-400">{loc === 'uk' ? 'Введено вручну' : 'Manual Entries'}</div>
+          <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">{summary.manualCount}</div>
         </div>
-        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70">
-          <div className="text-xs text-slate-500">{loc === 'uk' ? 'Зростання / Зниження' : 'Up / Down'}</div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">
-            <span className="text-rose-600">{summary.rising}</span>
+        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45">
+          <div className="text-xs text-slate-500 dark:text-slate-400">{loc === 'uk' ? 'Зростання / Зниження' : 'Up / Down'}</div>
+          <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">
+            <span className="text-rose-600 dark:text-rose-400">{summary.rising}</span>
             <span className="text-slate-400 mx-1.5">/</span>
-            <span className="text-emerald-600">{summary.falling}</span>
+            <span className="text-emerald-600 dark:text-emerald-400">{summary.falling}</span>
           </div>
         </div>
       </div>
@@ -1328,10 +1328,10 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
         <div
           className={`p-3.5 rounded-xl border text-sm flex items-start justify-between gap-3 ${
             parseFeedback.type === 'error'
-              ? 'bg-rose-50 border-rose-200 text-rose-800'
+              ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/70 text-rose-800 dark:text-rose-300'
               : parseFeedback.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-amber-50 border-amber-200 text-amber-900'
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-300'
+                : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-200'
           }`}
         >
           <span>{parseFeedback.text}</span>
@@ -1347,26 +1347,26 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
 
       {/* OPTION 1: Web Resource Parsing Panel */}
       {panelMode === 'parse_web' && (
-        <div ref={parserPanelRef} className="border border-emerald-200 bg-emerald-50/35 rounded-xl p-4 md:p-5 space-y-4 scroll-mt-24">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-emerald-100 pb-3">
+        <div ref={parserPanelRef} className="border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/35 dark:bg-emerald-950/40 rounded-xl p-4 md:p-5 space-y-4 scroll-mt-24">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-emerald-100 dark:border-emerald-800/70 pb-3">
             <div>
-              <h4 className="font-bold text-slate-900">
+              <h4 className="font-bold text-slate-900 dark:text-slate-100">
                 {loc === 'uk' ? 'Парсинг цін з веб-ресурсів' : 'Parse Web Resources'}
               </h4>
-              <p className="text-xs text-slate-600 mt-0.5">
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
                 {loc === 'uk'
                   ? 'Вкажіть пряме посилання на сторінку постачальника або запустіть пошук актуальних пропозицій по ринку.'
                   : 'Provide a supplier page URL or search live market offers.'}
               </p>
             </div>
-            <div className="flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-lg w-fit">
+            <div className="flex items-center gap-1 p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg w-fit">
               <button
                 type="button"
                 onClick={() => setWebSubMode('url')}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
                   webSubMode === 'url'
                     ? 'bg-emerald-600 text-white'
-                    : 'text-slate-600 hover:text-slate-900'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 {loc === 'uk' ? 'За посиланням (URL)' : 'By URL'}
@@ -1377,7 +1377,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                 className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
                   webSubMode === 'search'
                     ? 'bg-emerald-600 text-white'
-                    : 'text-slate-600 hover:text-slate-900'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 {loc === 'uk' ? 'Пошук в інтернеті' : 'Web Search'}
@@ -1394,7 +1394,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                   value={parseUrlInput}
                   onChange={(e) => setParseUrlInput(e.target.value)}
                   placeholder="https://bigl.ua/ua/p2657510960-ammiachnaya-selitra-nitrat або URL прайсу"
-                  className="flex-1 px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
+                  className="flex-1 px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
                 />
                 <button
                   type="submit"
@@ -1410,7 +1410,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                       : 'Parse URL'}
                 </button>
               </div>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 {loc === 'uk'
                   ? 'Підтримуються картки товарів та пошук (bigl.ua, epicentrk.ua, інтернет-магазини з JSON-LD/OpenGraph і табличні прайси з автоматичним перерахунком у ₴/т).'
                   : 'Supports both individual product pages and multi-row supplier price lists.'}
@@ -1419,7 +1419,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
           ) : (
             <form onSubmit={handleSearchWebSubmit} className="space-y-3">
               {activeSearchBanner && (
-                <div className="px-3 py-2 rounded-lg bg-white border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between gap-2">
+                <div className="px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/70 text-xs text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2">
                   <span>
                     <strong className="font-semibold">
                       {loc === 'uk' ? 'Цільовий парсинг за назвою:' : 'Targeted parsing:'}
@@ -1429,14 +1429,14 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveSearchBanner(null)}
-                    className="text-emerald-600 hover:text-emerald-900 font-semibold"
+                    className="text-emerald-600 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-200 font-semibold"
                   >
                     ✕
                   </button>
                 </div>
               )}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-700">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                   {loc === 'uk'
                     ? `Оберіть добрива для пошуку цін (${selectedSearchIds.length}/${MAX_WEB_SEARCH_ITEMS}):`
                     : `Select fertilizers to search (${selectedSearchIds.length}/${MAX_WEB_SEARCH_ITEMS}):`}
@@ -1473,20 +1473,20 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                         POPULAR_SEARCH_IDS.filter((id) => catalog.some((c) => c.id === id))
                       )
                     }
-                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-900"
+                    className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-200"
                   >
                     {loc === 'uk' ? 'Популярні (6)' : 'Popular (6)'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setSelectedSearchIds([])}
-                    className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+                    className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100"
                   >
                     {loc === 'uk' ? 'Очистити' : 'Clear'}
                   </button>
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto p-2.5 bg-white border border-slate-200 rounded-lg">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg">
                 {searchSelectOptions.map((c) => {
                   const checked = selectedSearchIds.includes(c.id);
                   const disabled = !checked && selectedSearchIds.length >= MAX_WEB_SEARCH_ITEMS;
@@ -1495,10 +1495,10 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                       key={c.id}
                       className={`flex items-center gap-2 px-2 py-1.5 rounded text-xs cursor-pointer ${
                         checked
-                          ? 'bg-emerald-50 text-emerald-900 font-semibold'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 font-semibold'
                           : disabled
                             ? 'opacity-40 cursor-not-allowed text-slate-400'
-                            : 'hover:bg-slate-50 text-slate-700'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-200'
                       }`}
                     >
                       <input
@@ -1506,7 +1506,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                         checked={checked}
                         disabled={disabled}
                         onChange={() => toggleSearchId(c.id)}
-                        className="rounded border-slate-300 text-emerald-600"
+                        className="rounded border-slate-300 dark:border-slate-700 text-emerald-600 dark:text-emerald-400"
                       />
                       <span className="truncate">{c.name}</span>
                     </label>
@@ -1519,7 +1519,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                   value={searchRegion}
                   onChange={(e) => setSearchRegion(e.target.value)}
                   placeholder="Україна"
-                  className="sm:w-56 px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-sm"
+                  className="sm:w-56 px-3.5 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm"
                 />
                 <button
                   type="submit"
@@ -1540,9 +1540,9 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
 
           {/* Review Extracted Real Offers */}
           {parsedDrafts.length > 0 && (
-            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden space-y-3 p-4">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden space-y-3 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h5 className="text-sm font-bold text-slate-900">
+                <h5 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   {loc === 'uk' ? 'Знайдені цінові пропозиції (перевірка перед збереженням)' : 'Extracted Offers'}
                 </h5>
                 <button
@@ -1554,9 +1554,9 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                 </button>
               </div>
 
-              <div className="overflow-x-auto border border-slate-200 rounded-lg">
+              <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-lg">
                 <table className="min-w-full text-xs">
-                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                     <tr>
                       <th className="py-2.5 px-3 text-left font-semibold">{loc === 'uk' ? 'Товар на сайті / Зіставлення з каталогом' : 'Product / Match'}</th>
                       <th className="py-2.5 px-3 text-left font-semibold">{loc === 'uk' ? 'Постачальник і джерело' : 'Supplier & Source'}</th>
@@ -1565,14 +1565,14 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                       <th className="py-2.5 px-3 text-right font-semibold">{loc === 'uk' ? 'Дія' : 'Action'}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 tabular-nums">
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
                     {parsedDrafts.map((draft) => {
                       const safeHref = getSafeExternalUrl(draft.sourceUrl);
                       const sym = CURRENCY_SYMBOLS[draft.currency];
                       return (
-                        <tr key={draft.draftId} className={draft.saved ? 'bg-emerald-50/50' : ''}>
+                        <tr key={draft.draftId} className={draft.saved ? 'bg-emerald-50/50 dark:bg-emerald-950/40' : ''}>
                           <td className="py-2.5 px-3 space-y-1">
-                            <div className="font-semibold text-slate-900">{draft.productName}</div>
+                            <div className="font-semibold text-slate-900 dark:text-slate-100">{draft.productName}</div>
                             <select
                               value={draft.selectedFertId}
                               onChange={(e) =>
@@ -1582,7 +1582,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                                   )
                                 )
                               }
-                              className="w-full max-w-xs px-2 py-1 bg-slate-50 border border-slate-300 rounded text-xs"
+                              className="w-full max-w-xs px-2 py-1 bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded text-xs"
                             >
                               {searchSelectOptions.map((c) => (
                                 <option key={c.id} value={c.id}>
@@ -1592,20 +1592,20 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                             </select>
                           </td>
                           <td className="py-2.5 px-3">
-                            <div className="font-medium text-slate-800">{draft.supplier}</div>
+                            <div className="font-medium text-slate-800 dark:text-slate-100">{draft.supplier}</div>
                             {safeHref && (
                               <a
                                 href={safeHref}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-[11px] text-emerald-700 hover:underline mt-0.5"
+                                className="inline-flex items-center gap-1 text-[11px] text-emerald-700 dark:text-emerald-400 hover:underline mt-0.5"
                               >
                                 <span>{getDomainLabel(safeHref)}</span>
                                 <span>↗</span>
                               </a>
                             )}
                           </td>
-                          <td className="py-2.5 px-3 text-right text-slate-600 whitespace-nowrap">
+                          <td className="py-2.5 px-3 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap">
                             {draft.rawPrice.toLocaleString('uk-UA')} {sym} / {draft.unitLabel}
                           </td>
                           <td className="py-2.5 px-3 text-right whitespace-nowrap">
@@ -1622,14 +1622,14 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                                     )
                                   )
                                 }
-                                className="w-24 px-2 py-1 text-right font-bold bg-white border border-slate-300 rounded"
+                                className="w-24 px-2 py-1 text-right font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded"
                               />
-                              <span className="text-slate-500">{sym}/т</span>
+                              <span className="text-slate-500 dark:text-slate-400">{sym}/т</span>
                             </div>
                           </td>
                           <td className="py-2.5 px-3 text-right whitespace-nowrap">
                             {draft.saved ? (
-                              <span className="text-xs font-semibold text-emerald-700">✓ Збережено</span>
+                              <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">✓ Збережено</span>
                             ) : (
                               <button
                                 type="button"
@@ -1648,8 +1648,8 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
               </div>
 
               {webSources.length > 0 && (
-                <div className="text-xs text-slate-600 pt-1">
-                  <span className="font-semibold text-slate-700 mr-2">
+                <div className="text-xs text-slate-600 dark:text-slate-300 pt-1">
+                  <span className="font-semibold text-slate-700 dark:text-slate-200 mr-2">
                     {loc === 'uk' ? 'Використані веб-джерела:' : 'Web sources:'}
                   </span>
                   <span className="inline-flex flex-wrap gap-x-3 gap-y-1">
@@ -1662,7 +1662,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                           href={safe}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-emerald-700 hover:underline"
+                          className="text-emerald-700 dark:text-emerald-400 hover:underline"
                         >
                           {s.title || getDomainLabel(safe)} ↗
                         </a>
@@ -1678,30 +1678,30 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
 
       {/* OPTION 2: Manual Price Entry Panel */}
       {panelMode === 'manual' && (
-        <form ref={manualPanelRef} onSubmit={handleManualSubmit} className="p-4 md:p-5 border border-slate-300 bg-slate-50/70 rounded-xl space-y-4 scroll-mt-24">
-          <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+        <form ref={manualPanelRef} onSubmit={handleManualSubmit} className="p-4 md:p-5 border border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/45 rounded-xl space-y-4 scroll-mt-24">
+          <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
             <div>
-              <h4 className="font-bold text-slate-900">
+              <h4 className="font-bold text-slate-900 dark:text-slate-100">
                 {loc === 'uk' ? 'Введення ціни вручну' : 'Manual Price Entry'}
               </h4>
-              <p className="text-xs text-slate-600 mt-0.5">
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
                 {loc === 'uk'
                   ? 'Вкажіть ціну з комерційної пропозиції постачальника за тонну, мішок або 1 кг.'
                   : 'Enter a supplier quote manually per ton, bag, or kg.'}
               </p>
             </div>
-            <button type="button" onClick={() => setPanelMode('none')} className="text-xs text-slate-500 hover:text-slate-800">
+            <button type="button" onClick={() => setPanelMode('none')} className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100">
               {loc === 'uk' ? 'Закрити' : 'Close'}
             </button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <label className="block text-xs font-medium text-slate-700 lg:col-span-2">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200 lg:col-span-2">
               <span className="block mb-1">{loc === 'uk' ? 'Добриво з бази *' : 'Fertilizer *'}</span>
               <select
                 value={manualFertId}
                 onChange={(e) => setManualFertId(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm"
               >
                 {searchSelectOptions.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -1710,7 +1710,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                 ))}
               </select>
             </label>
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               <span className="block mb-1">{loc === 'uk' ? 'Постачальник *' : 'Supplier *'}</span>
               <input
                 type="text"
@@ -1718,23 +1718,23 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                 value={manualSupplier}
                 onChange={(e) => setManualSupplier(e.target.value)}
                 placeholder="АгроХімСервіс / дистрибʼютор"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm"
               />
             </label>
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               <span className="block mb-1">{loc === 'uk' ? 'Дата прайсу *' : 'Date *'}</span>
               <input
                 type="date"
                 required
                 value={manualDate}
                 onChange={(e) => setManualDate(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm"
               />
             </label>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               <span className="block mb-1">{loc === 'uk' ? 'Ціна *' : 'Amount *'}</span>
               <div className="flex gap-1.5">
                 <input
@@ -1745,12 +1745,12 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                   value={manualRawPrice}
                   onChange={(e) => setManualRawPrice(e.target.value)}
                   placeholder="21500"
-                  className="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm tabular-nums"
+                  className="flex-1 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm tabular-nums"
                 />
                 <select
                   value={manualCurrency}
                   onChange={(e) => setManualCurrency(e.target.value as CurrencyCode)}
-                  className="px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-sm"
+                  className="px-2.5 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm"
                 >
                   <option value="UAH">UAH (₴)</option>
                   <option value="USD">USD ($)</option>
@@ -1759,12 +1759,12 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
               </div>
             </label>
 
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               <span className="block mb-1">{loc === 'uk' ? 'Одиниця / фасування' : 'Unit / Package'}</span>
               <select
                 value={manualUnit}
                 onChange={(e) => setManualUnit(e.target.value as PackagingUnitKey)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm"
               >
                 {PACKAGING_UNITS.map((u) => (
                   <option key={u.key} value={u.key}>
@@ -1775,7 +1775,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
             </label>
 
             {manualUnit === 'custom' && (
-              <label className="block text-xs font-medium text-slate-700">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                 <span className="block mb-1">{loc === 'uk' ? 'Вага упаковки (кг) *' : 'Package weight (kg) *'}</span>
                 <input
                   type="number"
@@ -1784,14 +1784,14 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                   required
                   value={manualCustomWeight}
                   onChange={(e) => setManualCustomWeight(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm tabular-nums"
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm tabular-nums"
                 />
               </label>
             )}
 
-            <div className="p-2.5 bg-white border border-slate-200 rounded-lg text-xs tabular-nums">
-              <span className="text-slate-500 block">{loc === 'uk' ? 'Перерахунок на 1 тонну:' : 'Converted per ton:'}</span>
-              <span className="font-bold text-emerald-700 text-sm">
+            <div className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs tabular-nums">
+              <span className="text-slate-500 dark:text-slate-400 block">{loc === 'uk' ? 'Перерахунок на 1 тонну:' : 'Converted per ton:'}</span>
+              <span className="font-bold text-emerald-700 dark:text-emerald-400 text-sm">
                 {manualConversion.perTon
                   ? `${manualConversion.perTon.toLocaleString('uk-UA')} ${CURRENCY_SYMBOLS[manualCurrency]} / т`
                   : '—'}
@@ -1799,19 +1799,19 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
             </div>
           </div>
 
-          <label className="block text-xs font-medium text-slate-700">
+          <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
             <span className="block mb-1">{loc === 'uk' ? 'Умови поставки / Примітка' : 'Delivery terms / Notes'}</span>
             <input
               type="text"
               value={manualNotes}
               onChange={(e) => setManualNotes(e.target.value)}
               placeholder="FCA склад / доставка, біг-бег або мішок"
-              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
+              className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm"
             />
           </label>
 
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setPanelMode('none')} className="px-4 py-2 text-sm bg-white border border-slate-300 rounded-lg hover:bg-slate-50">
+            <button type="button" onClick={() => setPanelMode('none')} className="px-4 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70">
               {loc === 'uk' ? 'Скасувати' : 'Cancel'}
             </button>
             <button type="submit" className="px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors">
@@ -1828,12 +1828,12 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={loc === 'uk' ? 'Пошук добрива, постачальника або домену...' : 'Search fertilizer, supplier, or URL...'}
-          className="lg:col-span-5 w-full min-w-0 px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
+          className="lg:col-span-5 w-full min-w-0 px-3.5 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-emerald-600"
         />
         <select
           value={sourceFilter}
           onChange={(e) => setSourceFilter(e.target.value as 'all' | PriceSourceType | 'missing')}
-          className="lg:col-span-2 w-full min-w-0 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
+          className="lg:col-span-2 w-full min-w-0 px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-emerald-600"
         >
           <option value="all">{loc === 'uk' ? 'Усі добрива бази' : 'All fertilizers'}</option>
           <option value="missing">{loc === 'uk' ? 'Ще без ціни' : 'Missing price'}</option>
@@ -1843,7 +1843,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
         <select
           value={supplierFilter}
           onChange={(e) => setSupplierFilter(e.target.value)}
-          className="lg:col-span-2 w-full min-w-0 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
+          className="lg:col-span-2 w-full min-w-0 px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-emerald-600"
         >
           <option value="all">{loc === 'uk' ? 'Усі постачальники' : 'All suppliers'}</option>
           {suppliers.map((s) => (
@@ -1855,7 +1855,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
         <select
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-          className="lg:col-span-3 w-full min-w-0 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
+          className="lg:col-span-3 w-full min-w-0 px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-emerald-600"
         >
           <option value="name">{loc === 'uk' ? 'За назвою' : 'By Name'}</option>
           <option value="price_asc">{loc === 'uk' ? 'Ціна: від нижчої' : 'Price: Low to High'}</option>
@@ -1866,9 +1866,9 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
 
       {/* Main split: Non-overlapping responsive grid with sticky monitoring sidebar on desktop */}
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_370px] 2xl:grid-cols-[minmax(0,1fr)_410px] gap-6 items-start">
-        <div className="min-w-0 w-full overflow-x-auto border border-slate-200 rounded-xl bg-white">
+        <div className="min-w-0 w-full overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900">
           <table className="w-full text-sm border-collapse">
-            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+            <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
               <tr>
                 <th className="py-3 px-4 text-left font-semibold">{loc === 'uk' ? 'Добриво / Джерело' : 'Fertilizer / Source'}</th>
                 <th className="py-3 px-3 text-right font-semibold whitespace-nowrap">{loc === 'uk' ? 'Ціна / т' : 'Price / t'}</th>
@@ -1877,10 +1877,10 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                 <th className="py-3 px-3 text-right font-semibold whitespace-nowrap">{loc === 'uk' ? 'Дії' : 'Actions'}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 tabular-nums">
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
               {tableRows.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-10 text-center text-slate-500">
+                  <td colSpan={5} className="py-10 text-center text-slate-500 dark:text-slate-400">
                     {loc === 'uk' ? 'За фільтром позицій не знайдено.' : 'No matching items found.'}
                   </td>
                 </tr>
@@ -1906,13 +1906,13 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                         key={`missing-${fert.id}`}
                         onClick={() => setSelectedMissingFertId(fert.id)}
                         className={`cursor-pointer transition-colors ${
-                          isSelectedMissing ? 'bg-amber-50/70' : 'bg-slate-50/40 hover:bg-slate-50'
+                          isSelectedMissing ? 'bg-amber-50/70 dark:bg-amber-950/40' : 'bg-slate-50/40 dark:bg-slate-800/45 hover:bg-slate-50 dark:hover:bg-slate-800/70'
                         }`}
                       >
                         <td className="py-3 px-4 min-w-[180px]">
-                          <div className="font-semibold text-slate-800 break-words">{fert.name}</div>
-                          <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <span className="text-amber-700 font-medium">
+                          <div className="font-semibold text-slate-800 dark:text-slate-100 break-words">{fert.name}</div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className="text-amber-700 dark:text-amber-400 font-medium">
                               {loc === 'uk' ? 'Ціна ще не задана' : 'Price not set'}
                             </span>
                             {formulaParts.length > 0 && (
@@ -1922,8 +1922,8 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                         </td>
                         <td colSpan={4} className="py-3 px-3 text-right" onClick={(e) => e.stopPropagation()}>
                           {isConfirmingMissingDelete ? (
-                            <div className="inline-flex flex-wrap items-center justify-end gap-2 bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-lg text-xs">
-                              <span className="font-semibold text-rose-900">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-2 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 px-3 py-1.5 rounded-lg text-xs">
+                              <span className="font-semibold text-rose-900 dark:text-rose-200">
                                 {loc === 'uk' ? 'Видалити добриво з бази?' : 'Delete fertilizer?'}
                               </span>
                               <button
@@ -1936,7 +1936,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteKey(null)}
-                                className="px-2 py-1 font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded transition-colors whitespace-nowrap"
+                                className="px-2 py-1 font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded transition-colors whitespace-nowrap"
                               >
                                 {loc === 'uk' ? 'Ні' : 'Cancel'}
                               </button>
@@ -1951,7 +1951,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                               >
                                 {isSearchingThis ? (
                                   <>
-                                    <span className="w-3 h-3 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                                    <span className="w-3 h-3 border-2 border-white/40 border-t-white dark:border-t-slate-900 rounded-full animate-spin" />
                                     <span>{loc === 'uk' ? 'Пошук...' : 'Searching...'}</span>
                                   </>
                                 ) : (
@@ -1961,7 +1961,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleManualEntryForCatalogItem(fert)}
-                                className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors whitespace-nowrap"
+                                className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors whitespace-nowrap"
                               >
                                 {loc === 'uk' ? 'Вручну' : 'Manual'}
                               </button>
@@ -1969,7 +1969,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteKey(missingDeleteKey)}
-                                  className="px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg transition-colors whitespace-nowrap"
+                                  className="px-2.5 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded-lg transition-colors whitespace-nowrap"
                                 >
                                   {loc === 'uk' ? 'Видалити' : 'Delete'}
                                 </button>
@@ -1999,15 +1999,15 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                         onClick={() => handleSelectRow(item)}
                         className={`cursor-pointer transition-colors ${
                           isEditingThis
-                            ? 'bg-emerald-50/90'
+                            ? 'bg-emerald-50/90 dark:bg-emerald-950/40'
                             : isSelected
-                              ? 'bg-emerald-50/70'
-                              : 'hover:bg-slate-50'
+                              ? 'bg-emerald-50/70 dark:bg-emerald-950/40'
+                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/70'
                         }`}
                       >
                         <td className="py-3 px-4 min-w-[180px]">
-                          <div className="font-semibold text-slate-900 break-words">{getDisplayFertilizerName(item.fertilizerId)}</div>
-                          <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <div className="font-semibold text-slate-900 dark:text-slate-100 break-words">{getDisplayFertilizerName(item.fertilizerId)}</div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <span className="truncate max-w-[200px]">{item.supplier}</span>
                             <span>· {item.updatedAt}</span>
                             {isWeb ? (
@@ -2017,31 +2017,31 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   onClick={(e) => e.stopPropagation()}
-                                  className="text-emerald-700 hover:underline font-medium"
+                                  className="text-emerald-700 dark:text-emerald-400 hover:underline font-medium"
                                 >
                                   Веб: {getDomainLabel(safeSourceUrl)} ↗
                                 </a>
                               ) : (
-                                <span className="text-emerald-700 font-medium">Веб-парсинг</span>
+                                <span className="text-emerald-700 dark:text-emerald-400 font-medium">Веб-парсинг</span>
                               )
                             ) : (
-                              <span className="text-slate-600 font-medium">Вручну</span>
+                              <span className="text-slate-600 dark:text-slate-300 font-medium">Вручну</span>
                             )}
                           </div>
                         </td>
-                        <td className="py-3 px-3 text-right font-bold text-slate-900 whitespace-nowrap">
+                        <td className="py-3 px-3 text-right font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                           <div>{item.currentPricePerTon.toLocaleString('uk-UA')} {symbol}</div>
                           {item.packagingInfo && (
-                            <div className="text-[11px] font-normal text-slate-500 truncate max-w-[150px] ml-auto">{item.packagingInfo}</div>
+                            <div className="text-[11px] font-normal text-slate-500 dark:text-slate-400 truncate max-w-[150px] ml-auto">{item.packagingInfo}</div>
                           )}
                         </td>
                         <td className="py-3 px-3 text-right whitespace-nowrap hidden md:table-cell">
                           {aiCost ? (
                             <div>
-                              <div className="font-semibold text-emerald-700">
+                              <div className="font-semibold text-emerald-700 dark:text-emerald-400">
                                 {aiCost.costPerKg.toFixed(1)} {symbol}
                               </div>
-                              <div className="text-[11px] text-slate-500">за 1 кг {aiCost.label}</div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400">за 1 кг {aiCost.label}</div>
                             </div>
                           ) : (
                             <span className="text-slate-400">—</span>
@@ -2052,10 +2052,10 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                             <span
                               className={`text-xs font-semibold ${
                                 delta.diff > 0
-                                  ? 'text-rose-700'
+                                  ? 'text-rose-700 dark:text-rose-400'
                                   : delta.diff < 0
-                                    ? 'text-emerald-700'
-                                    : 'text-slate-500'
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : 'text-slate-500 dark:text-slate-400'
                               }`}
                             >
                               {delta.diff > 0 ? '▲ +' : delta.diff < 0 ? '▼ ' : ''}
@@ -2077,7 +2077,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                               className={`px-2 py-1 text-xs font-semibold rounded transition-colors ${
                                 isEditingThis
                                   ? 'bg-emerald-600 text-white'
-                                  : 'text-emerald-700 hover:bg-emerald-50'
+                                  : 'text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/60'
                               }`}
                             >
                               {isEditingThis
@@ -2094,7 +2094,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                                 disabled={refreshingRowId === item.id}
                                 onClick={() => handleRefreshItemFromUrl(item)}
                                 title={loc === 'uk' ? 'Оновити ціну парсингом з URL' : 'Refresh from URL'}
-                                className="px-1.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 rounded disabled:opacity-50"
+                                className="px-1.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 rounded disabled:opacity-50"
                               >
                                 {refreshingRowId === item.id ? '...' : '↻'}
                               </button>
@@ -2108,7 +2108,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                               className={`px-2 py-1 text-xs font-semibold rounded transition-colors ${
                                 isConfirmingPriceDelete
                                   ? 'bg-rose-600 text-white'
-                                  : 'text-rose-600 hover:bg-rose-50'
+                                  : 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60'
                               }`}
                             >
                               {loc === 'uk' ? 'Видалити' : 'Delete'}
@@ -2117,10 +2117,10 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                         </td>
                       </tr>
                       {isConfirmingPriceDelete && (
-                        <tr className="bg-rose-50/70" onClick={(e) => e.stopPropagation()}>
-                          <td colSpan={5} className="px-4 py-2.5 border-t border-rose-200/80">
+                        <tr className="bg-rose-50/70 dark:bg-rose-950/40" onClick={(e) => e.stopPropagation()}>
+                          <td colSpan={5} className="px-4 py-2.5 border-t border-rose-200/80 dark:border-rose-800/70">
                             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                              <span className="font-semibold text-rose-900">
+                              <span className="font-semibold text-rose-900 dark:text-rose-200">
                                 {loc === 'uk'
                                   ? `Що видалити для «${getDisplayFertilizerName(item.fertilizerId)}»?`
                                   : `Delete "${getDisplayFertilizerName(item.fertilizerId)}"?`}
@@ -2129,7 +2129,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleConfirmDeletePriceOnly(item)}
-                                  className="px-3 py-1.5 font-semibold text-rose-700 bg-white hover:bg-rose-100 border border-rose-300 rounded-md transition-colors whitespace-nowrap"
+                                  className="px-3 py-1.5 font-semibold text-rose-700 dark:text-rose-400 bg-white dark:bg-slate-900 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-300 dark:border-rose-700/80 rounded-md transition-colors whitespace-nowrap"
                                 >
                                   {loc === 'uk' ? 'Лише ціну' : 'Price only'}
                                 </button>
@@ -2145,7 +2145,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteKey(null)}
-                                  className="px-2.5 py-1.5 font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap"
+                                  className="px-2.5 py-1.5 font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70 border border-slate-300 dark:border-slate-700 rounded-md transition-colors whitespace-nowrap"
                                 >
                                   {loc === 'uk' ? 'Скасувати' : 'Cancel'}
                                 </button>
@@ -2155,8 +2155,8 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                         </tr>
                       )}
                       {isEditingThis && (
-                        <tr className="bg-emerald-50/50" onClick={(e) => e.stopPropagation()}>
-                          <td colSpan={5} className="p-3.5 md:p-4 border-t border-emerald-200/80">
+                        <tr className="bg-emerald-50/50 dark:bg-emerald-950/40" onClick={(e) => e.stopPropagation()}>
+                          <td colSpan={5} className="p-3.5 md:p-4 border-t border-emerald-200/80 dark:border-emerald-800/70">
                             <form
                               onSubmit={(e) => handleSaveInlineEdit(e, item)}
                               onKeyDown={(e) => {
@@ -2168,12 +2168,12 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                               className="space-y-3"
                             >
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div className="text-xs font-bold text-emerald-900">
+                                <div className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
                                   {loc === 'uk' ? 'Редагування ціни:' : 'Edit price:'}{' '}
-                                  <span className="text-slate-900">{getDisplayFertilizerName(item.fertilizerId)}</span>
+                                  <span className="text-slate-900 dark:text-slate-100">{getDisplayFertilizerName(item.fertilizerId)}</span>
                                 </div>
                                 {editConversion.perTon && editUnit !== 'ton' && (
-                                  <div className="text-xs font-semibold text-emerald-700 tabular-nums">
+                                  <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
                                     {loc === 'uk' ? 'Перерахунок за 1 т:' : 'Per 1 t:'}{' '}
                                     {editConversion.perTon.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[editCurrency]}
                                   </div>
@@ -2181,7 +2181,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                               </div>
 
                               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
-                                <label className="block text-[11px] font-medium text-slate-700 lg:col-span-2">
+                                <label className="block text-[11px] font-medium text-slate-700 dark:text-slate-200 lg:col-span-2">
                                   <span className="block mb-1">{loc === 'uk' ? 'Нова ціна *' : 'New Price *'}</span>
                                   <div className="flex gap-1.5">
                                     <input
@@ -2193,12 +2193,12 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                                       autoFocus
                                       value={editPriceVal}
                                       onChange={(e) => setEditPriceVal(e.target.value)}
-                                      className="flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                      className="flex-1 min-w-0 px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                     />
                                     <select
                                       value={editCurrency}
                                       onChange={(e) => setEditCurrency(e.target.value as CurrencyCode)}
-                                      className="px-2 py-1.5 bg-white border border-slate-300 rounded-md text-xs font-semibold focus:outline-none focus:border-emerald-600"
+                                      className="px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-xs font-semibold focus:outline-none focus:border-emerald-600"
                                     >
                                       <option value="UAH">UAH (₴)</option>
                                       <option value="USD">USD ($)</option>
@@ -2207,12 +2207,12 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                                   </div>
                                 </label>
 
-                                <label className="block text-[11px] font-medium text-slate-700 lg:col-span-2">
+                                <label className="block text-[11px] font-medium text-slate-700 dark:text-slate-200 lg:col-span-2">
                                   <span className="block mb-1">{loc === 'uk' ? 'Одиниця виміру' : 'Unit'}</span>
                                   <select
                                     value={editUnit}
                                     onChange={(e) => setEditUnit(e.target.value as PackagingUnitKey)}
-                                    className="w-full min-w-0 px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs focus:outline-none focus:border-emerald-600"
+                                    className="w-full min-w-0 px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-xs focus:outline-none focus:border-emerald-600"
                                   >
                                     {PACKAGING_UNITS.map((u) => (
                                       <option key={u.key} value={u.key}>
@@ -2222,31 +2222,31 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                                   </select>
                                 </label>
 
-                                <label className="block text-[11px] font-medium text-slate-700">
+                                <label className="block text-[11px] font-medium text-slate-700 dark:text-slate-200">
                                   <span className="block mb-1">{loc === 'uk' ? 'Дата' : 'Date'}</span>
                                   <input
                                     type="date"
                                     required
                                     value={editDate}
                                     onChange={(e) => setEditDate(e.target.value)}
-                                    className="w-full min-w-0 px-2 py-1.5 bg-white border border-slate-300 rounded-md text-xs focus:outline-none focus:border-emerald-600"
+                                    className="w-full min-w-0 px-2 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-xs focus:outline-none focus:border-emerald-600"
                                   />
                                 </label>
 
-                                <label className="block text-[11px] font-medium text-slate-700">
+                                <label className="block text-[11px] font-medium text-slate-700 dark:text-slate-200">
                                   <span className="block mb-1">{loc === 'uk' ? 'Постачальник' : 'Supplier'}</span>
                                   <input
                                     type="text"
                                     value={editSupplier}
                                     onChange={(e) => setEditSupplier(e.target.value)}
-                                    className="w-full min-w-0 px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs focus:outline-none focus:border-emerald-600"
+                                    className="w-full min-w-0 px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-xs focus:outline-none focus:border-emerald-600"
                                   />
                                 </label>
                               </div>
 
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
                                 {editUnit === 'custom' && (
-                                  <label className="block text-[11px] font-medium text-slate-700">
+                                  <label className="block text-[11px] font-medium text-slate-700 dark:text-slate-200">
                                     <span className="block mb-1">{loc === 'uk' ? 'Вага упаковки, кг' : 'Pack weight, kg'}</span>
                                     <input
                                       type="number"
@@ -2255,13 +2255,13 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                                       required
                                       value={editCustomWeight}
                                       onChange={(e) => setEditCustomWeight(e.target.value)}
-                                      className="w-full min-w-0 px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs tabular-nums focus:outline-none focus:border-emerald-600"
+                                      className="w-full min-w-0 px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-xs tabular-nums focus:outline-none focus:border-emerald-600"
                                     />
                                   </label>
                                 )}
 
                                 <label
-                                  className={`block text-[11px] font-medium text-slate-700 ${
+                                  className={`block text-[11px] font-medium text-slate-700 dark:text-slate-200 ${
                                     editUnit === 'custom' ? 'sm:col-span-1' : 'sm:col-span-2'
                                   }`}
                                 >
@@ -2271,7 +2271,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                                     value={editNotes}
                                     onChange={(e) => setEditNotes(e.target.value)}
                                     placeholder={loc === 'uk' ? 'Наприклад: самовивіз, ПДВ, біг-бег...' : 'Optional notes...'}
-                                    className="w-full min-w-0 px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-xs focus:outline-none focus:border-emerald-600"
+                                    className="w-full min-w-0 px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-xs focus:outline-none focus:border-emerald-600"
                                   />
                                 </label>
 
@@ -2279,7 +2279,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                                   <button
                                     type="button"
                                     onClick={cancelEditingPrice}
-                                    className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
+                                    className="px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/70"
                                   >
                                     {loc === 'uk' ? 'Скасувати' : 'Cancel'}
                                   </button>
@@ -2304,17 +2304,17 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
         </div>
 
         {/* Right: Sticky Monitoring, Trend Chart & Two Update Modes */}
-        <aside className="min-w-0 w-full xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto border border-slate-200 rounded-xl p-4 md:p-5 bg-slate-50/80 space-y-4">
+        <aside className="min-w-0 w-full xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-xl p-4 md:p-5 bg-slate-50/80 dark:bg-slate-800/45 space-y-4">
           {selectedItem ? (
             <>
               <div className="min-w-0">
-                <div className="text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2">
                   <span>{loc === 'uk' ? 'Моніторинг ціни' : 'Price Monitoring'}</span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => startEditingPrice(selectedItem)}
-                      className="px-2 py-0.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded transition-colors whitespace-nowrap"
+                      className="px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/70 rounded transition-colors whitespace-nowrap"
                     >
                       {loc === 'uk' ? 'Змінити' : 'Edit'}
                     </button>
@@ -2326,17 +2326,17 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                             prev === `panel:${selectedItem.fertilizerId}` ? null : `panel:${selectedItem.fertilizerId}`
                           )
                         }
-                        className="px-2 py-0.5 text-[11px] font-semibold text-rose-600 bg-white hover:bg-rose-50 border border-rose-200 rounded transition-colors whitespace-nowrap"
+                        className="px-2 py-0.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400 bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-rose-200 dark:border-rose-800/70 rounded transition-colors whitespace-nowrap"
                       >
                         {loc === 'uk' ? 'Видалити' : 'Delete'}
                       </button>
                     )}
                   </div>
                 </div>
-                <h4 className="text-base font-bold text-slate-900 mt-1 break-words">
+                <h4 className="text-base font-bold text-slate-900 dark:text-slate-100 mt-1 break-words">
                   {getDisplayFertilizerName(selectedItem.fertilizerId)}
                 </h4>
-                <p className="text-xs text-slate-600 mt-0.5 break-words">
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 break-words">
                   {selectedItem.supplier}
                   {' · '}
                   {selectedItem.sourceType === 'web_parsed'
@@ -2349,8 +2349,8 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                   {selectedItem.notes ? ` · ${selectedItem.notes}` : ''}
                 </p>
                 {confirmDeleteKey === `panel:${selectedItem.fertilizerId}` && (
-                  <div className="mt-2.5 p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-xs space-y-2">
-                    <div className="font-semibold text-rose-900">
+                  <div className="mt-2.5 p-2.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 rounded-lg text-xs space-y-2">
+                    <div className="font-semibold text-rose-900 dark:text-rose-200">
                       {loc === 'uk'
                         ? 'Видалити це добриво та його ціни з бази?'
                         : 'Delete this fertilizer and its prices?'}
@@ -2366,14 +2366,14 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                       <button
                         type="button"
                         onClick={() => handleConfirmDeletePriceOnly(selectedItem)}
-                        className="px-2.5 py-1 font-semibold text-rose-700 bg-white border border-rose-300 hover:bg-rose-100 rounded transition-colors"
+                        className="px-2.5 py-1 font-semibold text-rose-700 dark:text-rose-400 bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-700/80 hover:bg-rose-100 dark:hover:bg-rose-900/60 rounded transition-colors"
                       >
                         {loc === 'uk' ? 'Лише ціну' : 'Price only'}
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteKey(null)}
-                        className="px-2 py-1 font-semibold text-slate-600 bg-white border border-slate-300 hover:bg-slate-50 rounded transition-colors"
+                        className="px-2 py-1 font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded transition-colors"
                       >
                         {loc === 'uk' ? 'Ні' : 'Cancel'}
                       </button>
@@ -2385,7 +2385,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                     href={getSafeExternalUrl(selectedItem.sourceUrl)!}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs text-emerald-700 hover:underline mt-1 break-all"
+                    className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400 hover:underline mt-1 break-all"
                   >
                     <span>{selectedItem.sourceUrl}</span>
                     <span>↗</span>
@@ -2395,8 +2395,8 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
 
               {/* SVG Trend Chart */}
               {chartData && (
-                <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2 overflow-hidden">
-                  <div className="flex justify-between text-[11px] text-slate-500 tabular-nums">
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 space-y-2 overflow-hidden">
+                  <div className="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                     <span>
                       Min: {chartData.min.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[selectedItem.currency]}
                     </span>
@@ -2415,12 +2415,12 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                     />
                     {chartData.points.map((pt, idx) => (
                       <g key={idx}>
-                        <circle cx={pt.x} cy={pt.y} r="4.5" fill="#ffffff" stroke="#059669" strokeWidth="2.5" />
+                        <circle cx={pt.x} cy={pt.y} r="4.5" className="fill-white dark:fill-slate-900" stroke="#059669" strokeWidth="2.5" />
                         <text
                           x={pt.x}
                           y={pt.y - 10}
                           textAnchor="middle"
-                          className="fill-slate-700 text-[10px] font-semibold"
+                          className="fill-slate-700 dark:fill-slate-200 text-[10px] font-semibold"
                         >
                           {pt.price.toLocaleString('uk-UA')}
                         </text>
@@ -2428,7 +2428,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                           x={pt.x}
                           y={chartData.height - 4}
                           textAnchor="middle"
-                          className="fill-slate-400 text-[9px]"
+                          className="fill-slate-400 dark:fill-slate-400 text-[9px]"
                         >
                           {pt.date.slice(5)}
                         </text>
@@ -2439,17 +2439,17 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
               )}
 
               {/* Update Price: Manual OR Parse URL */}
-              <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-3 min-w-0">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3.5 space-y-3 min-w-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-800">
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
                     {loc === 'uk' ? 'Оновити ціну' : 'Update Price'}
                   </span>
-                  <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md shrink-0">
+                  <div className="flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md shrink-0">
                     <button
                       type="button"
                       onClick={() => setUpdateMode('manual')}
                       className={`px-2 py-1 text-[11px] font-semibold rounded whitespace-nowrap ${
-                        updateMode === 'manual' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                        updateMode === 'manual' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-300'
                       }`}
                     >
                       {loc === 'uk' ? 'Вручну' : 'Manual'}
@@ -2458,7 +2458,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                       type="button"
                       onClick={() => setUpdateMode('url')}
                       className={`px-2 py-1 text-[11px] font-semibold rounded whitespace-nowrap ${
-                        updateMode === 'url' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'
+                        updateMode === 'url' ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-sm' : 'text-slate-600 dark:text-slate-300'
                       }`}
                     >
                       {loc === 'uk' ? 'Парсинг URL' : 'Parse URL'}
@@ -2477,12 +2477,12 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                         value={logPriceVal}
                         onChange={(e) => setLogPriceVal(e.target.value)}
                         placeholder={selectedItem.currentPricePerTon.toString()}
-                        className="w-full min-w-0 px-2.5 py-1.5 border border-slate-300 rounded-md text-sm tabular-nums"
+                        className="w-full min-w-0 px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded-md text-sm tabular-nums"
                       />
                       <select
                         value={logUnit}
                         onChange={(e) => setLogUnit(e.target.value as PackagingUnitKey)}
-                        className="w-full min-w-0 px-2 py-1.5 border border-slate-300 rounded-md text-xs bg-white"
+                        className="w-full min-w-0 px-2 py-1.5 border border-slate-300 dark:border-slate-700 rounded-md text-xs bg-white dark:bg-slate-900"
                       >
                         {PACKAGING_UNITS.map((u) => (
                           <option key={u.key} value={u.key}>
@@ -2500,7 +2500,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                         value={logCustomWeight}
                         onChange={(e) => setLogCustomWeight(e.target.value)}
                         placeholder="Вага упаковки, кг"
-                        className="w-full min-w-0 px-2.5 py-1.5 border border-slate-300 rounded-md text-xs tabular-nums"
+                        className="w-full min-w-0 px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded-md text-xs tabular-nums"
                       />
                     )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2509,18 +2509,18 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                         required
                         value={logDateVal}
                         onChange={(e) => setLogDateVal(e.target.value)}
-                        className="w-full min-w-0 px-2.5 py-1.5 border border-slate-300 rounded-md text-xs"
+                        className="w-full min-w-0 px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded-md text-xs"
                       />
                       <input
                         type="text"
                         value={logSupplierVal}
                         onChange={(e) => setLogSupplierVal(e.target.value)}
                         placeholder={selectedItem.supplier}
-                        className="w-full min-w-0 px-2.5 py-1.5 border border-slate-300 rounded-md text-xs"
+                        className="w-full min-w-0 px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded-md text-xs"
                       />
                     </div>
                     {quickLogConversion.perTon && logUnit !== 'ton' && (
-                      <div className="text-xs text-emerald-700 font-semibold tabular-nums">
+                      <div className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold tabular-nums">
                         {loc === 'uk' ? 'За 1 т:' : 'Per ton:'}{' '}
                         {quickLogConversion.perTon.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[selectedItem.currency]}
                       </div>
@@ -2539,7 +2539,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                       value={logParseUrlVal}
                       onChange={(e) => setLogParseUrlVal(e.target.value)}
                       placeholder="https://..."
-                      className="w-full min-w-0 px-2.5 py-1.5 border border-slate-300 rounded-md text-xs"
+                      className="w-full min-w-0 px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded-md text-xs"
                     />
                     <button
                       type="button"
@@ -2560,29 +2560,29 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
               </div>
 
               {/* History Table */}
-              <div className="border border-slate-200 rounded-lg bg-white overflow-x-auto">
+              <div className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 overflow-x-auto">
                 <table className="w-full text-xs">
-                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                     <tr>
                       <th className="py-2 px-3 text-left font-semibold whitespace-nowrap">{loc === 'uk' ? 'Дата' : 'Date'}</th>
                       <th className="py-2 px-3 text-left font-semibold">{loc === 'uk' ? 'Постачальник' : 'Supplier'}</th>
                       <th className="py-2 px-3 text-right font-semibold whitespace-nowrap">{loc === 'uk' ? 'Ціна / т' : 'Price / t'}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 tabular-nums">
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
                     {[...selectedItem.history]
                       .sort((a, b) => b.date.localeCompare(a.date))
                       .map((pt, i) => (
                         <tr key={i}>
-                          <td className="py-2 px-3 text-slate-600 whitespace-nowrap">{pt.date}</td>
-                          <td className="py-2 px-3 text-slate-700 break-words">
+                          <td className="py-2 px-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">{pt.date}</td>
+                          <td className="py-2 px-3 text-slate-700 dark:text-slate-200 break-words">
                             <div>{pt.supplier || selectedItem.supplier}</div>
                             <div className="text-[10px] text-slate-400">
                               {pt.sourceType === 'web_parsed' ? 'Веб-парсинг' : 'Вручну'}
                               {pt.packagingInfo ? ` · ${pt.packagingInfo}` : ''}
                             </div>
                           </td>
-                          <td className="py-2 px-3 text-right font-semibold text-slate-900 whitespace-nowrap">
+                          <td className="py-2 px-3 text-right font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                             {pt.price.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[selectedItem.currency]}
                           </td>
                         </tr>
@@ -2594,13 +2594,13 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
           ) : selectedMissingFert ? (
             <div className="py-2 space-y-4">
               <div>
-                <span className="text-xs font-semibold text-amber-700">
+                <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">
                   {loc === 'uk' ? 'Ціна ще не задана' : 'Price not set yet'}
                 </span>
-                <h4 className="text-base font-bold text-slate-900 mt-0.5 break-words">
+                <h4 className="text-base font-bold text-slate-900 dark:text-slate-100 mt-0.5 break-words">
                   {selectedMissingFert.name}
                 </h4>
-                <p className="text-xs text-slate-600 mt-1">
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
                   {loc === 'uk'
                     ? 'Запустіть веб-парсинг для пошуку актуальних ринкових пропозицій або введіть ціну вручну.'
                     : 'Run web parsing to find current market offers or enter a price manually.'}
@@ -2624,16 +2624,16 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                 <button
                   type="button"
                   onClick={() => handleManualEntryForCatalogItem(selectedMissingFert)}
-                  className="flex-1 px-4 py-2 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors"
+                  className="flex-1 px-4 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors"
                 >
                   {loc === 'uk' ? 'Ввести ціну вручну' : 'Enter Manually'}
                 </button>
               </div>
               {onDeleteFertilizer && (
-                <div className="pt-3 border-t border-slate-200">
+                <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
                   {confirmDeleteKey === `panel-missing:${selectedMissingFert.id}` ? (
-                    <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-xs space-y-2">
-                      <div className="font-semibold text-rose-900">
+                    <div className="p-2.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 rounded-lg text-xs space-y-2">
+                      <div className="font-semibold text-rose-900 dark:text-rose-200">
                         {loc === 'uk' ? 'Видалити це добриво з бази?' : 'Delete this fertilizer from database?'}
                       </div>
                       <div className="flex items-center gap-2">
@@ -2647,7 +2647,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteKey(null)}
-                          className="px-2.5 py-1 font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded transition-colors"
+                          className="px-2.5 py-1 font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded transition-colors"
                         >
                           {loc === 'uk' ? 'Ні' : 'Cancel'}
                         </button>
@@ -2657,7 +2657,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteKey(`panel-missing:${selectedMissingFert.id}`)}
-                      className="w-full py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg transition-colors"
+                      className="w-full py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-rose-200 dark:border-rose-800/70 rounded-lg transition-colors"
                     >
                       {loc === 'uk' ? 'Видалити добриво з бази' : 'Delete fertilizer from database'}
                     </button>
@@ -2666,7 +2666,7 @@ export const PricesDatabaseTab: React.FC<PricesDatabaseTabProps> = ({
               )}
             </div>
           ) : (
-            <p className="text-sm text-slate-500 text-center py-8">
+            <p className="text-sm text-slate-500 dark:text-slate-400 text-center py-8">
               {loc === 'uk' ? 'Оберіть позицію в таблиці ліворуч для перегляду динаміки цін.' : 'Select an item to view price history.'}
             </p>
           )}

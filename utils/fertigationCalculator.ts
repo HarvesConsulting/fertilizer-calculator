@@ -40,6 +40,7 @@ export interface StarterRateCalculationResult {
 }
 
 const DEFAULT_SIMPLE_BASIC_FERTILIZERS: Record<string, string> = {
+    N: '34.4',
     P2O5: '19',
     K2O: '60',
     CaO: '35',
@@ -105,7 +106,7 @@ export const calculateBasicSurplus = (
     const remBasicMg = Math.max(0, getBasicNeed('MgO') - amendMg);
 
     return {
-        N: Math.max(0, basicSupplied.N),
+        N: Math.max(0, basicSupplied.N - getBasicNeed('N')),
         P2O5: Math.max(0, basicSupplied.P2O5 - getBasicNeed('P2O5')),
         K2O: Math.max(0, basicSupplied.K2O - getBasicNeed('K2O')),
         CaO: Math.max(0, nonAmendCa - remBasicCa),
@@ -115,9 +116,9 @@ export const calculateBasicSurplus = (
 
 /**
  * Calculates the automatic application rate (kg/ha) of a basic complex fertilizer.
- * Primary rule: match the limiting needed macronutrient (minimum rate among P2O5 and K2O
- * where both soil need > 0 and fertilizer content > 0) so neither P2O5 nor K2O is overdosed.
- * Fallback (when neither P2O5 nor K2O applies): cover CaO/MgO.
+ * Primary rule: match the limiting needed macronutrient (minimum rate among N, P2O5 and K2O
+ * where both basic need > 0 and fertilizer content > 0) so no primary nutrient is overdosed.
+ * Fallback (when none of N/P2O5/K2O apply): cover CaO/MgO.
  */
 export const calculateBasicComplexAutoRate = (
     complexFertilizer: ComplexFertilizer | undefined,
@@ -125,12 +126,15 @@ export const calculateBasicComplexAutoRate = (
 ): number => {
     if (!complexFertilizer?.enabled) return 0;
 
+    const nNeed = displayNeeds.find(n => n.element === 'N')?.norm ?? 0;
+    const nPct = parseFloat(complexFertilizer.n || '0') || 0;
     const pNeed = displayNeeds.find(n => n.element === 'P2O5')?.norm ?? 0;
     const pPct = parseFloat(complexFertilizer.p2o5 || '0') || 0;
     const kNeed = displayNeeds.find(n => n.element === 'K2O')?.norm ?? 0;
     const kPct = parseFloat(complexFertilizer.k2o || '0') || 0;
 
     const primaryRates: number[] = [];
+    if (nNeed > 0 && nPct > 0) primaryRates.push((nNeed / nPct) * 100);
     if (pNeed > 0 && pPct > 0) primaryRates.push((pNeed / pPct) * 100);
     if (kNeed > 0 && kPct > 0) primaryRates.push((kNeed / kPct) * 100);
 
@@ -269,6 +273,7 @@ export const calculateBasicSuppliedNutrients = ({
             supplied.MgO += supMg;
 
             finalNeeds = displayNeeds.map(need => {
+                if (need.element === 'N') return { ...need, norm: Math.round(Math.max(0, need.norm - supN)) };
                 if (need.element === 'P2O5') return { ...need, norm: Math.round(Math.max(0, need.norm - supP)) };
                 if (need.element === 'K2O') return { ...need, norm: Math.round(Math.max(0, need.norm - supK)) };
                 if (need.element === 'CaO') return { ...need, norm: Math.round(Math.max(0, need.norm - supCa)) };
@@ -279,10 +284,11 @@ export const calculateBasicSuppliedNutrients = ({
     }
 
     let resolvedCatalog: FertilizerCatalogItem[] | null = catalog || null;
-    const simpleElements: ('P2O5' | 'K2O' | 'CaO' | 'MgO')[] = ['P2O5', 'K2O', 'CaO', 'MgO'];
+    // Process N last so side N from P2O5 (ammophos) or CaO (calcium nitrate) reduces remaining basic N first
+    const simpleElements: ('P2O5' | 'K2O' | 'CaO' | 'MgO' | 'N')[] = ['P2O5', 'K2O', 'CaO', 'MgO', 'N'];
 
     const applySideNutrients = (
-        element: 'P2O5' | 'K2O' | 'CaO' | 'MgO',
+        element: 'P2O5' | 'K2O' | 'CaO' | 'MgO' | 'N',
         selectedPct: string,
         fertRate: number,
         catalogId?: string
@@ -292,7 +298,7 @@ export const calculateBasicSuppliedNutrients = ({
             if (!resolvedCatalog) resolvedCatalog = loadCatalogFromStorage();
             const catItem = resolvedCatalog.find(c => c.id === catalogId);
             if (catItem) {
-                if (catItem.composition.n > 0) added.N = fertRate * (catItem.composition.n / 100);
+                if (element !== 'N' && catItem.composition.n > 0) added.N = fertRate * (catItem.composition.n / 100);
                 if (element !== 'P2O5' && catItem.composition.p2o5 > 0) added.P2O5 = fertRate * (catItem.composition.p2o5 / 100);
                 if (element !== 'K2O' && catItem.composition.k2o > 0) added.K2O = fertRate * (catItem.composition.k2o / 100);
                 if (element !== 'CaO' && catItem.composition.cao > 0) added.CaO = fertRate * (catItem.composition.cao / 100);
@@ -314,8 +320,9 @@ export const calculateBasicSuppliedNutrients = ({
         supplied.CaO += added.CaO;
         supplied.MgO += added.MgO;
 
-        if (!manualMode && (added.P2O5 > 0 || added.K2O > 0 || added.CaO > 0 || added.MgO > 0)) {
+        if (!manualMode && (added.N > 0 || added.P2O5 > 0 || added.K2O > 0 || added.CaO > 0 || added.MgO > 0)) {
             finalNeeds = finalNeeds.map(need => {
+                if (need.element === 'N' && added.N > 0) return { ...need, norm: Math.round(Math.max(0, need.norm - added.N)) };
                 if (need.element === 'P2O5' && added.P2O5 > 0) return { ...need, norm: Math.round(Math.max(0, need.norm - added.P2O5)) };
                 if (need.element === 'K2O' && added.K2O > 0) return { ...need, norm: Math.round(Math.max(0, need.norm - added.K2O)) };
                 if (need.element === 'CaO' && added.CaO > 0) return { ...need, norm: Math.round(Math.max(0, need.norm - added.CaO)) };

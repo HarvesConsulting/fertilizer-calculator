@@ -277,6 +277,31 @@ function App() {
         return (savedLang as Language) || 'uk';
     });
 
+    const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+        try {
+            return localStorage.getItem('frai-theme') === 'dark' ? 'dark' : 'light';
+        } catch {
+            return 'light';
+        }
+    });
+
+    useEffect(() => {
+        const root = document.documentElement;
+        const isDark = theme === 'dark';
+        root.classList.toggle('dark', isDark);
+        try {
+            localStorage.setItem('frai-theme', theme);
+        } catch {
+            // ignore storage errors
+        }
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) {
+            metaTheme.setAttribute('content', isDark ? '#0f172a' : '#059669');
+        }
+    }, [theme]);
+
+    const toggleTheme = () => setTheme(prev => (prev === 'dark' ? 'light' : 'dark'));
+
     const [farmProfiles, setFarmProfiles] = useState<FarmProfile[]>(() =>
         loadFarmProfiles((localStorage.getItem('agro-calc-lang') as Language) || 'uk')
     );
@@ -1673,7 +1698,7 @@ function App() {
     ];
 
     return (
-        <div className="min-h-screen bg-slate-50 text-slate-900 font-sans flex flex-col">
+        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans flex flex-col transition-colors duration-150">
             {isSaveModalOpen && (
                 <SaveConfirmationModal
                     isOpen={isSaveModalOpen}
@@ -1768,7 +1793,7 @@ function App() {
             />
 
             {/* Top Navigation Header */}
-            <header className="bg-white border-b border-slate-200 sticky top-0 z-40 print:hidden">
+            <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-40 print:hidden">
                 {/* Row 1: Brand Title + Utility Actions */}
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 min-h-[3.5rem] py-2 flex items-center justify-between gap-3">
                     {/* Left Back/Forward + Brand Zone */}
@@ -1784,7 +1809,7 @@ function App() {
                                 disabled={!canGoBack}
                                 title={loc === 'uk' ? 'Назад' : loc === 'es' ? 'Atrás' : 'Back'}
                                 aria-label={loc === 'uk' ? 'Назад' : 'Back'}
-                                className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                                className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70 hover:border-slate-300 dark:hover:border-slate-600 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
                             >
                                 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                                     <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
@@ -1796,7 +1821,7 @@ function App() {
                                 disabled={!canGoForward}
                                 title={loc === 'uk' ? 'Вперед' : loc === 'es' ? 'Adelante' : 'Forward'}
                                 aria-label={loc === 'uk' ? 'Вперед' : 'Forward'}
-                                className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                                className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70 hover:border-slate-300 dark:hover:border-slate-600 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
                             >
                                 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
@@ -1810,7 +1835,7 @@ function App() {
                             className="flex items-center gap-2.5 sm:gap-3 text-left min-w-0 group"
                         >
                             {customLogoUrl ? (
-                                <img src={customLogoUrl} alt="" className="h-9 w-9 rounded-xl object-cover border border-slate-200 shrink-0" />
+                                <img src={customLogoUrl} alt="" className="h-9 w-9 rounded-xl object-cover border border-slate-200 dark:border-slate-800 shrink-0" />
                             ) : (
                                 <span className="h-9 w-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
                                     <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
@@ -1818,7 +1843,7 @@ function App() {
                                     </svg>
                                 </span>
                             )}
-                            <span className="text-sm sm:text-base lg:text-lg font-bold text-slate-900 leading-tight tracking-tight lg:whitespace-nowrap group-hover:text-emerald-700 transition-colors">
+                            <span className="text-sm sm:text-base lg:text-lg font-bold text-slate-900 dark:text-slate-100 leading-tight tracking-tight lg:whitespace-nowrap group-hover:text-emerald-700 dark:group-hover:text-emerald-300 transition-colors">
                                 {brandTitle}
                             </span>
                         </button>
@@ -1836,16 +1861,16 @@ function App() {
                             aria-label={t('viewReportsAria', language)}
                             className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
                                 mainView === 'reports'
-                                    ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
-                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                    ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300'
+                                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70'
                             }`}
                         >
-                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 sm:hidden text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 sm:hidden text-slate-600 dark:text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
                             </svg>
                             <span className="hidden sm:inline">{t('savedPillLabel', language)}</span>
                             <span className="hidden sm:inline text-slate-400">·</span>
-                            <span className="text-emerald-700 font-bold tabular-nums">{reports.length}</span>
+                            <span className="text-emerald-700 dark:text-emerald-400 font-bold tabular-nums">{reports.length}</span>
                         </button>
 
                         <CloudSyncButton
@@ -1867,20 +1892,59 @@ function App() {
                             onClick={() => setIsSettingsOpen(true)}
                             title={t('settingsButton', language)}
                             aria-label={t('settingsButton', language)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70 hover:border-slate-300 dark:hover:border-slate-600 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
                         >
-                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-slate-600 dark:text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                             </svg>
                             <span className="hidden md:inline">{t('settingsButton', language)}</span>
                         </button>
 
+                        <button
+                            type="button"
+                            onClick={toggleTheme}
+                            title={
+                                theme === 'dark'
+                                    ? loc === 'uk'
+                                        ? 'Денний режим'
+                                        : loc === 'es'
+                                          ? 'Modo claro'
+                                          : 'Light mode'
+                                    : loc === 'uk'
+                                      ? 'Нічний режим'
+                                      : loc === 'es'
+                                        ? 'Modo nocturno'
+                                        : 'Dark mode'
+                            }
+                            aria-label={
+                                theme === 'dark'
+                                    ? loc === 'uk'
+                                        ? 'Увімкнути денний режим'
+                                        : 'Switch to light mode'
+                                    : loc === 'uk'
+                                      ? 'Увімкнути нічний режим'
+                                      : 'Switch to dark mode'
+                            }
+                            aria-pressed={theme === 'dark'}
+                            className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-amber-300 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 transition-colors shrink-0 cursor-pointer"
+                        >
+                            {theme === 'dark' ? (
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+                                </svg>
+                            ) : (
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+                                </svg>
+                            )}
+                        </button>
+
                         <select
                             aria-label="Language"
                             value={language}
                             onChange={e => setLanguage(e.target.value as Language)}
-                            className="px-2 sm:px-2.5 py-1.5 text-xs font-bold uppercase bg-white border border-slate-200 rounded-lg text-slate-700 hover:border-slate-300 focus:outline-none cursor-pointer"
+                            className="px-2 sm:px-2.5 py-1.5 text-xs font-bold uppercase bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 focus:outline-none cursor-pointer"
                         >
                             <option value="uk">UA</option>
                             <option value="en">EN</option>
@@ -1891,7 +1955,7 @@ function App() {
                             type="button"
                             onClick={() => setIsMobileMenuOpen(prev => !prev)}
                             aria-label="Menu"
-                            className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100"
+                            className="lg:hidden p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                         >
                             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                                 <path strokeLinecap="round" strokeLinejoin="round" d={isMobileMenuOpen ? 'M6 18L18 6M6 6l12 12' : 'M4 6h16M4 12h16M4 18h16'} />
@@ -1901,7 +1965,7 @@ function App() {
                 </div>
 
                 {/* Row 2: Desktop Primary Navigation Bar */}
-                <div className="hidden lg:block border-t border-slate-100 bg-slate-50/50">
+                <div className="hidden lg:block border-t border-slate-100 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-800/45">
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 h-10 flex items-center justify-between gap-4">
                         <nav className="flex items-center gap-5 xl:gap-6 h-full">
                             {/* Home Link */}
@@ -1910,8 +1974,8 @@ function App() {
                                 onClick={() => navigateTo('landing')}
                                 className={`h-full inline-flex items-center text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                                     mainView === 'landing'
-                                        ? 'border-emerald-600 text-emerald-800'
-                                        : 'border-transparent text-slate-600 hover:text-slate-900'
+                                        ? 'border-emerald-600 text-emerald-800 dark:text-emerald-300'
+                                        : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                                 }`}
                             >
                                 {t('navHome', language)}
@@ -1927,13 +1991,13 @@ function App() {
                                     title={`${t('farmLabel', language)}: ${activeFarm?.name || ''}`}
                                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                                         isFarmMenuOpen
-                                            ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
-                                            : 'border-slate-200 bg-white text-slate-800 hover:border-emerald-300 hover:bg-emerald-50/40'
+                                            ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200'
+                                            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:border-emerald-300 dark:hover:border-emerald-700/80 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/60'
                                     }`}
                                 >
                                     <svg
                                         xmlns="http://www.w3.org/2000/svg"
-                                        className="h-3.5 w-3.5 text-emerald-600 shrink-0"
+                                        className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
                                         fill="none"
                                         viewBox="0 0 24 24"
                                         stroke="currentColor"
@@ -1963,10 +2027,10 @@ function App() {
                                 {isFarmMenuOpen && (
                                     <div
                                         role="menu"
-                                        className="absolute left-0 top-full mt-1 w-72 max-w-[calc(100vw-2rem)] bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-50"
+                                        className="absolute left-0 top-full mt-1 w-72 max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-lg py-1.5 z-50"
                                     >
-                                        <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between">
-                                            <span className="text-xs font-bold text-slate-700">
+                                        <div className="px-3.5 py-2 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
+                                            <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
                                                 {t('farmProfilesTitle', language)}
                                             </span>
                                             <span className="text-xs text-slate-400 tabular-nums">
@@ -1984,14 +2048,14 @@ function App() {
                                                         onClick={() => handleSelectFarm(profile.id)}
                                                         className={`w-full text-left px-3.5 py-2 text-sm flex items-center justify-between gap-2 transition-colors ${
                                                             isCurrent
-                                                                ? 'bg-emerald-50 text-emerald-800 font-semibold'
-                                                                : 'text-slate-700 hover:bg-slate-50 font-medium'
+                                                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 font-semibold'
+                                                                : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70 font-medium'
                                                         }`}
                                                     >
                                                         <div className="min-w-0">
                                                             <div className="truncate">{profile.name}</div>
                                                             {profile.region && (
-                                                                <div className="text-xs text-slate-500 font-normal truncate">
+                                                                <div className="text-xs text-slate-500 dark:text-slate-400 font-normal truncate">
                                                                     {profile.region}
                                                                 </div>
                                                             )}
@@ -1999,7 +2063,7 @@ function App() {
                                                         {isCurrent && (
                                                             <svg
                                                                 xmlns="http://www.w3.org/2000/svg"
-                                                                className="h-4 w-4 text-emerald-600 shrink-0"
+                                                                className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0"
                                                                 fill="none"
                                                                 viewBox="0 0 24 24"
                                                                 stroke="currentColor"
@@ -2012,11 +2076,11 @@ function App() {
                                                 );
                                             })}
                                         </div>
-                                        <div className="border-t border-slate-100 mt-1 pt-1 px-1.5 space-y-0.5">
+                                        <div className="border-t border-slate-100 dark:border-slate-800/80 mt-1 pt-1 px-1.5 space-y-0.5">
                                             <button
                                                 type="button"
                                                 onClick={() => openFarmModal('create')}
-                                                className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors flex items-center gap-2"
+                                                className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 transition-colors flex items-center gap-2"
                                             >
                                                 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                                                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
@@ -2026,7 +2090,7 @@ function App() {
                                             <button
                                                 type="button"
                                                 onClick={() => openFarmModal('list')}
-                                                className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors flex items-center gap-2"
+                                                className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors flex items-center gap-2"
                                             >
                                                 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                                                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
@@ -2047,8 +2111,8 @@ function App() {
                                         onClick={() => navigateTo(link.id)}
                                         className={`h-full inline-flex items-center text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                                             isActive
-                                                ? 'border-emerald-600 text-emerald-800'
-                                                : 'border-transparent text-slate-600 hover:text-slate-900'
+                                                ? 'border-emerald-600 text-emerald-800 dark:text-emerald-300'
+                                                : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                                         }`}
                                     >
                                         {link.label}
@@ -2071,8 +2135,8 @@ function App() {
                                     aria-haspopup="menu"
                                     className={`h-full inline-flex items-center gap-1.5 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                         mainView === 'databases'
-                                            ? 'border-emerald-600 text-emerald-800'
-                                            : 'border-transparent text-slate-600 hover:text-slate-900'
+                                            ? 'border-emerald-600 text-emerald-800 dark:text-emerald-300'
+                                            : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                                     }`}
                                 >
                                     <span>{t('databases', language)}</span>
@@ -2083,7 +2147,7 @@ function App() {
 
                                 {isDbMenuOpen && (
                                     <div className="absolute left-0 top-full pt-1 w-64 z-50">
-                                        <div className="bg-white rounded-xl border border-slate-200 shadow-lg py-1.5">
+                                        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-lg py-1.5">
                                             {dbMenuItems.map(item => (
                                                 <button
                                                     key={item.id}
@@ -2091,8 +2155,8 @@ function App() {
                                                     onClick={() => openDatabaseTab(item.id)}
                                                     className={`w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center justify-between ${
                                                         mainView === 'databases' && dbInitialTab === item.id
-                                                            ? 'bg-emerald-50 text-emerald-700 font-semibold'
-                                                            : 'text-slate-700 hover:bg-slate-50 font-medium'
+                                                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 font-semibold'
+                                                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70 font-medium'
                                                     }`}
                                                 >
                                                     <span>{item.label}</span>
@@ -2108,8 +2172,8 @@ function App() {
                                 onClick={() => navigateTo('about')}
                                 className={`h-full inline-flex items-center text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                                     mainView === 'about'
-                                        ? 'border-emerald-600 text-emerald-800'
-                                        : 'border-transparent text-slate-600 hover:text-slate-900'
+                                        ? 'border-emerald-600 text-emerald-800 dark:text-emerald-300'
+                                        : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                                 }`}
                             >
                                 {t('navAbout', language)}
@@ -2123,7 +2187,7 @@ function App() {
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                 isOnboardingOpen
                                     ? 'border-emerald-500 bg-emerald-600 text-white'
-                                    : 'border-emerald-200 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100/70 hover:border-emerald-300'
+                                    : 'border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/60 hover:border-emerald-300 dark:hover:border-emerald-700/80'
                             }`}
                         >
                             <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
@@ -2137,19 +2201,19 @@ function App() {
 
                 {/* Mobile Drawer */}
                 {isMobileMenuOpen && (
-                    <div className="lg:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-1">
+                    <div className="lg:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 space-y-1">
                         <button
                             type="button"
                             onClick={() => navigateTo('landing')}
                             className={`w-full text-left px-3 py-2 rounded-lg text-sm font-semibold ${
-                                mainView === 'landing' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-700 hover:bg-slate-50'
+                                mainView === 'landing' ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70'
                             }`}
                         >
                             {t('navHome', language)}
                         </button>
-                        <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1.5">
+                        <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 space-y-1.5">
                             <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                                     {t('farmLabel', language)}
                                 </span>
                                 <button
@@ -2158,7 +2222,7 @@ function App() {
                                         setIsMobileMenuOpen(false);
                                         openFarmModal('list');
                                     }}
-                                    className="text-xs font-semibold text-emerald-700 hover:underline"
+                                    className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
                                 >
                                     {t('farmManageButton', language)}
                                 </button>
@@ -2170,7 +2234,7 @@ function App() {
                                     handleSelectFarm(e.target.value);
                                     setIsMobileMenuOpen(false);
                                 }}
-                                className="w-full px-2.5 py-1.5 text-sm font-semibold text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                className="w-full px-2.5 py-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
                             >
                                 {farmProfiles.map(profile => (
                                     <option key={profile.id} value={profile.id}>
@@ -2185,31 +2249,31 @@ function App() {
                                 type="button"
                                 onClick={() => navigateTo(link.id)}
                                 className={`w-full text-left px-3 py-2 rounded-lg text-sm font-semibold ${
-                                    mainView === link.id ? 'bg-emerald-50 text-emerald-700' : 'text-slate-700 hover:bg-slate-50'
+                                    mainView === link.id ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70'
                                 }`}
                             >
                                 {link.label}
                             </button>
                         ))}
-                        <div className="pt-2 mt-2 border-t border-slate-100">
+                        <div className="pt-2 mt-2 border-t border-slate-100 dark:border-slate-800/80">
                             <div className="px-3 py-1 text-xs font-semibold text-slate-400 uppercase">{t('databases', language)}</div>
                             {dbMenuItems.map(item => (
                                 <button
                                     key={item.id}
                                     type="button"
                                     onClick={() => openDatabaseTab(item.id)}
-                                    className="w-full text-left px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-slate-50"
+                                    className="w-full text-left px-3 py-2 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70"
                                 >
                                     {item.label}
                                 </button>
                             ))}
                         </div>
-                        <div className="pt-2 mt-2 border-t border-slate-100 space-y-1">
+                        <div className="pt-2 mt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-1">
                             <button
                                 type="button"
                                 onClick={() => navigateTo('about')}
                                 className={`w-full text-left px-3 py-2 rounded-lg text-sm font-semibold ${
-                                    mainView === 'about' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-700 hover:bg-slate-50'
+                                    mainView === 'about' ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70'
                                 }`}
                             >
                                 {t('navAbout', language)}
@@ -2217,7 +2281,7 @@ function App() {
                             <button
                                 type="button"
                                 onClick={handleStartOnboardingTour}
-                                className="w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-emerald-700 hover:bg-emerald-50"
+                                className="w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/60"
                             >
                                 {loc === 'uk' ? 'Гід' : loc === 'es' ? 'Guía' : 'Guide'}
                             </button>
@@ -2227,9 +2291,9 @@ function App() {
             </header>
 
             {/* Sub-header Workspace Bar: Top Fertilizers Ticker */}
-            <div className="bg-white border-b border-slate-200 print:hidden">
+            <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 print:hidden">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 h-10 flex items-center gap-4">
-                    <div className="hidden md:block text-xs font-semibold text-slate-500 border-r border-slate-200 pr-4 whitespace-nowrap shrink-0">
+                    <div className="hidden md:block text-xs font-semibold text-slate-500 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800 pr-4 whitespace-nowrap shrink-0">
                         {loc === 'uk' ? 'ТОП добрива' : loc === 'es' ? 'TOP fertilizantes' : 'TOP Fertilizers'}
                     </div>
                     <div className="ticker-wrapper flex-1 overflow-hidden min-w-0">
@@ -2241,9 +2305,9 @@ function App() {
                                     onClick={() => openDatabaseTab('catalog')}
                                     className="inline-flex items-center gap-2 text-xs whitespace-nowrap hover:opacity-80 transition-opacity shrink-0"
                                 >
-                                    <span className="text-amber-600 font-medium">{item.category}</span>
-                                    <span className="text-slate-300">·</span>
-                                    <span className="font-semibold text-slate-800">{item.name}</span>
+                                    <span className="text-amber-600 dark:text-amber-400 font-medium">{item.category}</span>
+                                    <span className="text-slate-300 dark:text-slate-600">·</span>
+                                    <span className="font-semibold text-slate-800 dark:text-slate-100">{item.name}</span>
                                     <span className="text-slate-400">↗</span>
                                 </button>
                             ))}
@@ -2254,7 +2318,7 @@ function App() {
                         onClick={() => setIsTickerPaused(p => !p)}
                         title={isTickerPaused ? (loc === 'uk' ? 'Продовжити стрічку' : 'Resume') : (loc === 'uk' ? 'Пауза стрічки' : 'Pause')}
                         aria-label={isTickerPaused ? 'Resume ticker' : 'Pause ticker'}
-                        className="pl-3 border-l border-slate-200 text-slate-500 hover:text-slate-800 text-xs font-mono font-bold shrink-0 py-1"
+                        className="pl-3 border-l border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 text-xs font-mono font-bold shrink-0 py-1"
                     >
                         {isTickerPaused ? '▶' : 'II'}
                     </button>
@@ -2287,8 +2351,8 @@ function App() {
                         role="status"
                         className={`px-4 py-3 rounded-xl border text-sm font-medium flex items-center justify-between gap-3 ${
                             toastMessage.tone === 'error'
-                                ? 'bg-rose-50 border-rose-200 text-rose-800'
-                                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/70 text-rose-800 dark:text-rose-300'
+                                : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-300'
                         }`}
                     >
                         <span>{toastMessage.text}</span>
@@ -2310,23 +2374,23 @@ function App() {
                         {/* Irrigation Mode Switcher Bar */}
                         <div
                             data-tour="irrigation-mode"
-                            className="bg-white rounded-2xl border border-slate-200 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                         >
                             <div className="min-w-0">
-                                <div className="text-sm font-bold text-slate-900">
+                                <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
                                     {loc === 'uk'
                                         ? 'Режим вирощування'
                                         : loc === 'es'
                                           ? 'Régimen hídrico'
                                           : 'Cultivation Mode'}
                                 </div>
-                                <p className="text-xs text-slate-500 mt-0.5">
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                     {defaultIrrigationMode === 'non-irrigated'
                                         ? loc === 'uk'
-                                            ? 'Без поливу: основне та стартове внесення без змін, замість фертигації — ручний вибір добрив для підживлення з бази.'
+                                            ? 'Без поливу: азот (N) включено до основного внесення (70%) та підживлення (30%) з ручним підбором добрив із бази.'
                                             : loc === 'es'
-                                              ? 'Secano: fondo y arranque sin cambios; en lugar de fertirrigación, selección manual de abonos de cobertera.'
-                                              : 'Non-irrigated: basic & starter unchanged; fertigation is replaced by manual topdressing from the fertilizer database.'
+                                              ? 'Secano: nitrógeno (N) incluido en el abonado de fondo (70%) y cobertera (30%) con selección manual de abonos.'
+                                              : 'Non-irrigated: nitrogen (N) is included in basic application (70%) and manual topdressing (30%) from the fertilizer database.'
                                         : loc === 'uk'
                                           ? 'Зрошення: основне, стартове внесення та щотижнева програма фертигації.'
                                           : loc === 'es'
@@ -2337,7 +2401,7 @@ function App() {
                             <div
                                 role="radiogroup"
                                 aria-label={loc === 'uk' ? 'Режим зрошення' : 'Irrigation mode'}
-                                className="inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200/80 shrink-0 self-start sm:self-auto"
+                                className="inline-flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200/80 dark:border-slate-800 shrink-0 self-start sm:self-auto"
                             >
                                 <button
                                     type="button"
@@ -2347,7 +2411,7 @@ function App() {
                                     className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
                                         defaultIrrigationMode === 'irrigated'
                                             ? 'bg-emerald-600 text-white shadow-sm'
-                                            : 'text-slate-600 hover:text-slate-900'
+                                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                                     }`}
                                 >
                                     <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -2363,7 +2427,7 @@ function App() {
                                     className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
                                         defaultIrrigationMode === 'non-irrigated'
                                             ? 'bg-amber-600 text-white shadow-sm'
-                                            : 'text-slate-600 hover:text-slate-900'
+                                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                                     }`}
                                 >
                                     <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -2433,26 +2497,26 @@ function App() {
                                 type="button"
                                 data-tour="card-schedules"
                                 onClick={() => navigateTo('schedules')}
-                                className="bg-white rounded-2xl border border-slate-200 hover:border-slate-300 p-6 min-h-[215px] flex flex-col justify-between text-left transition-colors group"
+                                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-600 p-6 min-h-[215px] flex flex-col justify-between text-left transition-colors group"
                             >
                                 <div className="flex items-start justify-between w-full">
-                                    <div className="w-11 h-11 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center">
+                                    <div className="w-11 h-11 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-600 dark:text-teal-400 flex items-center justify-center">
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                                             <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                                         </svg>
                                     </div>
-                                    <span className="text-xs font-medium text-slate-500 tabular-nums">
+                                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
                                         {loc === 'uk' ? `Збережених: ${reports.length}` : `Saved: ${reports.length}`}
                                     </span>
                                 </div>
                                 <div className="space-y-2 mt-6 w-full">
                                     <div className="flex items-center justify-between gap-2">
-                                        <h2 className="text-lg font-bold text-slate-900">
+                                        <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                                             {loc === 'uk' ? 'Тижневі графіки' : loc === 'es' ? 'Calendarios Semanales' : 'Weekly Schedules'}
                                         </h2>
-                                        <span className="text-slate-400 group-hover:translate-x-1 group-hover:text-slate-700 transition-all">→</span>
+                                        <span className="text-slate-400 group-hover:translate-x-1 group-hover:text-slate-700 dark:group-hover:text-slate-200 transition-all">→</span>
                                     </div>
-                                    <p className="text-sm text-slate-600 leading-relaxed">
+                                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                                         {loc === 'uk'
                                             ? 'Заплановані на тиждень і дату внесення добрив згідно всіх збережених систем живлення.'
                                             : 'Weekly and dated fertilizer applications across all saved nutrition systems.'}
@@ -2467,26 +2531,26 @@ function App() {
                                     setSelectedReport(null);
                                     navigateTo('reports');
                                 }}
-                                className="bg-white rounded-2xl border border-slate-200 hover:border-slate-300 p-6 min-h-[215px] flex flex-col justify-between text-left transition-colors group"
+                                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-600 p-6 min-h-[215px] flex flex-col justify-between text-left transition-colors group"
                             >
                                 <div className="flex items-start justify-between w-full">
-                                    <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                                    <div className="w-11 h-11 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center">
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                                             <path strokeLinecap="round" strokeLinejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
                                         </svg>
                                     </div>
-                                    <span className="text-xs font-medium text-slate-500 tabular-nums">
+                                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
                                         {loc === 'uk' ? `Збережено в БД: ${reports.length}` : `Saved: ${reports.length}`}
                                     </span>
                                 </div>
                                 <div className="space-y-2 mt-6 w-full">
                                     <div className="flex items-center justify-between gap-2">
-                                        <h2 className="text-lg font-bold text-slate-900">
+                                        <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                                             {loc === 'uk' ? 'Збережені системи живлення' : loc === 'es' ? 'Sistemas Guardados' : 'Saved Nutrition Plans'}
                                         </h2>
-                                        <span className="text-slate-400 group-hover:translate-x-1 group-hover:text-slate-700 transition-all">→</span>
+                                        <span className="text-slate-400 group-hover:translate-x-1 group-hover:text-slate-700 dark:group-hover:text-slate-200 transition-all">→</span>
                                     </div>
-                                    <p className="text-sm text-slate-600 leading-relaxed">
+                                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                                         {loc === 'uk'
                                             ? 'Перегляд, завантаження проєктів, експорт в XLSX/TXT та керування збереженими планами.'
                                             : 'Browse, reload projects, export XLSX/TXT reports, and manage saved calculations.'}
@@ -2499,15 +2563,15 @@ function App() {
                                 type="button"
                                 data-tour="card-analysis"
                                 onClick={() => navigateTo('analysis')}
-                                className="bg-white rounded-2xl border border-slate-200 hover:border-slate-300 p-6 min-h-[215px] flex flex-col justify-between text-left transition-colors group"
+                                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-600 p-6 min-h-[215px] flex flex-col justify-between text-left transition-colors group"
                             >
                                 <div className="flex items-start justify-between w-full">
-                                    <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+                                    <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center">
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                                             <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
                                         </svg>
                                     </div>
-                                    <span className="text-xs font-medium text-slate-500 tabular-nums">
+                                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
                                         {loc === 'uk'
                                             ? `Збережених: ${reports.length}`
                                             : `Saved: ${reports.length}`}
@@ -2515,12 +2579,12 @@ function App() {
                                 </div>
                                 <div className="space-y-2 mt-6 w-full">
                                     <div className="flex items-center justify-between gap-2">
-                                        <h2 className="text-lg font-bold text-slate-900">
+                                        <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                                             {t('analysisTitle', language)}
                                         </h2>
-                                        <span className="text-slate-400 group-hover:translate-x-1 group-hover:text-slate-700 transition-all">→</span>
+                                        <span className="text-slate-400 group-hover:translate-x-1 group-hover:text-slate-700 dark:group-hover:text-slate-200 transition-all">→</span>
                                     </div>
-                                    <p className="text-sm text-slate-600 leading-relaxed">
+                                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                                         {loc === 'uk'
                                             ? 'Розбір системи на основі аналізу ґрунту: номенклатура, кількість добрив, складські залишки та реальна ціна.'
                                             : 'Soil-driven audit of fertilizer nomenclature, tonnage, warehouse stock, and real cost.'}
@@ -2532,24 +2596,24 @@ function App() {
                             <button
                                 type="button"
                                 onClick={() => navigateTo('reference')}
-                                className="bg-white rounded-2xl border border-slate-200 hover:border-slate-300 p-6 min-h-[215px] flex flex-col justify-between text-left transition-colors group"
+                                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-600 p-6 min-h-[215px] flex flex-col justify-between text-left transition-colors group"
                             >
                                 <div className="flex items-start justify-between w-full">
-                                    <div className="w-11 h-11 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+                                    <div className="w-11 h-11 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center">
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                                             <path strokeLinecap="round" strokeLinejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
                                         </svg>
                                     </div>
-                                    <span className="text-xs font-medium text-slate-500 tabular-nums">
+                                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
                                         {loc === 'uk' ? `Культур: ${effectiveCulturesCount}` : `Crops: ${effectiveCulturesCount}`}
                                     </span>
                                 </div>
                                 <div className="space-y-2 mt-6 w-full">
                                     <div className="flex items-center justify-between gap-2">
-                                        <h2 className="text-lg font-bold text-slate-900">{t('reference', language)}</h2>
-                                        <span className="text-slate-400 group-hover:translate-x-1 group-hover:text-slate-700 transition-all">→</span>
+                                        <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">{t('reference', language)}</h2>
+                                        <span className="text-slate-400 group-hover:translate-x-1 group-hover:text-slate-700 dark:group-hover:text-slate-200 transition-all">→</span>
                                     </div>
-                                    <p className="text-sm text-slate-600 leading-relaxed">
+                                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                                         {loc === 'uk'
                                             ? 'Повна інформація по кожній культурі: коефіцієнти, графіки та формули розрахунку добрив.'
                                             : 'Complete crop parameters, removal ratios, calculation formulas, and fertigation schedules.'}
@@ -2561,24 +2625,24 @@ function App() {
                             <button
                                 type="button"
                                 onClick={() => openDatabaseTab('fields')}
-                                className="bg-white rounded-2xl border border-slate-200 hover:border-slate-300 p-6 min-h-[215px] flex flex-col justify-between text-left transition-colors group"
+                                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-600 p-6 min-h-[215px] flex flex-col justify-between text-left transition-colors group"
                             >
                                 <div className="flex items-start justify-between w-full">
-                                    <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                                    <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                                             <path strokeLinecap="round" strokeLinejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
                                         </svg>
                                     </div>
-                                    <span className="text-xs font-medium text-slate-500">
+                                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                                         {loc === 'uk' ? '5 баз даних' : '5 databases'}
                                     </span>
                                 </div>
                                 <div className="space-y-2 mt-6 w-full">
                                     <div className="flex items-center justify-between gap-2">
-                                        <h2 className="text-lg font-bold text-slate-900">{t('databases', language)}</h2>
-                                        <span className="text-slate-400 group-hover:translate-x-1 group-hover:text-slate-700 transition-all">→</span>
+                                        <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">{t('databases', language)}</h2>
+                                        <span className="text-slate-400 group-hover:translate-x-1 group-hover:text-slate-700 dark:group-hover:text-slate-200 transition-all">→</span>
                                     </div>
-                                    <p className="text-sm text-slate-600 leading-relaxed">
+                                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                                         {loc === 'uk'
                                             ? 'Паспорт поля (аналізи ґрунту), залишки на складі, сумісність добрив, реальні ціни та каталог усіх добрив.'
                                             : 'Field passports (soil analyses), warehouse stock, tank-mix compatibility, real market prices, and full catalog.'}
@@ -2586,22 +2650,79 @@ function App() {
                                 </div>
                             </button>
                         </div>
+
+                        {/* Companion App Promo: Vegetable Crop Protection System */}
+                        <section className="bg-white dark:bg-slate-900 rounded-2xl border border-emerald-200/90 dark:border-emerald-800/70 p-6 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-5">
+                            <div className="flex items-start gap-4 min-w-0">
+                                <div className="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                                    </svg>
+                                </div>
+                                <div className="space-y-1.5 min-w-0">
+                                    <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 tracking-tight">
+                                        {loc === 'uk'
+                                            ? 'Рекомендований застосунок автора'
+                                            : loc === 'es'
+                                              ? 'Aplicación complementaria del autor'
+                                              : 'Companion App by the Author'}
+                                    </p>
+                                    <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+                                        {loc === 'uk'
+                                            ? 'Система захисту овочевих культур'
+                                            : loc === 'es'
+                                              ? 'Sistema de protección de cultivos hortícolas'
+                                              : 'Vegetable Crop Protection System'}
+                                    </h2>
+                                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
+                                        {loc === 'uk'
+                                            ? 'Плануйте комплексний захист овочевих культур від шкідників, хвороб і бур’янів: підбір препаратів, норми витрати та графіки обробок в єдиній екосистемі разом із системою живлення Frai.'
+                                            : loc === 'es'
+                                              ? 'Planifique la protección integral de cultivos hortícolas contra plagas, enfermedades y malezas: selección de productos, dosis y calendarios de aplicación junto con Frai.'
+                                              : 'Plan integrated vegetable crop protection against pests, diseases, and weeds: product selection, application rates, and treatment schedules alongside Frai.'}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="flex flex-col sm:flex-row md:flex-col items-stretch sm:items-center md:items-end gap-2 shrink-0">
+                                <a
+                                    href="https://pesticides2.vercel.app/"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
+                                >
+                                    <span>
+                                        {loc === 'uk'
+                                            ? 'Відкрити застосунок'
+                                            : loc === 'es'
+                                              ? 'Abrir aplicación'
+                                              : 'Open App'}
+                                    </span>
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                                    </svg>
+                                </a>
+                                <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500 text-center md:text-right">
+                                    pesticides2.vercel.app
+                                </span>
+                            </div>
+                        </section>
                     </main>
                 )}
 
                 {mainView === 'calculator' && (
                     <>
-                    <main className="bg-white p-5 md:p-8 rounded-2xl border border-slate-200 space-y-6 mb-36 sm:mb-40">
+                    <main className="bg-white dark:bg-slate-900 p-5 md:p-8 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-6 mb-36 sm:mb-40">
                         {/* Mode Switcher */}
-                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
-                            <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-fit">
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+                            <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit">
                                 <button
                                     type="button"
                                     onClick={() => openCalculatorInMode('single')}
                                     className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                                         analysisMode !== 'group'
-                                            ? 'bg-white text-emerald-700 shadow-sm'
-                                            : 'text-slate-600 hover:text-slate-900'
+                                            ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-sm'
+                                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                                     }`}
                                 >
                                     {t('singleAnalysis', language)}
@@ -2611,15 +2732,15 @@ function App() {
                                     onClick={() => openCalculatorInMode('group')}
                                     className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                                         analysisMode === 'group'
-                                            ? 'bg-white text-emerald-700 shadow-sm'
-                                            : 'text-slate-600 hover:text-slate-900'
+                                            ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-sm'
+                                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                                     }`}
                                 >
                                     {t('groupAnalysis', language)}
                                 </button>
                             </div>
 
-                            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl w-fit">
+                            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit">
                                 <button
                                     type="button"
                                     onClick={() => {
@@ -2634,8 +2755,8 @@ function App() {
                                     }}
                                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                         (currentFormData.irrigationMode || 'irrigated') === 'irrigated'
-                                            ? 'bg-white text-emerald-700 shadow-sm'
-                                            : 'text-slate-600 hover:text-slate-900'
+                                            ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-sm'
+                                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                                     }`}
                                 >
                                     {loc === 'uk' ? 'Зрошення' : loc === 'es' ? 'Con riego' : 'Irrigated'}
@@ -2652,7 +2773,7 @@ function App() {
                                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                         currentFormData.irrigationMode === 'non-irrigated'
                                             ? 'bg-amber-600 text-white shadow-sm'
-                                            : 'text-slate-600 hover:text-slate-900'
+                                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                                     }`}
                                 >
                                     {loc === 'uk' ? 'Без поливу' : loc === 'es' ? 'Sin riego' : 'Non-irrigated'}
@@ -2661,7 +2782,7 @@ function App() {
                         </div>
 
                         {analysisMode === 'group' && (
-                            <div className="flex gap-2 overflow-x-auto pb-2 border-b border-slate-200">
+                            <div className="flex gap-2 overflow-x-auto pb-2 border-b border-slate-200 dark:border-slate-800">
                                 {analyses.map((a, i) => (
                                     <button
                                         key={i}
@@ -2670,7 +2791,7 @@ function App() {
                                         className={`py-2 px-4 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
                                             activeAnalysisIndex === i
                                                 ? 'bg-emerald-600 text-white'
-                                                : 'text-slate-600 bg-slate-100 hover:bg-slate-200'
+                                                : 'text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700'
                                         }`}
                                     >
                                         {a.fieldName || t('analysisTab', language, { index: i + 1 })}
@@ -2679,7 +2800,7 @@ function App() {
                                 <button
                                     type="button"
                                     onClick={() => setAnalyses([...analyses, { ...INITIAL_FORM_DATA, irrigationMode: currentFormData.irrigationMode || defaultIrrigationMode }])}
-                                    className="text-emerald-700 hover:bg-emerald-50 font-bold px-4 py-2 rounded-lg border border-dashed border-emerald-300"
+                                    className="text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 font-bold px-4 py-2 rounded-lg border border-dashed border-emerald-300 dark:border-emerald-700/80"
                                 >
                                     +
                                 </button>
@@ -2687,7 +2808,7 @@ function App() {
                         )}
 
                         {editingReport && (
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-xl border border-emerald-200 bg-emerald-50/70">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/40">
                                 <div className="flex items-center gap-2.5 min-w-0">
                                     <span className="h-8 w-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -2695,10 +2816,10 @@ function App() {
                                         </svg>
                                     </span>
                                     <div className="min-w-0">
-                                        <p className="text-xs font-semibold text-emerald-700 uppercase tracking-wide">
+                                        <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wide">
                                             {t('editingSavedReportBanner', language)}
                                         </p>
-                                        <p className="text-sm font-bold text-slate-900 truncate">
+                                        <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
                                             {editingReport.formData.fieldName
                                                 ? `${editingReport.formData.fieldName} (${getCultureDisplayName(editingReport.formData.culture, language)})`
                                                 : getCultureDisplayName(editingReport.formData.culture, language)}
@@ -2713,14 +2834,14 @@ function App() {
                                             setSelectedReport(null);
                                             navigateTo('reports');
                                         }}
-                                        className="px-3 py-1.5 rounded-lg border border-emerald-200 bg-white text-emerald-800 hover:bg-emerald-50 text-xs font-semibold transition-colors whitespace-nowrap"
+                                        className="px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-white dark:bg-slate-900 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 text-xs font-semibold transition-colors whitespace-nowrap"
                                     >
                                         {t('backToSavedReports', language)}
                                     </button>
                                     <button
                                         type="button"
                                         onClick={startNewConstructor}
-                                        className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold transition-colors whitespace-nowrap"
+                                        className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-xs font-semibold transition-colors whitespace-nowrap"
                                     >
                                         + {t('newCalculationButton', language)}
                                     </button>
@@ -3076,7 +3197,7 @@ function App() {
                 )}
             </div>
 
-            <footer className="border-t border-slate-200 bg-white py-5 text-center text-slate-500 text-xs print:hidden">
+            <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-5 text-center text-slate-500 dark:text-slate-400 text-xs print:hidden">
                 <p>{t('footerText', language, { year: new Date().getFullYear() })}</p>
             </footer>
         </div>

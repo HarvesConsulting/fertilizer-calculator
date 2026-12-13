@@ -238,19 +238,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
+        className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
       >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4">
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4">
           <div>
-            <h2 id="settings-modal-title" className="text-lg font-bold text-slate-900">
+            <h2 id="settings-modal-title" className="text-lg font-bold text-slate-900 dark:text-slate-100">
               {loc === 'uk'
                 ? 'Балансовий розрахунок фертигації — засвоєння з ґрунту'
                 : loc === 'es'
                   ? 'Balance de fertirrigación — aprovechamiento del suelo'
                   : 'Fertigation Balance — Soil Reserve Utilization'}
             </h2>
-            <p className="text-xs text-slate-600 mt-0.5">
+            <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
               {loc === 'uk'
                 ? 'Визначає частку ґрунтових запасів (мг/кг × 3 = кг/га в орному шарі), яка віднімається від виносу культури при розрахунку фертигації.'
                 : loc === 'es'
@@ -262,7 +262,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={t('settingsCancel', lang)}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -273,7 +273,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         {/* Body */}
         <div className="p-6 overflow-y-auto space-y-5 flex-1">
           {/* Formula strip */}
-          <div className="px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1">
+          <div className="px-4 py-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 text-xs text-emerald-900 dark:text-emerald-200 space-y-1">
             <div className="font-bold">
               {loc === 'uk'
                 ? 'Формула балансового методу для фертигації:'
@@ -281,12 +281,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   ? 'Fórmula del método de balance para fertirrigación:'
                   : 'Balance method formula for fertigation:'}
             </div>
-            <div className="font-mono text-[11px] sm:text-xs text-emerald-800">
+            <div className="font-mono text-[11px] sm:text-xs text-emerald-800 dark:text-emerald-300">
               {loc === 'uk'
                 ? 'Потреба (кг/га д.р.) = (Коефіцієнт виносу × Плановий врожай) − (Аналіз ґрунту × 3 × % засвоєння)'
                 : 'Need (kg/ha a.i.) = (Removal coeff. × Planned yield) − (Soil test × 3 × % utilization)'}
             </div>
-            <div className="text-[11px] text-emerald-700">
+            <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
               {loc === 'uk'
                 ? 'Для азоту (N) додатково віднімається мінералізація азоту з ґрунту (за замовчуванням 50 кг/га; налаштовується у Довідниках).'
                 : 'For nitrogen (N), soil nitrogen mineralization is also subtracted (default 50 kg/ha; configurable per crop in Reference Guide).'}
@@ -295,7 +295,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* Quick presets */}
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-slate-600 mr-1">
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 mr-1">
               {loc === 'uk' ? 'Пресет:' : 'Preset:'}
             </span>
             <button
@@ -304,7 +304,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
                 isAgronomicActive
                   ? 'bg-emerald-600 text-white border-emerald-600'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70'
               }`}
             >
               {loc === 'uk'
@@ -317,7 +317,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
                 isDirectActive
                   ? 'bg-emerald-600 text-white border-emerald-600'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70'
               }`}
             >
               {loc === 'uk'
@@ -331,12 +331,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {ELEMENT_META.map((meta) => (
               <div
                 key={meta.key}
-                className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between gap-2"
+                className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45 flex flex-col justify-between gap-2"
               >
                 <div>
                   <label
                     htmlFor={`soil-util-${meta.key}`}
-                    className="block text-xs font-bold text-slate-800 mb-1"
+                    className="block text-xs font-bold text-slate-800 dark:text-slate-100 mb-1"
                   >
                     {meta.label[loc]}
                   </label>
@@ -351,27 +351,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       onChange={(e) =>
                         setInputs((prev) => ({ ...prev, [meta.key]: e.target.value }))
                       }
-                      className="w-full pr-7 pl-2.5 py-2 bg-white border border-slate-300 rounded-lg text-center text-sm font-bold text-slate-900 tabular-nums focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+                      className="w-full pr-7 pl-2.5 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-center text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
                     />
                     <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
                       %
                     </span>
                   </div>
                 </div>
-                <p className="text-[11px] leading-snug text-slate-500">{meta.hint[loc]}</p>
+                <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">{meta.hint[loc]}</p>
               </div>
             ))}
           </div>
 
           {/* Live worked example table */}
-          <div className="rounded-xl border border-slate-200 overflow-hidden">
-            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-800">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
                 {loc === 'uk'
                   ? 'Приклад розрахунку: Томат (відкритий ґрунт), 100 т/га'
                   : 'Worked example: Tomato (open field), 100 t/ha'}
               </span>
-              <span className="text-[11px] text-slate-500 tabular-nums">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                 {loc === 'uk'
                   ? `Ґрунт: N=5, P=50, K=100, Ca=2000, Mg=100 мг/кг · N мінер.=${exMinN} кг/га`
                   : `Soil: N=5, P=50, K=100, Ca=2000, Mg=100 mg/kg · N min.=${exMinN} kg/ha`}
@@ -379,7 +379,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
             <div className="overflow-x-auto">
               <table className="min-w-full text-xs tabular-nums">
-                <thead className="bg-white text-slate-500 border-b border-slate-200">
+                <thead className="bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
                   <tr>
                     <th className="py-2 px-3 text-left font-semibold">
                       {loc === 'uk' ? 'Елемент' : 'Element'}
@@ -393,25 +393,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <th className="py-2 px-3 text-right font-semibold">
                       {loc === 'uk' ? 'Доступно з ґрунту' : 'Available'}
                     </th>
-                    <th className="py-2 px-3 text-right font-semibold text-emerald-700">
+                    <th className="py-2 px-3 text-right font-semibold text-emerald-700 dark:text-emerald-400">
                       {loc === 'uk' ? 'Фертигація (д.р.)' : 'Fertigation (a.i.)'}
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 bg-white">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 bg-white dark:bg-slate-900">
                   {exampleRows.map((row) => (
                     <tr key={row.key}>
-                      <td className="py-2 px-3 font-bold text-slate-800">
+                      <td className="py-2 px-3 font-bold text-slate-800 dark:text-slate-100">
                         {row.symbol}{' '}
                         <span className="font-normal text-slate-400">({row.removalFactor} кг/т)</span>
                       </td>
-                      <td className="py-2 px-3 text-right text-slate-700">{row.cropRemoval}</td>
-                      <td className="py-2 px-3 text-right text-slate-500">{row.soilTotal}</td>
-                      <td className="py-2 px-3 text-right text-slate-700">
+                      <td className="py-2 px-3 text-right text-slate-700 dark:text-slate-200">{row.cropRemoval}</td>
+                      <td className="py-2 px-3 text-right text-slate-500 dark:text-slate-400">{row.soilTotal}</td>
+                      <td className="py-2 px-3 text-right text-slate-700 dark:text-slate-200">
                         −{row.soilUsed}
                         {row.extraN > 0 ? ` − ${row.extraN}` : ''}
                       </td>
-                      <td className="py-2 px-3 text-right font-bold text-emerald-700">
+                      <td className="py-2 px-3 text-right font-bold text-emerald-700 dark:text-emerald-400">
                         {row.netNeed} {loc === 'uk' ? 'кг/га' : 'kg/ha'}
                       </td>
                     </tr>
@@ -423,11 +423,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={applyAgronomicPreset}
-            className="text-xs font-semibold text-slate-600 hover:text-slate-900 underline underline-offset-2"
+            className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white underline underline-offset-2"
           >
             {t('settingsResetDefaults', lang)}
           </button>
@@ -435,7 +435,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+              className="px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
             >
               {t('settingsCancel', lang)}
             </button>

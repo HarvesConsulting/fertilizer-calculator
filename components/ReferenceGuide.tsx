@@ -551,32 +551,32 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
     }, [editScheduleTotals]);
 
     return (
-        <main className="bg-white rounded-2xl border border-slate-200 p-5 md:p-8 space-y-6">
+        <main className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 md:p-8 space-y-6">
             {/* Page header */}
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200 pb-5">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
                 <div className="space-y-1 max-w-3xl">
-                    <h2 className="text-2xl font-bold text-slate-900 tracking-tight">{t('refTitle', lang)}</h2>
-                    <p className="text-sm text-slate-600 leading-relaxed">{t('refSubtitle', lang)}</p>
+                    <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">{t('refTitle', lang)}</h2>
+                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{t('refSubtitle', lang)}</p>
                 </div>
 
                 {activeTab === 'crops' && anyModified && (
                     <div className="flex items-center gap-2 shrink-0">
                         {confirmAction === 'resetAll' ? (
-                            <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">
-                                <span className="text-xs font-semibold text-amber-900">
+                            <div className="flex items-center gap-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 rounded-lg px-3 py-1.5">
+                                <span className="text-xs font-semibold text-amber-900 dark:text-amber-200">
                                     {t('refConfirmResetAllCrops', lang)}
                                 </span>
                                 <button
                                     type="button"
                                     onClick={handleResetAll}
-                                    className="text-xs font-bold text-rose-700 hover:underline"
+                                    className="text-xs font-bold text-rose-700 dark:text-rose-400 hover:underline"
                                 >
                                     {t('refResetAllCropsButton', lang)}
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => setConfirmAction(null)}
-                                    className="text-xs font-semibold text-slate-600 hover:text-slate-900"
+                                    className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                                 >
                                     {t('refCancelEditButton', lang)}
                                 </button>
@@ -585,7 +585,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                             <button
                                 type="button"
                                 onClick={handleResetAll}
-                                className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors whitespace-nowrap"
+                                className="px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg transition-colors whitespace-nowrap"
                             >
                                 {t('refResetAllCropsButton', lang)}
                             </button>
@@ -597,13 +597,13 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
             {statusBanner && (
                 <div
                     role="status"
-                    className="flex items-center justify-between gap-3 px-4 py-3 bg-emerald-50 border border-emerald-200 rounded-xl text-sm font-medium text-emerald-900"
+                    className="flex items-center justify-between gap-3 px-4 py-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 rounded-xl text-sm font-medium text-emerald-900 dark:text-emerald-200"
                 >
                     <span>{statusBanner}</span>
                     <button
                         type="button"
                         onClick={() => setStatusBanner(null)}
-                        className="text-xs font-semibold text-emerald-700 hover:text-emerald-950"
+                        className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-950 dark:hover:text-emerald-200"
                     >
                         ✕
                     </button>
@@ -611,7 +611,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
             )}
 
             {/* Primary Navigation Tabs */}
-            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit">
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg w-fit">
                 {(
                     [
                         { id: 'crops', label: t('refTabCrops', lang) },
@@ -625,8 +625,8 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                         onClick={() => setActiveTab(tab.id)}
                         className={`px-4 py-2 text-sm font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                             activeTab === tab.id
-                                ? 'bg-white text-emerald-700 shadow-sm'
-                                : 'text-slate-600 hover:text-slate-900'
+                                ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-sm'
+                                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                         }`}
                     >
                         {tab.label}
@@ -655,7 +655,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder={t('refSearchPlaceholder', lang)}
-                                className="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/15 focus:border-emerald-600"
+                                className="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/15 focus:border-emerald-600"
                             />
                         </div>
 
@@ -666,20 +666,20 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                     setIsAddCropOpen((prev) => !prev);
                                     setNewCropError(null);
                                 }}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/70 rounded-lg transition-colors whitespace-nowrap"
                             >
                                 <span>+</span>
                                 <span>{t('refAddCropButton', lang)}</span>
                             </button>
 
-                            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
                                 <button
                                     type="button"
                                     onClick={() => setCropSubView('detail')}
                                     className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                                         cropSubView === 'detail'
-                                            ? 'bg-white text-slate-900 shadow-sm'
-                                            : 'text-slate-600 hover:text-slate-900'
+                                            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
+                                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                                     }`}
                                 >
                                     {t('refViewDetail', lang)}
@@ -692,8 +692,8 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                     }}
                                     className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                                         cropSubView === 'matrix'
-                                            ? 'bg-white text-slate-900 shadow-sm'
-                                            : 'text-slate-600 hover:text-slate-900'
+                                            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
+                                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                                     }`}
                                 >
                                     {t('refViewMatrix', lang)}
@@ -706,35 +706,35 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                     {isAddCropOpen && (
                         <form
                             onSubmit={handleAddCustomCropSubmit}
-                            className="border border-emerald-200 bg-emerald-50/40 rounded-xl p-4 md:p-5 space-y-4"
+                            className="border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/40 dark:bg-emerald-950/40 rounded-xl p-4 md:p-5 space-y-4"
                         >
                             <div className="flex items-center justify-between gap-3">
-                                <h3 className="text-sm font-bold text-slate-900">{t('refAddCropTitle', lang)}</h3>
+                                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{t('refAddCropTitle', lang)}</h3>
                                 <button
                                     type="button"
                                     onClick={() => setIsAddCropOpen(false)}
-                                    className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+                                    className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100"
                                 >
                                     {t('refCancelEditButton', lang)}
                                 </button>
                             </div>
 
                             {newCropError && (
-                                <p className="text-xs font-semibold text-rose-700">{newCropError}</p>
+                                <p className="text-xs font-semibold text-rose-700 dark:text-rose-400">{newCropError}</p>
                             )}
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                                <label className="block text-xs text-slate-700 sm:col-span-2">
+                                <label className="block text-xs text-slate-700 dark:text-slate-200 sm:col-span-2">
                                     <span className="block mb-1 font-semibold">{t('refCropNameLabel', lang)}</span>
                                     <input
                                         type="text"
                                         value={newCropName}
                                         onChange={(e) => setNewCropName(e.target.value)}
                                         placeholder={lang === 'uk' ? 'Наприклад: Шпинат' : 'e.g. Spinach'}
-                                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium focus:outline-none focus:border-emerald-600"
+                                        className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-medium focus:outline-none focus:border-emerald-600"
                                     />
                                 </label>
-                                <label className="block text-xs text-slate-700">
+                                <label className="block text-xs text-slate-700 dark:text-slate-200">
                                     <span className="block mb-1 font-semibold">N ({t('refNitrogenFactorUnit', lang)})</span>
                                     <input
                                         type="number"
@@ -742,10 +742,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                         step="any"
                                         value={newCropN}
                                         onChange={(e) => setNewCropN(e.target.value)}
-                                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                        className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                     />
                                 </label>
-                                <label className="block text-xs text-slate-700">
+                                <label className="block text-xs text-slate-700 dark:text-slate-200">
                                     <span className="block mb-1 font-semibold">P₂O₅ ({t('refNitrogenFactorUnit', lang)})</span>
                                     <input
                                         type="number"
@@ -753,10 +753,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                         step="any"
                                         value={newCropP}
                                         onChange={(e) => setNewCropP(e.target.value)}
-                                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                        className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                     />
                                 </label>
-                                <label className="block text-xs text-slate-700">
+                                <label className="block text-xs text-slate-700 dark:text-slate-200">
                                     <span className="block mb-1 font-semibold">K₂O ({t('refNitrogenFactorUnit', lang)})</span>
                                     <input
                                         type="number"
@@ -764,10 +764,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                         step="any"
                                         value={newCropK}
                                         onChange={(e) => setNewCropK(e.target.value)}
-                                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                        className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                     />
                                 </label>
-                                <label className="block text-xs text-slate-700">
+                                <label className="block text-xs text-slate-700 dark:text-slate-200">
                                     <span className="block mb-1 font-semibold">CaO ({t('refNitrogenFactorUnit', lang)})</span>
                                     <input
                                         type="number"
@@ -775,10 +775,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                         step="any"
                                         value={newCropCa}
                                         onChange={(e) => setNewCropCa(e.target.value)}
-                                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                        className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                     />
                                 </label>
-                                <label className="block text-xs text-slate-700">
+                                <label className="block text-xs text-slate-700 dark:text-slate-200">
                                     <span className="block mb-1 font-semibold">MgO ({t('refNitrogenFactorUnit', lang)})</span>
                                     <input
                                         type="number"
@@ -786,10 +786,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                         step="any"
                                         value={newCropMg}
                                         onChange={(e) => setNewCropMg(e.target.value)}
-                                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                        className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                     />
                                 </label>
-                                <label className="block text-xs text-slate-700">
+                                <label className="block text-xs text-slate-700 dark:text-slate-200">
                                     <span className="block mb-1 font-semibold">
                                         {t('refNitrogenMineralizationLabel', lang)} ({t('refNitrogenMineralizationUnit', lang)})
                                     </span>
@@ -799,24 +799,24 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                         step="any"
                                         value={newCropNMin}
                                         onChange={(e) => setNewCropNMin(e.target.value)}
-                                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                        className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                     />
                                 </label>
                             </div>
 
                             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                                 <div className="flex flex-wrap items-center gap-4">
-                                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
                                         <input
                                             type="checkbox"
                                             checked={newCropWithSchedule}
                                             onChange={(e) => setNewCropWithSchedule(e.target.checked)}
-                                            className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600"
+                                            className="h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 focus:ring-emerald-600"
                                         />
                                         <span>{t('refCreateScheduleOption', lang)}</span>
                                     </label>
                                     {newCropWithSchedule && (
-                                        <label className="inline-flex items-center gap-2 text-xs text-slate-700">
+                                        <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
                                             <span className="font-medium">{t('refInitialWeeksLabel', lang)}:</span>
                                             <input
                                                 type="number"
@@ -825,7 +825,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                 step="1"
                                                 value={newCropWeeks}
                                                 onChange={(e) => setNewCropWeeks(e.target.value)}
-                                                className="w-16 px-2 py-1 bg-white border border-slate-300 rounded-md text-center text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                className="w-16 px-2 py-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-center text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                             />
                                         </label>
                                     )}
@@ -844,13 +844,13 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                     {cropSubView === 'detail' && activeCrop ? (
                         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                             {/* Left crop list */}
-                            <aside className="lg:col-span-4 xl:col-span-3 border border-slate-200 rounded-xl bg-slate-50/60 overflow-hidden">
-                                <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-100/70 flex items-center justify-between text-xs font-semibold text-slate-600 tabular-nums">
+                            <aside className="lg:col-span-4 xl:col-span-3 border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/60 dark:bg-slate-800/45 overflow-hidden">
+                                <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-800 flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
                                     <span>{t('refAllCropsCount', lang, { count: filteredCultures.length })}</span>
                                 </div>
-                                <div className="max-h-[300px] lg:max-h-[680px] overflow-y-auto divide-y divide-slate-200/70">
+                                <div className="max-h-[300px] lg:max-h-[680px] overflow-y-auto divide-y divide-slate-200/70 dark:divide-slate-800">
                                     {filteredCultures.length === 0 ? (
-                                        <p className="p-4 text-sm text-slate-500 text-center">{t('refNoCropsFound', lang)}</p>
+                                        <p className="p-4 text-sm text-slate-500 dark:text-slate-400 text-center">{t('refNoCropsFound', lang)}</p>
                                     ) : (
                                         filteredCultures.map((culture) => {
                                             const params = getEffectiveCultureParams(culture.key, ratioSettings) || getEffectiveBaseCultureParams(culture.key);
@@ -866,7 +866,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                     className={`w-full text-left px-4 py-3 transition-colors ${
                                                         isSelected
                                                             ? 'bg-emerald-600 text-white'
-                                                            : 'hover:bg-white text-slate-800'
+                                                            : 'hover:bg-white dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100'
                                                     }`}
                                                 >
                                                     <div className="flex items-center justify-between gap-2">
@@ -877,8 +877,8 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                                     isSelected
                                                                         ? 'text-emerald-100'
                                                                         : custom
-                                                                            ? 'text-sky-700'
-                                                                            : 'text-amber-700'
+                                                                            ? 'text-sky-700 dark:text-sky-400'
+                                                                            : 'text-amber-700 dark:text-amber-400'
                                                                 }`}
                                                             >
                                                                 {custom ? t('refCustomMark', lang) : t('refModifiedMark', lang)}
@@ -888,7 +888,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                     {params && (
                                                         <div
                                                             className={`text-[11px] mt-0.5 tabular-nums truncate ${
-                                                                isSelected ? 'text-emerald-100' : 'text-slate-500'
+                                                                isSelected ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'
                                                             }`}
                                                         >
                                                             N {formatCoeff(params.nitrogenFactor)} · P {formatCoeff(params.phosphorusFactor)} · K {formatCoeff(params.potassiumFactor)} · Ca {formatCoeff(params.calciumRemovalFactor)} · Mg {formatCoeff(params.magnesiumRemovalFactor)}
@@ -906,22 +906,22 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
 
                             {/* Right crop detail / edit form */}
                             <section className="lg:col-span-8 xl:col-span-9 space-y-6 min-w-0">
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
                                     <div>
                                         <div className="flex items-center gap-2.5 flex-wrap">
-                                            <h3 className="text-xl font-bold text-slate-900">{activeCrop.name[lang]}</h3>
+                                            <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">{activeCrop.name[lang]}</h3>
                                             {currentIsCustom && (
-                                                <span className="text-xs font-semibold text-sky-700">
+                                                <span className="text-xs font-semibold text-sky-700 dark:text-sky-400">
                                                     · {t('refCustomMark', lang)}
                                                 </span>
                                             )}
                                             {!currentIsCustom && currentIsModified && (
-                                                <span className="text-xs font-semibold text-amber-700">
+                                                <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">
                                                     · {t('refModifiedMark', lang)}
                                                 </span>
                                             )}
                                         </div>
-                                        <p className="text-xs text-slate-500 mt-1">
+                                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                                             {availableSchedules.length > 0
                                                 ? `${t('refScheduleDurationLabel', lang)}: ${availableSchedules
                                                       .map((s) => `${s.weeksCount} ${t('refWeeksUnit', lang)}`)
@@ -936,9 +936,9 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                 <button
                                                     type="button"
                                                     onClick={() => startEditingCurrentCrop()}
-                                                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg transition-colors whitespace-nowrap"
+                                                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors whitespace-nowrap"
                                                 >
-                                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 text-slate-600 dark:text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                                                         <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                                                     </svg>
                                                     <span>{t('refEditCropButton', lang)}</span>
@@ -946,19 +946,19 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
 
                                                 {!currentIsCustom && currentIsModified && (
                                                     confirmAction === 'resetCrop' ? (
-                                                        <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-amber-50 border border-amber-200 rounded-lg text-xs">
-                                                            <span className="font-semibold text-amber-900">{t('refConfirmResetCrop', lang)}</span>
+                                                        <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 rounded-lg text-xs">
+                                                            <span className="font-semibold text-amber-900 dark:text-amber-200">{t('refConfirmResetCrop', lang)}</span>
                                                             <button
                                                                 type="button"
                                                                 onClick={handleResetCurrentCrop}
-                                                                className="font-bold text-rose-700 hover:underline"
+                                                                className="font-bold text-rose-700 dark:text-rose-400 hover:underline"
                                                             >
                                                                 {t('refResetCropButton', lang)}
                                                             </button>
                                                             <button
                                                                 type="button"
                                                                 onClick={() => setConfirmAction(null)}
-                                                                className="font-semibold text-slate-600"
+                                                                className="font-semibold text-slate-600 dark:text-slate-300"
                                                             >
                                                                 ✕
                                                             </button>
@@ -967,7 +967,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                         <button
                                                             type="button"
                                                             onClick={handleResetCurrentCrop}
-                                                            className="px-3 py-2 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition-colors whitespace-nowrap"
+                                                            className="px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800/70 rounded-lg transition-colors whitespace-nowrap"
                                                         >
                                                             {t('refResetCropButton', lang)}
                                                         </button>
@@ -976,19 +976,19 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
 
                                                 {currentIsCustom && (
                                                     confirmAction === 'deleteCrop' ? (
-                                                        <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-rose-50 border border-rose-200 rounded-lg text-xs">
-                                                            <span className="font-semibold text-rose-900">{t('refConfirmDeleteCrop', lang)}</span>
+                                                        <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 rounded-lg text-xs">
+                                                            <span className="font-semibold text-rose-900 dark:text-rose-200">{t('refConfirmDeleteCrop', lang)}</span>
                                                             <button
                                                                 type="button"
                                                                 onClick={handleDeleteCurrentCustomCrop}
-                                                                className="font-bold text-rose-700 hover:underline"
+                                                                className="font-bold text-rose-700 dark:text-rose-400 hover:underline"
                                                             >
                                                                 {t('refDeleteCropButton', lang)}
                                                             </button>
                                                             <button
                                                                 type="button"
                                                                 onClick={() => setConfirmAction(null)}
-                                                                className="font-semibold text-slate-600"
+                                                                className="font-semibold text-slate-600 dark:text-slate-300"
                                                             >
                                                                 ✕
                                                             </button>
@@ -997,7 +997,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                         <button
                                                             type="button"
                                                             onClick={handleDeleteCurrentCustomCrop}
-                                                            className="px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors whitespace-nowrap"
+                                                            className="px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800/70 rounded-lg transition-colors whitespace-nowrap"
                                                         >
                                                             {t('refDeleteCropButton', lang)}
                                                         </button>
@@ -1022,7 +1022,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                 <button
                                                     type="button"
                                                     onClick={handleCancelEdit}
-                                                    className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg transition-colors whitespace-nowrap"
+                                                    className="px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors whitespace-nowrap"
                                                 >
                                                     {t('refCancelEditButton', lang)}
                                                 </button>
@@ -1042,31 +1042,31 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                     /* EDIT MODE FORM */
                                     <div className="space-y-6">
                                         {editError && (
-                                            <div className="px-4 py-2.5 bg-rose-50 border border-rose-200 rounded-lg text-xs font-semibold text-rose-800">
+                                            <div className="px-4 py-2.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 rounded-lg text-xs font-semibold text-rose-800 dark:text-rose-300">
                                                 {editError}
                                             </div>
                                         )}
 
                                         {/* Name & Removal Coefficients */}
-                                        <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-4">
-                                            <label className="block text-xs text-slate-700">
+                                        <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-4 bg-slate-50/50 dark:bg-slate-800/45 space-y-4">
+                                            <label className="block text-xs text-slate-700 dark:text-slate-200">
                                                 <span className="block mb-1 font-semibold">{t('refCropNameLabel', lang)}</span>
                                                 <input
                                                     type="text"
                                                     value={editName}
                                                     onChange={(e) => setEditName(e.target.value)}
-                                                    className="w-full max-w-md px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold focus:outline-none focus:border-emerald-600"
+                                                    className="w-full max-w-md px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold focus:outline-none focus:border-emerald-600"
                                                 />
                                             </label>
 
                                             <div>
-                                                <div className="text-xs font-semibold text-slate-700 mb-2">
+                                                <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2">
                                                     {lang === 'uk'
                                                         ? 'Коефіцієнти виносу елементів живлення (кг/т продукції) та мінералізація N'
                                                         : 'Nutrient removal coefficients (kg/t yield) & N mineralization'}
                                                 </div>
                                                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                                                    <label className="block text-xs text-slate-700">
+                                                    <label className="block text-xs text-slate-700 dark:text-slate-200">
                                                         <span className="block mb-1 font-semibold">N ({t('refNitrogenFactorUnit', lang)})</span>
                                                         <input
                                                             type="number"
@@ -1074,10 +1074,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             step="any"
                                                             value={editNitrogenFactor}
                                                             onChange={(e) => setEditNitrogenFactor(e.target.value)}
-                                                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                            className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                                         />
                                                     </label>
-                                                    <label className="block text-xs text-slate-700">
+                                                    <label className="block text-xs text-slate-700 dark:text-slate-200">
                                                         <span className="block mb-1 font-semibold">P₂O₅ ({t('refNitrogenFactorUnit', lang)})</span>
                                                         <input
                                                             type="number"
@@ -1085,10 +1085,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             step="any"
                                                             value={editPhosphorusFactor}
                                                             onChange={(e) => setEditPhosphorusFactor(e.target.value)}
-                                                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                            className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                                         />
                                                     </label>
-                                                    <label className="block text-xs text-slate-700">
+                                                    <label className="block text-xs text-slate-700 dark:text-slate-200">
                                                         <span className="block mb-1 font-semibold">K₂O ({t('refNitrogenFactorUnit', lang)})</span>
                                                         <input
                                                             type="number"
@@ -1096,10 +1096,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             step="any"
                                                             value={editPotassiumFactor}
                                                             onChange={(e) => setEditPotassiumFactor(e.target.value)}
-                                                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                            className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                                         />
                                                     </label>
-                                                    <label className="block text-xs text-slate-700">
+                                                    <label className="block text-xs text-slate-700 dark:text-slate-200">
                                                         <span className="block mb-1 font-semibold">CaO ({t('refNitrogenFactorUnit', lang)})</span>
                                                         <input
                                                             type="number"
@@ -1107,10 +1107,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             step="any"
                                                             value={editCalciumRemovalFactor}
                                                             onChange={(e) => setEditCalciumRemovalFactor(e.target.value)}
-                                                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                            className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                                         />
                                                     </label>
-                                                    <label className="block text-xs text-slate-700">
+                                                    <label className="block text-xs text-slate-700 dark:text-slate-200">
                                                         <span className="block mb-1 font-semibold">MgO ({t('refNitrogenFactorUnit', lang)})</span>
                                                         <input
                                                             type="number"
@@ -1118,10 +1118,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             step="any"
                                                             value={editMagnesiumRemovalFactor}
                                                             onChange={(e) => setEditMagnesiumRemovalFactor(e.target.value)}
-                                                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                            className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                                         />
                                                     </label>
-                                                    <label className="block text-xs text-slate-700">
+                                                    <label className="block text-xs text-slate-700 dark:text-slate-200">
                                                         <span className="block mb-1 font-semibold">
                                                             {lang === 'uk' ? 'N мінер. (кг/га)' : 'N miner. (kg/ha)'}
                                                         </span>
@@ -1131,7 +1131,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             step="any"
                                                             value={editNitrogenMineralization}
                                                             onChange={(e) => setEditNitrogenMineralization(e.target.value)}
-                                                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                            className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                                         />
                                                     </label>
                                                 </div>
@@ -1141,9 +1141,9 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                         {/* Editable Weekly Fertigation Distribution */}
                                         <div className="space-y-3">
                                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                                <h4 className="text-sm font-semibold text-slate-800">{t('refWeeklyScheduleTitle', lang)}</h4>
+                                                <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{t('refWeeklyScheduleTitle', lang)}</h4>
                                                 {availableSchedules.length > 1 && (
-                                                    <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start">
+                                                    <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg self-start">
                                                         {availableSchedules.map((variant) => (
                                                             <button
                                                                 key={variant.scheduleKey}
@@ -1151,8 +1151,8 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                                 onClick={() => handleSwitchScheduleVariant(variant.scheduleKey)}
                                                                 className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
                                                                     activeScheduleKey === variant.scheduleKey
-                                                                        ? 'bg-white text-emerald-700 shadow-sm'
-                                                                        : 'text-slate-600 hover:text-slate-900'
+                                                                        ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-sm'
+                                                                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                                                                 }`}
                                                             >
                                                                 {variant.scheduleKey} ({variant.weeksCount} {t('refWeeksUnit', lang)})
@@ -1164,9 +1164,9 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
 
                                             {editScheduleRows ? (
                                                 <div className="space-y-3">
-                                                    <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                                                    <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-lg">
                                                         <table className="min-w-full text-sm">
-                                                            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                                                            <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                                                                 <tr>
                                                                     <th className="py-2.5 px-3 text-left font-semibold">{t('refWeekCol', lang)}</th>
                                                                     <th className="py-2.5 px-2 text-right font-semibold">N (%)</th>
@@ -1176,10 +1176,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                                     <th className="py-2.5 px-2 text-right font-semibold">MgO (%)</th>
                                                                 </tr>
                                                             </thead>
-                                                            <tbody className="divide-y divide-slate-200 tabular-nums">
+                                                            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
                                                                 {editScheduleRows.map((row, idx) => (
                                                                     <tr key={idx}>
-                                                                        <td className="py-1.5 px-3 font-medium text-slate-700 whitespace-nowrap">
+                                                                        <td className="py-1.5 px-3 font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
                                                                             {t('chartWeekLabel', lang)} {idx + 1}
                                                                         </td>
                                                                         {(['N', 'P', 'K', 'Ca', 'Mg'] as const).map((col) => (
@@ -1193,7 +1193,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                                                     onChange={(e) =>
                                                                                         handleUpdateScheduleCell(idx, col, e.target.value)
                                                                                     }
-                                                                                    className="w-20 px-2 py-1 bg-white border border-slate-300 rounded-md text-right text-sm font-semibold focus:outline-none focus:border-emerald-600"
+                                                                                    className="w-20 px-2 py-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-right text-sm font-semibold focus:outline-none focus:border-emerald-600"
                                                                                 />
                                                                             </td>
                                                                         ))}
@@ -1201,7 +1201,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                                 ))}
                                                             </tbody>
                                                             {editScheduleTotals && (
-                                                                <tfoot className="bg-slate-100 border-t border-slate-200 font-bold text-slate-800 tabular-nums">
+                                                                <tfoot className="bg-slate-100 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 font-bold text-slate-800 dark:text-slate-100 tabular-nums">
                                                                     <tr>
                                                                         <td className="py-2.5 px-3">{t('totalLabel', lang)}</td>
                                                                         {(['N', 'P', 'K', 'Ca', 'Mg'] as const).map((col) => {
@@ -1211,7 +1211,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                                                 <td
                                                                                     key={col}
                                                                                     className={`py-2.5 px-2 text-right ${
-                                                                                        ok ? 'text-emerald-700' : 'text-amber-700'
+                                                                                        ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'
                                                                                     }`}
                                                                                 >
                                                                                     <div>{sum}%</div>
@@ -1219,7 +1219,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                                                         <button
                                                                                             type="button"
                                                                                             onClick={() => handleNormalizeScheduleColumn(col)}
-                                                                                            className="text-[11px] font-semibold text-emerald-700 hover:underline mt-0.5"
+                                                                                            className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline mt-0.5"
                                                                                         >
                                                                                             {t('refNormalize100Button', lang)}
                                                                                         </button>
@@ -1238,7 +1238,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             <button
                                                                 type="button"
                                                                 onClick={handleAddScheduleWeek}
-                                                                className="px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
+                                                                className="px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/70 rounded-lg transition-colors"
                                                             >
                                                                 + {t('refAddWeekButton', lang)}
                                                             </button>
@@ -1246,26 +1246,26 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                                 <button
                                                                     type="button"
                                                                     onClick={handleRemoveLastScheduleWeek}
-                                                                    className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg transition-colors"
+                                                                    className="px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg transition-colors"
                                                                 >
                                                                     − {t('refRemoveWeekButton', lang)}
                                                                 </button>
                                                             )}
                                                         </div>
                                                         {scheduleHasNon100Total && (
-                                                            <span className="text-xs font-medium text-amber-800">
+                                                            <span className="text-xs font-medium text-amber-800 dark:text-amber-300">
                                                                 {t('refScheduleSumWarning', lang)}
                                                             </span>
                                                         )}
                                                     </div>
                                                 </div>
                                             ) : (
-                                                <div className="p-4 border border-slate-200 rounded-lg bg-slate-50 flex flex-wrap items-center justify-between gap-3">
-                                                    <span className="text-sm text-slate-600">{t('refNoWeeklyScheduleDesc', lang)}</span>
+                                                <div className="p-4 border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-800/60 flex flex-wrap items-center justify-between gap-3">
+                                                    <span className="text-sm text-slate-600 dark:text-slate-300">{t('refNoWeeklyScheduleDesc', lang)}</span>
                                                     <button
                                                         type="button"
                                                         onClick={handleCreateEmptyScheduleInEdit}
-                                                        className="px-3.5 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap"
+                                                        className="px-3.5 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/70 rounded-lg transition-colors whitespace-nowrap"
                                                     >
                                                         + {t('refCreateScheduleButton', lang)}
                                                     </button>
@@ -1274,11 +1274,11 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                         </div>
 
                                         {/* Bottom Save/Cancel bar */}
-                                        <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-200">
+                                        <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-200 dark:border-slate-800">
                                             <button
                                                 type="button"
                                                 onClick={handleCancelEdit}
-                                                className="px-4 py-2 text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg transition-colors"
+                                                className="px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors"
                                             >
                                                 {t('refCancelEditButton', lang)}
                                             </button>
@@ -1298,58 +1298,58 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                         {activeParams && (
                                             <div className="space-y-2.5">
                                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                                    <h4 className="text-sm font-semibold text-slate-800">
+                                                    <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                                                         {lang === 'uk'
                                                             ? 'Коефіцієнти виносу елементів (балансовий метод для фертигації)'
                                                             : 'Nutrient removal coefficients (fertigation balance method)'}
                                                     </h4>
-                                                    <span className="text-xs text-slate-500 tabular-nums">
+                                                    <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                                                         {lang === 'uk' ? 'Засвоєння з ґрунту:' : 'Soil uptake:'}{' '}
                                                         N {formatUtilPct(soilUtil.N)} · P {formatUtilPct(soilUtil.P2O5)} · K {formatUtilPct(soilUtil.K2O)} · Ca {formatUtilPct(soilUtil.CaO)} · Mg {formatUtilPct(soilUtil.MgO)}
                                                     </span>
                                                 </div>
                                                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                                                    <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70">
-                                                        <div className="text-xs font-semibold text-indigo-700">N</div>
-                                                        <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+                                                    <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45">
+                                                        <div className="text-xs font-semibold text-indigo-700 dark:text-indigo-400">N</div>
+                                                        <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1 tabular-nums">
                                                             {formatCoeff(activeParams.nitrogenFactor)}
                                                         </div>
-                                                        <div className="text-xs text-slate-500 mt-0.5">{t('refNitrogenFactorUnit', lang)}</div>
+                                                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t('refNitrogenFactorUnit', lang)}</div>
                                                     </div>
-                                                    <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70">
-                                                        <div className="text-xs font-semibold text-amber-700">P₂O₅</div>
-                                                        <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+                                                    <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45">
+                                                        <div className="text-xs font-semibold text-amber-700 dark:text-amber-400">P₂O₅</div>
+                                                        <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1 tabular-nums">
                                                             {formatCoeff(activeParams.phosphorusFactor)}
                                                         </div>
-                                                        <div className="text-xs text-slate-500 mt-0.5">{t('refNitrogenFactorUnit', lang)}</div>
+                                                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t('refNitrogenFactorUnit', lang)}</div>
                                                     </div>
-                                                    <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70">
-                                                        <div className="text-xs font-semibold text-purple-700">K₂O</div>
-                                                        <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+                                                    <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45">
+                                                        <div className="text-xs font-semibold text-purple-700 dark:text-purple-400">K₂O</div>
+                                                        <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1 tabular-nums">
                                                             {formatCoeff(activeParams.potassiumFactor)}
                                                         </div>
-                                                        <div className="text-xs text-slate-500 mt-0.5">{t('refNitrogenFactorUnit', lang)}</div>
+                                                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t('refNitrogenFactorUnit', lang)}</div>
                                                     </div>
-                                                    <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70">
-                                                        <div className="text-xs font-semibold text-sky-700">CaO</div>
-                                                        <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+                                                    <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45">
+                                                        <div className="text-xs font-semibold text-sky-700 dark:text-sky-400">CaO</div>
+                                                        <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1 tabular-nums">
                                                             {formatCoeff(activeParams.calciumRemovalFactor)}
                                                         </div>
-                                                        <div className="text-xs text-slate-500 mt-0.5">{t('refNitrogenFactorUnit', lang)}</div>
+                                                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t('refNitrogenFactorUnit', lang)}</div>
                                                     </div>
-                                                    <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70">
-                                                        <div className="text-xs font-semibold text-teal-700">MgO</div>
-                                                        <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+                                                    <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45">
+                                                        <div className="text-xs font-semibold text-teal-700 dark:text-teal-400">MgO</div>
+                                                        <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1 tabular-nums">
                                                             {formatCoeff(activeParams.magnesiumRemovalFactor)}
                                                         </div>
-                                                        <div className="text-xs text-slate-500 mt-0.5">{t('refNitrogenFactorUnit', lang)}</div>
+                                                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t('refNitrogenFactorUnit', lang)}</div>
                                                     </div>
-                                                    <div className="p-3.5 rounded-lg border border-emerald-200 bg-emerald-50/50">
-                                                        <div className="text-xs font-semibold text-emerald-800">{t('refNitrogenMineralizationLabel', lang)}</div>
-                                                        <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+                                                    <div className="p-3.5 rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/50 dark:bg-emerald-950/40">
+                                                        <div className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">{t('refNitrogenMineralizationLabel', lang)}</div>
+                                                        <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1 tabular-nums">
                                                             {activeParams.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION}
                                                         </div>
-                                                        <div className="text-xs text-slate-500 mt-0.5">{t('refNitrogenMineralizationUnit', lang)}</div>
+                                                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t('refNitrogenMineralizationUnit', lang)}</div>
                                                     </div>
                                                 </div>
                                             </div>
@@ -1357,12 +1357,12 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
 
                                         {/* Interactive Worked Formula Sandbox */}
                                         {activeParams && exampleCalc && (
-                                            <div className="border border-slate-200 rounded-xl p-4 md:p-5 bg-slate-50/50 space-y-4">
+                                            <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-4 md:p-5 bg-slate-50/50 dark:bg-slate-800/45 space-y-4">
                                                 <div>
-                                                    <h4 className="text-sm font-semibold text-slate-900">
+                                                    <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                                                         {t('refWorkedExampleTitle', lang, { crop: activeCrop.name[lang] })}
                                                     </h4>
-                                                    <p className="text-xs text-slate-500 mt-0.5">
+                                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                                         {t('refExampleInputs', lang, {
                                                             yield: sampleYield || '0',
                                                             n: sampleN || '0',
@@ -1374,7 +1374,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                 </div>
 
                                                 <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
-                                                    <label className="block text-xs text-slate-600">
+                                                    <label className="block text-xs text-slate-600 dark:text-slate-300">
                                                         <span className="block mb-1 font-medium">{t('plannedYieldLabel', lang)} (t/ha)</span>
                                                         <input
                                                             type="number"
@@ -1382,10 +1382,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             step="any"
                                                             value={sampleYield}
                                                             onChange={(e) => setSampleYield(e.target.value)}
-                                                            className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                            className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                                         />
                                                     </label>
-                                                    <label className="block text-xs text-slate-600">
+                                                    <label className="block text-xs text-slate-600 dark:text-slate-300">
                                                         <span className="block mb-1 font-medium">N (mg/kg)</span>
                                                         <input
                                                             type="number"
@@ -1393,10 +1393,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             step="any"
                                                             value={sampleN}
                                                             onChange={(e) => setSampleN(e.target.value)}
-                                                            className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                            className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                                         />
                                                     </label>
-                                                    <label className="block text-xs text-slate-600">
+                                                    <label className="block text-xs text-slate-600 dark:text-slate-300">
                                                         <span className="block mb-1 font-medium">P₂O₅ (mg/kg)</span>
                                                         <input
                                                             type="number"
@@ -1404,10 +1404,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             step="any"
                                                             value={sampleP}
                                                             onChange={(e) => setSampleP(e.target.value)}
-                                                            className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                            className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                                         />
                                                     </label>
-                                                    <label className="block text-xs text-slate-600">
+                                                    <label className="block text-xs text-slate-600 dark:text-slate-300">
                                                         <span className="block mb-1 font-medium">K₂O (mg/kg)</span>
                                                         <input
                                                             type="number"
@@ -1415,10 +1415,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             step="any"
                                                             value={sampleK}
                                                             onChange={(e) => setSampleK(e.target.value)}
-                                                            className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                            className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                                         />
                                                     </label>
-                                                    <label className="block text-xs text-slate-600">
+                                                    <label className="block text-xs text-slate-600 dark:text-slate-300">
                                                         <span className="block mb-1 font-medium">CaO (mg/kg)</span>
                                                         <input
                                                             type="number"
@@ -1426,10 +1426,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             step="any"
                                                             value={sampleCa}
                                                             onChange={(e) => setSampleCa(e.target.value)}
-                                                            className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                            className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                                         />
                                                     </label>
-                                                    <label className="block text-xs text-slate-600">
+                                                    <label className="block text-xs text-slate-600 dark:text-slate-300">
                                                         <span className="block mb-1 font-medium">MgO (mg/kg)</span>
                                                         <input
                                                             type="number"
@@ -1437,10 +1437,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             step="any"
                                                             value={sampleMg}
                                                             onChange={(e) => setSampleMg(e.target.value)}
-                                                            className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                            className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                                         />
                                                     </label>
-                                                    <label className="block text-xs text-slate-600">
+                                                    <label className="block text-xs text-slate-600 dark:text-slate-300">
                                                         <span className="block mb-1 font-medium">{lang === 'uk' ? 'ЄКО' : lang === 'es' ? 'CIC' : 'CEC'}</span>
                                                         <input
                                                             type="number"
@@ -1448,82 +1448,82 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             step="any"
                                                             value={sampleCec}
                                                             onChange={(e) => setSampleCec(e.target.value)}
-                                                            className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                            className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                                         />
                                                     </label>
                                                 </div>
 
                                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs tabular-nums">
-                                                    <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-2">
-                                                        <div className="font-semibold text-slate-800">{t('basicApplicationHeader', lang)}</div>
-                                                        <div className="flex justify-between gap-2 text-slate-600">
+                                                    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3.5 space-y-2">
+                                                        <div className="font-semibold text-slate-800 dark:text-slate-100">{t('basicApplicationHeader', lang)}</div>
+                                                        <div className="flex justify-between gap-2 text-slate-600 dark:text-slate-300">
                                                             <span>P₂O₅ ({sampleP || 0} mg/kg):</span>
-                                                            <span className="font-semibold text-slate-900">
+                                                            <span className="font-semibold text-slate-900 dark:text-slate-100">
                                                                 {getElementNorm(exampleCalc.basic, 'P2O5')} kg/ha
                                                             </span>
                                                         </div>
-                                                        <div className="flex justify-between gap-2 text-slate-600">
+                                                        <div className="flex justify-between gap-2 text-slate-600 dark:text-slate-300">
                                                             <span>K₂O = max(0, (110 + 2.5 × {sampleCec || 0}) − {sampleK || 0}) × 3 × 0.5:</span>
-                                                            <span className="font-semibold text-slate-900">
+                                                            <span className="font-semibold text-slate-900 dark:text-slate-100">
                                                                 {getElementNorm(exampleCalc.basic, 'K2O')} kg/ha
                                                             </span>
                                                         </div>
-                                                        <div className="flex justify-between gap-2 text-slate-600">
+                                                        <div className="flex justify-between gap-2 text-slate-600 dark:text-slate-300">
                                                             <span>CaO = max(0, (130 × {sampleCec || 0}) − {sampleCa || 0}) × 3 × 0.5:</span>
-                                                            <span className="font-semibold text-slate-900">
+                                                            <span className="font-semibold text-slate-900 dark:text-slate-100">
                                                                 {getElementNorm(exampleCalc.basic, 'CaO')} kg/ha
                                                             </span>
                                                         </div>
-                                                        <div className="flex justify-between gap-2 text-slate-600">
+                                                        <div className="flex justify-between gap-2 text-slate-600 dark:text-slate-300">
                                                             <span>MgO = max(0, (8 × {sampleCec || 0}) − {sampleMg || 0}) × 3 × 0.5:</span>
-                                                            <span className="font-semibold text-slate-900">
+                                                            <span className="font-semibold text-slate-900 dark:text-slate-100">
                                                                 {getElementNorm(exampleCalc.basic, 'MgO')} kg/ha
                                                             </span>
                                                         </div>
                                                     </div>
 
-                                                    <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-2">
-                                                        <div className="font-semibold text-slate-800">
+                                                    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3.5 space-y-2">
+                                                        <div className="font-semibold text-slate-800 dark:text-slate-100">
                                                             {t('fertigationProgramHeader', lang)} ({lang === 'uk' ? 'балансовий метод' : 'balance method'})
                                                         </div>
-                                                        <div className="flex justify-between gap-2 text-slate-600">
+                                                        <div className="flex justify-between gap-2 text-slate-600 dark:text-slate-300">
                                                             <span>
                                                                 N = ({formatCoeff(activeParams.nitrogenFactor)} × {sampleYield || 0}) − ({sampleN || 0} × 3 × {formatUtilPct(soilUtil.N)}) −{' '}
                                                                 {activeParams.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION}:
                                                             </span>
-                                                            <span className="font-semibold text-slate-900 whitespace-nowrap">
+                                                            <span className="font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                                                                 {getElementNorm(exampleCalc.fertigation, 'N')} kg/ha
                                                             </span>
                                                         </div>
-                                                        <div className="flex justify-between gap-2 text-slate-600">
+                                                        <div className="flex justify-between gap-2 text-slate-600 dark:text-slate-300">
                                                             <span>
                                                                 P₂O₅ = ({formatCoeff(activeParams.phosphorusFactor)} × {sampleYield || 0}) − ({sampleP || 0} × 3 × {formatUtilPct(soilUtil.P2O5)}):
                                                             </span>
-                                                            <span className="font-semibold text-slate-900 whitespace-nowrap">
+                                                            <span className="font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                                                                 {getElementNorm(exampleCalc.fertigation, 'P2O5')} kg/ha
                                                             </span>
                                                         </div>
-                                                        <div className="flex justify-between gap-2 text-slate-600">
+                                                        <div className="flex justify-between gap-2 text-slate-600 dark:text-slate-300">
                                                             <span>
                                                                 K₂O = ({formatCoeff(activeParams.potassiumFactor)} × {sampleYield || 0}) − ({sampleK || 0} × 3 × {formatUtilPct(soilUtil.K2O)}):
                                                             </span>
-                                                            <span className="font-semibold text-slate-900 whitespace-nowrap">
+                                                            <span className="font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                                                                 {getElementNorm(exampleCalc.fertigation, 'K2O')} kg/ha
                                                             </span>
                                                         </div>
-                                                        <div className="flex justify-between gap-2 text-slate-600">
+                                                        <div className="flex justify-between gap-2 text-slate-600 dark:text-slate-300">
                                                             <span>
                                                                 CaO = ({formatCoeff(activeParams.calciumRemovalFactor)} × {sampleYield || 0}) − ({sampleCa || 0} × 3 × {formatUtilPct(soilUtil.CaO)}):
                                                             </span>
-                                                            <span className="font-semibold text-slate-900 whitespace-nowrap">
+                                                            <span className="font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                                                                 {getElementNorm(exampleCalc.fertigation, 'CaO')} kg/ha
                                                             </span>
                                                         </div>
-                                                        <div className="flex justify-between gap-2 text-slate-600">
+                                                        <div className="flex justify-between gap-2 text-slate-600 dark:text-slate-300">
                                                             <span>
                                                                 MgO = ({formatCoeff(activeParams.magnesiumRemovalFactor)} × {sampleYield || 0}) − ({sampleMg || 0} × 3 × {formatUtilPct(soilUtil.MgO)}):
                                                             </span>
-                                                            <span className="font-semibold text-slate-900 whitespace-nowrap">
+                                                            <span className="font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                                                                 {getElementNorm(exampleCalc.fertigation, 'MgO')} kg/ha
                                                             </span>
                                                         </div>
@@ -1535,9 +1535,9 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                         {/* Weekly Fertigation Distribution Table */}
                                         <div className="space-y-3">
                                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                                <h4 className="text-sm font-semibold text-slate-800">{t('refWeeklyScheduleTitle', lang)}</h4>
+                                                <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{t('refWeeklyScheduleTitle', lang)}</h4>
                                                 {availableSchedules.length > 1 && (
-                                                    <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start">
+                                                    <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg self-start">
                                                         {availableSchedules.map((variant) => (
                                                             <button
                                                                 key={variant.scheduleKey}
@@ -1545,8 +1545,8 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                                 onClick={() => setSelectedScheduleVariant(variant.scheduleKey)}
                                                                 className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
                                                                     activeScheduleKey === variant.scheduleKey
-                                                                        ? 'bg-white text-emerald-700 shadow-sm'
-                                                                        : 'text-slate-600 hover:text-slate-900'
+                                                                        ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-sm'
+                                                                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                                                                 }`}
                                                             >
                                                                 {variant.scheduleKey} ({variant.weeksCount} {t('refWeeksUnit', lang)})
@@ -1557,9 +1557,9 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                             </div>
 
                                             {activeSchedule ? (
-                                                <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                                                <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-lg">
                                                     <table className="min-w-full text-sm">
-                                                        <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                                                        <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                                                             <tr>
                                                                 <th className="py-2.5 px-3 text-left font-semibold">{t('refWeekCol', lang)}</th>
                                                                 <th className="py-2.5 px-3 text-right font-semibold">N (%)</th>
@@ -1569,7 +1569,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                                 <th className="py-2.5 px-3 text-right font-semibold">MgO (%)</th>
                                                             </tr>
                                                         </thead>
-                                                        <tbody className="divide-y divide-slate-200 tabular-nums">
+                                                        <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
                                                             {activeSchedule.weeks.map((weekNum, idx) => {
                                                                 const dist = activeSchedule.distribution[idx] || {
                                                                     N: 0,
@@ -1580,23 +1580,23 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                                 };
                                                                 const pct = (v: number) => `${roundPctDisplay(v)}%`;
                                                                 return (
-                                                                    <tr key={weekNum} className="hover:bg-slate-50">
-                                                                        <td className="py-2 px-3 font-medium text-slate-700">
+                                                                    <tr key={weekNum} className="hover:bg-slate-50 dark:hover:bg-slate-800/70">
+                                                                        <td className="py-2 px-3 font-medium text-slate-700 dark:text-slate-200">
                                                                             {t('chartWeekLabel', lang)} {weekNum}
                                                                         </td>
-                                                                        <td className={`py-2 px-3 text-right ${dist.N > 0 ? 'font-semibold text-slate-900' : 'text-slate-300'}`}>
+                                                                        <td className={`py-2 px-3 text-right ${dist.N > 0 ? 'font-semibold text-slate-900 dark:text-slate-100' : 'text-slate-300 dark:text-slate-600'}`}>
                                                                             {pct(dist.N)}
                                                                         </td>
-                                                                        <td className={`py-2 px-3 text-right ${dist.P > 0 ? 'font-semibold text-emerald-700' : 'text-slate-300'}`}>
+                                                                        <td className={`py-2 px-3 text-right ${dist.P > 0 ? 'font-semibold text-emerald-700 dark:text-emerald-400' : 'text-slate-300 dark:text-slate-600'}`}>
                                                                             {pct(dist.P)}
                                                                         </td>
-                                                                        <td className={`py-2 px-3 text-right ${dist.K > 0 ? 'font-semibold text-amber-700' : 'text-slate-300'}`}>
+                                                                        <td className={`py-2 px-3 text-right ${dist.K > 0 ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-slate-300 dark:text-slate-600'}`}>
                                                                             {pct(dist.K)}
                                                                         </td>
-                                                                        <td className={`py-2 px-3 text-right ${dist.Ca > 0 ? 'font-semibold text-sky-700' : 'text-slate-300'}`}>
+                                                                        <td className={`py-2 px-3 text-right ${dist.Ca > 0 ? 'font-semibold text-sky-700 dark:text-sky-400' : 'text-slate-300 dark:text-slate-600'}`}>
                                                                             {pct(dist.Ca)}
                                                                         </td>
-                                                                        <td className={`py-2 px-3 text-right ${dist.Mg > 0 ? 'font-semibold text-rose-700' : 'text-slate-300'}`}>
+                                                                        <td className={`py-2 px-3 text-right ${dist.Mg > 0 ? 'font-semibold text-rose-700 dark:text-rose-400' : 'text-slate-300 dark:text-slate-600'}`}>
                                                                             {pct(dist.Mg)}
                                                                         </td>
                                                                     </tr>
@@ -1604,7 +1604,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             })}
                                                         </tbody>
                                                         {scheduleTotals && (
-                                                            <tfoot className="bg-slate-100 border-t border-slate-200 font-bold text-slate-800 tabular-nums">
+                                                            <tfoot className="bg-slate-100 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 font-bold text-slate-800 dark:text-slate-100 tabular-nums">
                                                                 <tr>
                                                                     <td className="py-2.5 px-3">{t('totalLabel', lang)}</td>
                                                                     <td className="py-2.5 px-3 text-right">{roundPctDisplay(scheduleTotals.N)}%</td>
@@ -1618,7 +1618,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                     </table>
                                                 </div>
                                             ) : (
-                                                <div className="p-4 border border-slate-200 rounded-lg bg-slate-50 text-sm text-slate-600">
+                                                <div className="p-4 border border-slate-200 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-800/60 text-sm text-slate-600 dark:text-slate-300">
                                                     {isNonIrrigatedTopdressingCrop(activeCrop.key)
                                                         ? t('nonIrrigatedRefNote', lang)
                                                         : t('refNoWeeklyScheduleDesc', lang)}
@@ -1633,14 +1633,14 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                         /* ALL CROPS MATRIX VIEW */
                         <div className="space-y-3">
                             <div>
-                                <h3 className="text-lg font-bold text-slate-900">
+                                <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                                     {t('refAllCropsMatrixTitle', lang, { count: filteredCultures.length })}
                                 </h3>
-                                <p className="text-xs text-slate-500 mt-0.5">{t('refAllCropsMatrixDesc', lang)}</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t('refAllCropsMatrixDesc', lang)}</p>
                             </div>
-                            <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                            <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-lg">
                                 <table className="min-w-full text-sm">
-                                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                                    <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                                         <tr>
                                             <th className="py-3 px-3 text-left font-semibold">{t('cultureLabel', lang)}</th>
                                             <th className="py-3 px-3 text-right font-semibold">N ({t('refNitrogenFactorUnit', lang)})</th>
@@ -1654,7 +1654,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                             <th className="py-3 px-3 text-right font-semibold">{t('refScheduleDurationLabel', lang)}</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-200 tabular-nums">
+                                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
                                         {filteredCultures.map((culture) => {
                                             const p =
                                                 getEffectiveCultureParams(culture.key, ratioSettings) ||
@@ -1669,30 +1669,30 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                         handlePickCrop(culture.key);
                                                         setCropSubView('detail');
                                                     }}
-                                                    className="hover:bg-emerald-50/60 cursor-pointer transition-colors"
+                                                    className="hover:bg-emerald-50/60 dark:hover:bg-emerald-950/60 cursor-pointer transition-colors"
                                                 >
-                                                    <td className="py-2.5 px-3 font-semibold text-emerald-700 whitespace-nowrap">
+                                                    <td className="py-2.5 px-3 font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                                                         <span>{culture.name[lang]}</span>
                                                         {culture.isCustom && (
-                                                            <span className="ml-1.5 text-[11px] font-medium text-sky-700">
+                                                            <span className="ml-1.5 text-[11px] font-medium text-sky-700 dark:text-sky-400">
                                                                 ({t('refCustomMark', lang)})
                                                             </span>
                                                         )}
                                                         {!culture.isCustom && modified && (
-                                                            <span className="ml-1.5 text-[11px] font-medium text-amber-700">
+                                                            <span className="ml-1.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
                                                                 ({t('refModifiedMark', lang)})
                                                             </span>
                                                         )}
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right font-medium text-slate-900">{formatCoeff(p.nitrogenFactor)}</td>
-                                                    <td className="py-2.5 px-3 text-right text-slate-700">{formatCoeff(p.phosphorusFactor)}</td>
-                                                    <td className="py-2.5 px-3 text-right text-slate-700">{formatCoeff(p.potassiumFactor)}</td>
-                                                    <td className="py-2.5 px-3 text-right text-slate-700">{formatCoeff(p.calciumRemovalFactor)}</td>
-                                                    <td className="py-2.5 px-3 text-right text-slate-700">{formatCoeff(p.magnesiumRemovalFactor)}</td>
-                                                    <td className="py-2.5 px-3 text-right text-slate-700">
+                                                    <td className="py-2.5 px-3 text-right font-medium text-slate-900 dark:text-slate-100">{formatCoeff(p.nitrogenFactor)}</td>
+                                                    <td className="py-2.5 px-3 text-right text-slate-700 dark:text-slate-200">{formatCoeff(p.phosphorusFactor)}</td>
+                                                    <td className="py-2.5 px-3 text-right text-slate-700 dark:text-slate-200">{formatCoeff(p.potassiumFactor)}</td>
+                                                    <td className="py-2.5 px-3 text-right text-slate-700 dark:text-slate-200">{formatCoeff(p.calciumRemovalFactor)}</td>
+                                                    <td className="py-2.5 px-3 text-right text-slate-700 dark:text-slate-200">{formatCoeff(p.magnesiumRemovalFactor)}</td>
+                                                    <td className="py-2.5 px-3 text-right text-slate-700 dark:text-slate-200">
                                                         {p.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION}
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right text-slate-600 whitespace-nowrap">
+                                                    <td className="py-2.5 px-3 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap">
                                                         {schedules.length > 0
                                                             ? schedules.map((s) => `${s.weeksCount}`).join(' / ') + ` ${t('refWeeksUnit', lang)}`
                                                             : '—'}
@@ -1714,14 +1714,14 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                     {/* Section 1: Basic Application */}
                     <section className="space-y-5">
                         <div>
-                            <h3 className="text-lg font-bold text-slate-900">{t('refBasicAppMethodologyTitle', lang)}</h3>
-                            <p className="text-sm text-slate-600 mt-0.5">{t('refBasicAppMethodologyDesc', lang)}</p>
+                            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">{t('refBasicAppMethodologyTitle', lang)}</h3>
+                            <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">{t('refBasicAppMethodologyDesc', lang)}</p>
                         </div>
 
                         {/* Summary Table of Basic Application Element Formulas */}
-                        <div className="overflow-x-auto border border-slate-200 rounded-xl bg-white">
+                        <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900">
                             <table className="min-w-full text-xs md:text-sm text-left border-collapse">
-                                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-[11px] uppercase tracking-wider">
+                                <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider">
                                     <tr>
                                         <th className="py-2.5 px-4 font-semibold">
                                             {lang === 'uk' ? 'Елемент' : lang === 'es' ? 'Elemento' : 'Element'}
@@ -1734,73 +1734,73 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                         </th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-200 text-slate-700">
+                                <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-200">
                                     <tr>
-                                        <td className="py-3 px-4 font-bold text-amber-700 whitespace-nowrap">P₂O₅</td>
-                                        <td className="py-3 px-4 font-mono text-xs text-slate-900">
+                                        <td className="py-3 px-4 font-bold text-amber-700 dark:text-amber-400 whitespace-nowrap">P₂O₅</td>
+                                        <td className="py-3 px-4 font-mono text-xs text-slate-900 dark:text-slate-100">
                                             {lang === 'uk'
                                                 ? 'Ступінчаста шкала за вмістом P₂O₅ (див. таблицю нижче): 250 / 200 / 150 / 100 / 0'
                                                 : lang === 'es'
                                                     ? 'Escala por tramos de P₂O₅: 250 / 200 / 150 / 100 / 0'
                                                     : 'Step-based scale by soil P₂O₅: 250 / 200 / 150 / 100 / 0'}
                                         </td>
-                                        <td className="py-3 px-4 text-xs text-slate-600">
+                                        <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-300">
                                             P₂O₅ ({lang === 'uk' ? 'мг/кг' : 'mg/kg'})
                                         </td>
                                     </tr>
                                     <tr>
-                                        <td className="py-3 px-4 font-bold text-purple-700 whitespace-nowrap">K₂O</td>
-                                        <td className="py-3 px-4 font-mono text-xs text-slate-900">
+                                        <td className="py-3 px-4 font-bold text-purple-700 dark:text-purple-400 whitespace-nowrap">K₂O</td>
+                                        <td className="py-3 px-4 font-mono text-xs text-slate-900 dark:text-slate-100">
                                             K₂O = round(max(0, (110 + 2.5 × {lang === 'uk' ? 'ЄКО' : lang === 'es' ? 'CIC' : 'CEC'}) − K₂O_{lang === 'uk' ? 'ґрунт' : 'soil'}) × 3 × 0.5)
                                         </td>
-                                        <td className="py-3 px-4 text-xs text-slate-600">
+                                        <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-300">
                                             {lang === 'uk' ? 'ЄКО (мг-екв/100 г), K₂O (мг/кг → кг/га ×3 × 1/2 річної корекції)' : lang === 'es' ? 'CIC (meq/100 g), K₂O (mg/kg → kg/ha ×3 × 1/2 corrección anual)' : 'CEC (meq/100 g), K₂O (mg/kg → kg/ha ×3 × 1/2 annual correction)'}
                                         </td>
                                     </tr>
                                     <tr>
-                                        <td className="py-3 px-4 font-bold text-sky-700 whitespace-nowrap">CaO</td>
-                                        <td className="py-3 px-4 font-mono text-xs text-slate-900">
+                                        <td className="py-3 px-4 font-bold text-sky-700 dark:text-sky-400 whitespace-nowrap">CaO</td>
+                                        <td className="py-3 px-4 font-mono text-xs text-slate-900 dark:text-slate-100">
                                             CaO = round(max(0, (130 × {lang === 'uk' ? 'ЄКО' : lang === 'es' ? 'CIC' : 'CEC'}) − CaO_{lang === 'uk' ? 'ґрунт' : 'soil'}) × 3 × 0.5)
                                         </td>
-                                        <td className="py-3 px-4 text-xs text-slate-600">
+                                        <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-300">
                                             {lang === 'uk' ? 'ЄКО (мг-екв/100 г), CaO (мг/кг → кг/га ×3 × 1/2 річної корекції), pH' : lang === 'es' ? 'CIC (meq/100 g), CaO (mg/kg → kg/ha ×3 × 1/2 corrección anual), pH' : 'CEC (meq/100 g), CaO (mg/kg → kg/ha ×3 × 1/2 annual correction), pH'}
                                         </td>
                                     </tr>
                                     <tr>
-                                        <td className="py-3 px-4 font-bold text-teal-700 whitespace-nowrap">MgO</td>
-                                        <td className="py-3 px-4 font-mono text-xs text-slate-900">
+                                        <td className="py-3 px-4 font-bold text-teal-700 dark:text-teal-400 whitespace-nowrap">MgO</td>
+                                        <td className="py-3 px-4 font-mono text-xs text-slate-900 dark:text-slate-100">
                                             MgO = round(max(0, (8 × {lang === 'uk' ? 'ЄКО' : lang === 'es' ? 'CIC' : 'CEC'}) − MgO_{lang === 'uk' ? 'ґрунт' : 'soil'}) × 3 × 0.5)
                                         </td>
-                                        <td className="py-3 px-4 text-xs text-slate-600">
+                                        <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-300">
                                             {lang === 'uk' ? 'ЄКО (мг-екв/100 г), MgO (мг/кг → кг/га ×3 × 1/2 річної корекції), pH' : lang === 'es' ? 'CIC (meq/100 g), MgO (mg/kg → kg/ha ×3 × 1/2 corrección anual), pH' : 'CEC (meq/100 g), MgO (mg/kg → kg/ha ×3 × 1/2 annual correction), pH'}
                                         </td>
                                     </tr>
-                                    <tr className="bg-slate-50/50">
-                                        <td className="py-3 px-4 font-bold text-indigo-700 whitespace-nowrap">N</td>
-                                        <td className="py-3 px-4 text-xs text-slate-700">
+                                    <tr className="bg-slate-50/50 dark:bg-slate-800/45">
+                                        <td className="py-3 px-4 font-bold text-indigo-700 dark:text-indigo-400 whitespace-nowrap">N</td>
+                                        <td className="py-3 px-4 text-xs text-slate-700 dark:text-slate-200">
                                             {lang === 'uk'
                                                 ? 'Окремо в основному не нормується (потреба N розраховується на планову врожайність у фертигації; супутній N з осінніх NPK враховується у загальному балансі).'
                                                 : lang === 'es'
                                                     ? 'No se calcula como base separada (el N se calcula por rendimiento en fertirrigación; el N aportado por NPK de fondo se descuenta en el balance).'
                                                     : 'Not dosed separately in basic stage (N is calculated from target yield in fertigation; any N supplied by basic NPK is credited in the balance).'}
                                         </td>
-                                        <td className="py-3 px-4 text-xs text-slate-500">—</td>
+                                        <td className="py-3 px-4 text-xs text-slate-500 dark:text-slate-400">—</td>
                                     </tr>
                                 </tbody>
                             </table>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div className="p-4 border border-slate-200 rounded-lg space-y-2.5">
-                                <h4 className="font-semibold text-slate-900 text-sm">P₂O₅ — {t('phosphorusLabel', lang)}</h4>
+                            <div className="p-4 border border-slate-200 dark:border-slate-800 rounded-lg space-y-2.5">
+                                <h4 className="font-semibold text-slate-900 dark:text-slate-100 text-sm">P₂O₅ — {t('phosphorusLabel', lang)}</h4>
                                 <table className="w-full text-xs tabular-nums">
-                                    <thead className="text-slate-500 border-b border-slate-200">
+                                    <thead className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
                                         <tr>
                                             <th className="py-1.5 text-left font-medium">P₂O₅ ({lang === 'uk' ? 'мг/кг ґрунту' : 'mg/kg'})</th>
                                             <th className="py-1.5 text-right font-medium">{t('need', lang)} ({lang === 'uk' ? 'кг/га д.р.' : 'kg/ha a.i.'})</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-slate-700 dark:text-slate-200">
                                         <tr><td className="py-1.5">&lt; 5</td><td className="py-1.5 text-right font-semibold">250</td></tr>
                                         <tr><td className="py-1.5">5 – 10</td><td className="py-1.5 text-right font-semibold">200</td></tr>
                                         <tr><td className="py-1.5">10.1 – 20</td><td className="py-1.5 text-right font-semibold">150</td></tr>
@@ -1810,15 +1810,15 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                 </table>
                             </div>
 
-                            <div className="p-4 border border-slate-200 rounded-lg space-y-3 text-xs text-slate-700">
-                                <h4 className="font-semibold text-slate-900 text-sm">
+                            <div className="p-4 border border-slate-200 dark:border-slate-800 rounded-lg space-y-3 text-xs text-slate-700 dark:text-slate-200">
+                                <h4 className="font-semibold text-slate-900 dark:text-slate-100 text-sm">
                                     {lang === 'uk'
                                         ? 'Перерахунок у фізичну вагу та узгодження з фертигацією'
                                         : lang === 'es'
                                             ? 'Conversión a peso físico y ajuste con fertirrigación'
                                             : 'Physical Weight Conversion & Fertigation Alignment'}
                                 </h4>
-                                <div className="space-y-2 font-mono bg-slate-50 p-3 rounded-md border border-slate-200">
+                                <div className="space-y-2 font-mono bg-slate-50 dark:bg-slate-800/60 p-3 rounded-md border border-slate-200 dark:border-slate-800">
                                     <div>
                                         {lang === 'uk'
                                             ? 'Норма простого добрива (кг/га) = round((Потреба_залишок / %_д.р.) × 100)'
@@ -1832,7 +1832,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                             : 'Active supplied (kg/ha) = Physical_rate × (%_a.i. / 100)'}
                                     </div>
                                 </div>
-                                <p className="text-slate-600 leading-relaxed">
+                                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
                                     {lang === 'uk'
                                         ? 'Корекція ґрунту за ЄКО (1/2 річної норми) розраховується окремо й не переноситься у стартове добриво чи фертигацію. У комплексному режимі потреба фертигації по P₂O₅, K₂O, CaO та MgO автоматично зменшується на доступну культурі частку фактично внесеної основної корекції (min(Основне_факт, Основне_норма) × К_засвоєння), щоб уникнути подвійного рахунку.'
                                         : lang === 'es'
@@ -1842,10 +1842,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-700">
-                            <div className="p-4 border border-slate-200 rounded-lg space-y-2">
-                                <h4 className="font-semibold text-slate-900 text-sm">{t('amendmentLabel', lang)} (pH ≤ 6.8)</h4>
-                                <div className="space-y-1.5 font-mono bg-slate-50 p-2.5 rounded border border-slate-200">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-700 dark:text-slate-200">
+                            <div className="p-4 border border-slate-200 dark:border-slate-800 rounded-lg space-y-2">
+                                <h4 className="font-semibold text-slate-900 dark:text-slate-100 text-sm">{t('amendmentLabel', lang)} (pH ≤ 6.8)</h4>
+                                <div className="space-y-1.5 font-mono bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded border border-slate-200 dark:border-slate-800">
                                     <div>
                                         {lang === 'uk' ? 'Норма (т/га)' : lang === 'es' ? 'Dosis (t/ha)' : 'Rate (t/ha)'} = round((7 − pH) × 5)
                                     </div>
@@ -1856,7 +1856,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                         MgO_{lang === 'uk' ? 'після_мел' : 'after'} = max(0, MgO − MgO_{lang === 'uk' ? 'т' : 'per_t'} × K_Mg × {lang === 'uk' ? 'Норма' : 'Rate'})
                                     </div>
                                 </div>
-                                <p className="text-slate-600 leading-relaxed">
+                                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
                                     {lang === 'uk'
                                         ? 'Кожна тонна внесеного меліоранту постачає CaO та MgO з урахуванням коефіцієнта використання (дефекат та вапно/крейда — 30%, доломітове борошно — 15% CaO та 15% MgO; див. вкладку «Добрива та меліоранти»), зменшуючи потребу ґрунту перед розрахунком мінеральних добрив.'
                                         : lang === 'es'
@@ -1864,9 +1864,9 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                             : 'Each ton of applied amendment contributes CaO and MgO multiplied by its utilization coefficient (defecate & lime/chalk 30%, dolomite flour 15% CaO & 15% MgO), reducing the basic CaO and MgO requirement.'}
                                 </p>
                             </div>
-                            <div className="p-4 border border-slate-200 rounded-lg space-y-2">
-                                <h4 className="font-semibold text-slate-900 text-sm">{t('complexFertilizer', lang)}</h4>
-                                <div className="space-y-1.5 font-mono bg-slate-50 p-2.5 rounded border border-slate-200">
+                            <div className="p-4 border border-slate-200 dark:border-slate-800 rounded-lg space-y-2">
+                                <h4 className="font-semibold text-slate-900 dark:text-slate-100 text-sm">{t('complexFertilizer', lang)}</h4>
+                                <div className="space-y-1.5 font-mono bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded border border-slate-200 dark:border-slate-800">
                                     <div>
                                         {lang === 'uk'
                                             ? '1) По P₂O₅ та K₂O: Норма = round(min(P₂O₅_потр / P₂O₅%, K₂O_потр / K₂O%) × 100)'
@@ -1883,7 +1883,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                             : '3) Else: min(CaO_need / CaO%, MgO_need / MgO%) × 100'}
                                     </div>
                                 </div>
-                                <p className="text-slate-600 leading-relaxed">
+                                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
                                     {lang === 'uk'
                                         ? 'Норма комплексного добрива обмежується найменшим із потрібних макроелементів (P₂O₅ або K₂O), щоб уникнути передозування фосфору й азоту. Залишок дефіциту добирається простими добривами; норму завжди можна змінити вручну.'
                                         : lang === 'es'
@@ -1912,17 +1912,17 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                             const amendTons = phVal <= 6.8 ? Math.round((7 - phVal) * 5) : 0;
 
                             return (
-                                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-4">
+                                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45 p-4 space-y-4">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <div>
-                                            <h4 className="text-sm font-bold text-slate-900">
+                                            <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                                                 {lang === 'uk'
                                                     ? 'Приклад розрахунку основного внесення за вашими даними ґрунту'
                                                     : lang === 'es'
                                                         ? 'Ejemplo interactivo de aplicación de fondo'
                                                         : 'Interactive Basic Application Formula Check'}
                                             </h4>
-                                            <p className="text-xs text-slate-500 mt-0.5">
+                                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                                 {lang === 'uk'
                                                     ? 'Підставте показники аналізу ґрунту, щоб побачити покрокове обчислення кожного елемента.'
                                                     : 'Enter soil analysis values to verify each element calculation step by step.'}
@@ -1931,7 +1931,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                     </div>
 
                                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-                                        <label className="block text-xs text-slate-600">
+                                        <label className="block text-xs text-slate-600 dark:text-slate-300">
                                             <span className="block mb-1 font-semibold">{lang === 'uk' ? 'ЄКО (мг-екв/100 г)' : 'CEC (meq/100 g)'}</span>
                                             <input
                                                 type="number"
@@ -1939,10 +1939,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                 step="any"
                                                 value={sampleCec}
                                                 onChange={(e) => setSampleCec(e.target.value)}
-                                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                             />
                                         </label>
-                                        <label className="block text-xs text-slate-600">
+                                        <label className="block text-xs text-slate-600 dark:text-slate-300">
                                             <span className="block mb-1 font-semibold">pH</span>
                                             <input
                                                 type="number"
@@ -1951,10 +1951,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                 step="0.1"
                                                 value={samplePh}
                                                 onChange={(e) => setSamplePh(e.target.value)}
-                                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                             />
                                         </label>
-                                        <label className="block text-xs text-slate-600">
+                                        <label className="block text-xs text-slate-600 dark:text-slate-300">
                                             <span className="block mb-1 font-semibold">P₂O₅ ({lang === 'uk' ? 'мг/кг' : 'mg/kg'})</span>
                                             <input
                                                 type="number"
@@ -1962,10 +1962,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                 step="any"
                                                 value={sampleP}
                                                 onChange={(e) => setSampleP(e.target.value)}
-                                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                             />
                                         </label>
-                                        <label className="block text-xs text-slate-600">
+                                        <label className="block text-xs text-slate-600 dark:text-slate-300">
                                             <span className="block mb-1 font-semibold">K₂O ({lang === 'uk' ? 'мг/кг' : 'mg/kg'})</span>
                                             <input
                                                 type="number"
@@ -1973,10 +1973,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                 step="any"
                                                 value={sampleK}
                                                 onChange={(e) => setSampleK(e.target.value)}
-                                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                             />
                                         </label>
-                                        <label className="block text-xs text-slate-600">
+                                        <label className="block text-xs text-slate-600 dark:text-slate-300">
                                             <span className="block mb-1 font-semibold">CaO ({lang === 'uk' ? 'мг/кг' : 'mg/kg'})</span>
                                             <input
                                                 type="number"
@@ -1984,10 +1984,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                 step="any"
                                                 value={sampleCa}
                                                 onChange={(e) => setSampleCa(e.target.value)}
-                                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                             />
                                         </label>
-                                        <label className="block text-xs text-slate-600">
+                                        <label className="block text-xs text-slate-600 dark:text-slate-300">
                                             <span className="block mb-1 font-semibold">MgO ({lang === 'uk' ? 'мг/кг' : 'mg/kg'})</span>
                                             <input
                                                 type="number"
@@ -1995,38 +1995,38 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                 step="any"
                                                 value={sampleMg}
                                                 onChange={(e) => setSampleMg(e.target.value)}
-                                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
+                                                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-600"
                                             />
                                         </label>
                                     </div>
 
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs tabular-nums">
-                                        <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
-                                            <span className="font-mono text-slate-600">
+                                        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
+                                            <span className="font-mono text-slate-600 dark:text-slate-300">
                                                 P₂O₅ ({pVal} {lang === 'uk' ? 'мг/кг' : 'mg/kg'}) → {lang === 'uk' ? 'шкала' : 'tier'}
                                             </span>
-                                            <strong className="text-slate-900 whitespace-nowrap">{pNorm} {lang === 'uk' ? 'кг/га д.р.' : 'kg/ha'}</strong>
+                                            <strong className="text-slate-900 dark:text-slate-100 whitespace-nowrap">{pNorm} {lang === 'uk' ? 'кг/га д.р.' : 'kg/ha'}</strong>
                                         </div>
-                                        <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
-                                            <span className="font-mono text-slate-600">
+                                        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
+                                            <span className="font-mono text-slate-600 dark:text-slate-300">
                                                 K₂O = max(0, (110 + 2.5 × {cecVal} = {kTarget}) − {kVal}) × 3 × 0.5
                                             </span>
-                                            <strong className="text-slate-900 whitespace-nowrap">{kNorm} {lang === 'uk' ? 'кг/га д.р.' : 'kg/ha'}</strong>
+                                            <strong className="text-slate-900 dark:text-slate-100 whitespace-nowrap">{kNorm} {lang === 'uk' ? 'кг/га д.р.' : 'kg/ha'}</strong>
                                         </div>
-                                        <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
-                                            <span className="font-mono text-slate-600">
+                                        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
+                                            <span className="font-mono text-slate-600 dark:text-slate-300">
                                                 CaO = max(0, (130 × {cecVal} = {caTarget}) − {caVal}) × 3 × 0.5
                                             </span>
-                                            <strong className="text-slate-900 whitespace-nowrap">{caNorm} {lang === 'uk' ? 'кг/га д.р.' : 'kg/ha'}</strong>
+                                            <strong className="text-slate-900 dark:text-slate-100 whitespace-nowrap">{caNorm} {lang === 'uk' ? 'кг/га д.р.' : 'kg/ha'}</strong>
                                         </div>
-                                        <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
-                                            <span className="font-mono text-slate-600">
+                                        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
+                                            <span className="font-mono text-slate-600 dark:text-slate-300">
                                                 MgO = max(0, (8 × {cecVal} = {mgTarget}) − {mgVal}) × 3 × 0.5
                                             </span>
-                                            <strong className="text-slate-900 whitespace-nowrap">{mgNorm} {lang === 'uk' ? 'кг/га д.р.' : 'kg/ha'}</strong>
+                                            <strong className="text-slate-900 dark:text-slate-100 whitespace-nowrap">{mgNorm} {lang === 'uk' ? 'кг/га д.р.' : 'kg/ha'}</strong>
                                         </div>
                                         {amendTons > 0 && (
-                                            <div className="md:col-span-2 bg-amber-50/70 border border-amber-200 rounded-lg px-3.5 py-2 flex items-center justify-between gap-2 text-amber-900">
+                                            <div className="md:col-span-2 bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 rounded-lg px-3.5 py-2 flex items-center justify-between gap-2 text-amber-900 dark:text-amber-200">
                                                 <span className="font-mono">
                                                     {lang === 'uk' ? 'Меліорант' : 'Amendment'} (pH {phVal} ≤ 6.8): round((7 − {phVal}) × 5)
                                                 </span>
@@ -2040,40 +2040,40 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                     </section>
 
                     {/* Section 2: Fertigation */}
-                    <section className="space-y-4 pt-6 border-t border-slate-200">
+                    <section className="space-y-4 pt-6 border-t border-slate-200 dark:border-slate-800">
                         <div>
-                            <h3 className="text-lg font-bold text-slate-900">{t('refFertigationMethodologyTitle', lang)}</h3>
-                            <p className="text-sm text-slate-600 mt-0.5">{t('refFertigationMethodologyDesc', lang)}</p>
+                            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">{t('refFertigationMethodologyTitle', lang)}</h3>
+                            <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">{t('refFertigationMethodologyDesc', lang)}</p>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-700">
-                            <div className="p-4 border border-slate-200 rounded-lg space-y-2.5">
-                                <h4 className="font-semibold text-slate-900 text-sm">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-700 dark:text-slate-200">
+                            <div className="p-4 border border-slate-200 dark:border-slate-800 rounded-lg space-y-2.5">
+                                <h4 className="font-semibold text-slate-900 dark:text-slate-100 text-sm">
                                     {lang === 'uk'
                                         ? 'Балансовий метод розрахунку фертигації (кг/га д.р.)'
                                         : lang === 'es'
                                             ? 'Método de balance para fertirrigación (kg/ha i.a.)'
                                             : 'Balance Method for Fertigation (kg/ha a.i.)'}
                                 </h4>
-                                <div className="space-y-1.5 font-mono bg-slate-50 p-3 rounded border border-slate-200">
+                                <div className="space-y-1.5 font-mono bg-slate-50 dark:bg-slate-800/60 p-3 rounded border border-slate-200 dark:border-slate-800">
                                     <div>N = max(0, (K_N × Врожай) − (N_ґрунт × 3 × {formatUtilPct(soilUtil.N)}) − N_мінер)</div>
                                     <div>P₂O₅ = max(0, (K_P × Врожай) − (P₂O₅_ґрунт × 3 × {formatUtilPct(soilUtil.P2O5)}))</div>
                                     <div>K₂O = max(0, (K_K × Врожай) − (K₂O_ґрунт × 3 × {formatUtilPct(soilUtil.K2O)}))</div>
                                     <div>CaO = max(0, (K_Ca × Врожай) − (CaO_ґрунт × 3 × {formatUtilPct(soilUtil.CaO)}))</div>
                                     <div>MgO = max(0, (K_Mg × Врожай) − (MgO_ґрунт × 3 × {formatUtilPct(soilUtil.MgO)}))</div>
                                 </div>
-                                <p className="text-slate-600 leading-relaxed">
+                                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
                                     {lang === 'uk'
                                         ? `Запаси елемента в орному шарі ґрунту (0–25 см) обчислюються як вміст (мг/кг) × 3 (кг/га) з урахуванням коефіцієнта засвоєння з ґрунту (налаштовується кнопкою «Засвоєння з ґрунту» у налаштуваннях). N_мінер — сезонна мінералізація азоту (за замовчуванням ${DEFAULT_NITROGEN_MINERALIZATION} кг/га, редагується для кожної культури).`
                                         : `Topsoil reserves are calculated as soil test (mg/kg) × 3 (kg/ha) multiplied by the seasonal soil uptake percentage (configurable in Settings). N_miner is seasonal soil nitrogen mineralization (default ${DEFAULT_NITROGEN_MINERALIZATION} kg/ha, editable per crop).`}
                                 </p>
                             </div>
 
-                            <div className="p-4 border border-slate-200 rounded-lg space-y-2.5">
-                                <h4 className="font-semibold text-slate-900 text-sm">
+                            <div className="p-4 border border-slate-200 dark:border-slate-800 rounded-lg space-y-2.5">
+                                <h4 className="font-semibold text-slate-900 dark:text-slate-100 text-sm">
                                     {lang === 'uk' ? 'Стартове добриво та баланс азоту' : lang === 'es' ? 'Fertilizante de arranque y balance de N' : 'Starter Fertilizer & Nitrogen Balance'}
                                 </h4>
-                                <ul className="space-y-2 text-slate-600 leading-relaxed list-disc pl-4">
+                                <ul className="space-y-2 text-slate-600 dark:text-slate-300 leading-relaxed list-disc pl-4">
                                     <li>
                                         {lang === 'uk'
                                             ? 'У комплексній програмі елементи живлення (N, P₂O₅, K₂O, CaO, MgO), внесені з основними добривами, автоматично віднімаються від потреби, що береться для розрахунку фертигації.'
@@ -2115,23 +2115,23 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                         {/* Simple Basic Fertilizers */}
                         <section className="space-y-2.5">
-                            <h3 className="text-base font-bold text-slate-900">{t('refSimpleFertilizersTitle', lang)}</h3>
-                            <div className="border border-slate-200 rounded-lg overflow-hidden">
+                            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">{t('refSimpleFertilizersTitle', lang)}</h3>
+                            <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
                                 <table className="min-w-full text-sm">
-                                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                                    <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                                         <tr>
                                             <th className="py-2.5 px-4 text-left font-semibold">{t('element', lang)}</th>
                                             <th className="py-2.5 px-4 text-left font-semibold">{t('fertilizerNameHeader', lang)}</th>
                                             <th className="py-2.5 px-4 text-right font-semibold">%</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-200 tabular-nums">
+                                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
                                         {Object.entries(SIMPLE_FERTILIZERS).flatMap(([element, list]) =>
                                             list.map((fert) => (
-                                                <tr key={`${element}-${fert.value}`} className="hover:bg-slate-50">
-                                                    <td className="py-2.5 px-4 font-semibold text-slate-800">{element}</td>
-                                                    <td className="py-2.5 px-4 text-slate-700">{fert.label[lang]}</td>
-                                                    <td className="py-2.5 px-4 text-right font-semibold text-emerald-700">{fert.value}%</td>
+                                                <tr key={`${element}-${fert.value}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/70">
+                                                    <td className="py-2.5 px-4 font-semibold text-slate-800 dark:text-slate-100">{element}</td>
+                                                    <td className="py-2.5 px-4 text-slate-700 dark:text-slate-200">{fert.label[lang]}</td>
+                                                    <td className="py-2.5 px-4 text-right font-semibold text-emerald-700 dark:text-emerald-400">{fert.value}%</td>
                                                 </tr>
                                             ))
                                         )}
@@ -2142,22 +2142,22 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
 
                         {/* Water-Soluble Fertigation Fertilizers */}
                         <section className="space-y-2.5">
-                            <h3 className="text-base font-bold text-slate-900">{t('refFertigationFertilizersTitle', lang)}</h3>
-                            <div className="border border-slate-200 rounded-lg overflow-hidden">
+                            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">{t('refFertigationFertilizersTitle', lang)}</h3>
+                            <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
                                 <table className="min-w-full text-sm">
-                                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                                    <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                                         <tr>
                                             <th className="py-2.5 px-4 text-left font-semibold">{t('element', lang)}</th>
                                             <th className="py-2.5 px-4 text-left font-semibold">{t('fertilizerNameHeader', lang)}</th>
                                             <th className="py-2.5 px-4 text-right font-semibold">{t('composition', lang)}</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-200 tabular-nums">
+                                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
                                         {FERTIGATION_FERTILIZERS.map((item) => (
-                                            <tr key={item.key} className="hover:bg-slate-50">
-                                                <td className="py-2.5 px-4 font-semibold text-slate-800">{item.nutrient}</td>
-                                                <td className="py-2.5 px-4 text-slate-700">{t(item.key, lang)}</td>
-                                                <td className="py-2.5 px-4 text-right font-semibold text-emerald-700">{item.pct}</td>
+                                            <tr key={item.key} className="hover:bg-slate-50 dark:hover:bg-slate-800/70">
+                                                <td className="py-2.5 px-4 font-semibold text-slate-800 dark:text-slate-100">{item.nutrient}</td>
+                                                <td className="py-2.5 px-4 text-slate-700 dark:text-slate-200">{t(item.key, lang)}</td>
+                                                <td className="py-2.5 px-4 text-right font-semibold text-emerald-700 dark:text-emerald-400">{item.pct}</td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -2169,10 +2169,10 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                         {/* Complex & Starter Presets */}
                         <section className="space-y-2.5">
-                            <h3 className="text-base font-bold text-slate-900">{t('refComplexPresetsTitle', lang)}</h3>
-                            <div className="border border-slate-200 rounded-lg overflow-x-auto">
+                            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">{t('refComplexPresetsTitle', lang)}</h3>
+                            <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-x-auto">
                                 <table className="min-w-full text-sm">
-                                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                                    <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                                         <tr>
                                             <th className="py-2.5 px-3 text-left font-semibold">{t('fertilizerNameHeader', lang)}</th>
                                             <th className="py-2.5 px-3 text-right font-semibold">N</th>
@@ -2182,15 +2182,15 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                             <th className="py-2.5 px-3 text-right font-semibold">MgO</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-200 tabular-nums">
+                                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
                                         {COMPLEX_PRESETS.map((preset) => (
-                                            <tr key={preset.nameKey} className="hover:bg-slate-50">
-                                                <td className="py-2.5 px-3 font-medium text-slate-800">{t(preset.nameKey, lang)}</td>
-                                                <td className="py-2.5 px-3 text-right text-slate-700">{preset.n}%</td>
-                                                <td className="py-2.5 px-3 text-right text-slate-700">{preset.p2o5}%</td>
-                                                <td className="py-2.5 px-3 text-right text-slate-700">{preset.k2o}%</td>
-                                                <td className="py-2.5 px-3 text-right text-slate-700">{preset.cao}%</td>
-                                                <td className="py-2.5 px-3 text-right text-slate-700">{preset.mgo}%</td>
+                                            <tr key={preset.nameKey} className="hover:bg-slate-50 dark:hover:bg-slate-800/70">
+                                                <td className="py-2.5 px-3 font-medium text-slate-800 dark:text-slate-100">{t(preset.nameKey, lang)}</td>
+                                                <td className="py-2.5 px-3 text-right text-slate-700 dark:text-slate-200">{preset.n}%</td>
+                                                <td className="py-2.5 px-3 text-right text-slate-700 dark:text-slate-200">{preset.p2o5}%</td>
+                                                <td className="py-2.5 px-3 text-right text-slate-700 dark:text-slate-200">{preset.k2o}%</td>
+                                                <td className="py-2.5 px-3 text-right text-slate-700 dark:text-slate-200">{preset.cao}%</td>
+                                                <td className="py-2.5 px-3 text-right text-slate-700 dark:text-slate-200">{preset.mgo}%</td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -2200,17 +2200,17 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
 
                         {/* Amendments */}
                         <section className="space-y-2.5">
-                            <h3 className="text-base font-bold text-slate-900">{t('refAmendmentsTitle', lang)}</h3>
-                            <div className="border border-slate-200 rounded-lg overflow-x-auto">
+                            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">{t('refAmendmentsTitle', lang)}</h3>
+                            <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-x-auto">
                                 <table className="min-w-full text-sm">
-                                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                                    <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                                         <tr>
                                             <th className="py-2.5 px-4 text-left font-semibold">{t('amendmentLabel', lang)}</th>
                                             <th className="py-2.5 px-4 text-right font-semibold">{t('refCaOEffect', lang)}</th>
                                             <th className="py-2.5 px-4 text-right font-semibold">{t('refMgOEffect', lang)}</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-200 tabular-nums">
+                                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
                                         {AMENDMENTS.map((amend) => {
                                             const effect = AMENDMENT_EFFECTS[amend.value];
                                             const availCa = Math.round(effect.calcium * effect.calciumUtilization);
@@ -2218,17 +2218,17 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                             const caPct = Math.round(effect.calciumUtilization * 100);
                                             const mgPct = Math.round(effect.magnesiumUtilization * 100);
                                             return (
-                                                <tr key={amend.value} className="hover:bg-slate-50">
-                                                    <td className="py-2.5 px-4 font-medium text-slate-800">{amend.label[lang]}</td>
+                                                <tr key={amend.value} className="hover:bg-slate-50 dark:hover:bg-slate-800/70">
+                                                    <td className="py-2.5 px-4 font-medium text-slate-800 dark:text-slate-100">{amend.label[lang]}</td>
                                                     <td className="py-2.5 px-4 text-right">
-                                                        <span className="font-semibold text-emerald-700">+{availCa} {lang === 'uk' ? 'кг' : 'kg'}</span>
-                                                        <span className="block text-[11px] text-slate-500">
+                                                        <span className="font-semibold text-emerald-700 dark:text-emerald-400">+{availCa} {lang === 'uk' ? 'кг' : 'kg'}</span>
+                                                        <span className="block text-[11px] text-slate-500 dark:text-slate-400">
                                                             {effect.calcium} {lang === 'uk' ? 'кг' : 'kg'} × {caPct}%
                                                         </span>
                                                     </td>
                                                     <td className="py-2.5 px-4 text-right">
-                                                        <span className="font-semibold text-emerald-700">+{availMg} {lang === 'uk' ? 'кг' : 'kg'}</span>
-                                                        <span className="block text-[11px] text-slate-500">
+                                                        <span className="font-semibold text-emerald-700 dark:text-emerald-400">+{availMg} {lang === 'uk' ? 'кг' : 'kg'}</span>
+                                                        <span className="block text-[11px] text-slate-500 dark:text-slate-400">
                                                             {effect.magnesium} {lang === 'uk' ? 'кг' : 'kg'} × {mgPct}%
                                                         </span>
                                                     </td>

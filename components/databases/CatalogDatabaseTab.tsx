@@ -265,8 +265,8 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
       {/* Header & actions */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h3 className="text-lg font-bold text-slate-900">{labels.title}</h3>
-          <p className="text-sm text-slate-600 mt-0.5">{labels.subtitle}</p>
+          <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">{labels.title}</h3>
+          <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">{labels.subtitle}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
@@ -282,7 +282,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
           <button
             type="button"
             onClick={handleExportXlsx}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/70 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <span>{labels.exportBtn}</span>
           </button>
@@ -290,27 +290,27 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
             <button
               type="button"
               onClick={() => setConfirmReset(true)}
-              className="px-3 py-2 text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="px-3 py-2 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               {labels.resetBtn}
             </button>
           ) : (
-            <div className="inline-flex items-center gap-2 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg text-xs">
-              <span className="font-medium text-amber-900">{labels.confirmResetText}</span>
+            <div className="inline-flex items-center gap-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 px-3 py-1.5 rounded-lg text-xs">
+              <span className="font-medium text-amber-900 dark:text-amber-200">{labels.confirmResetText}</span>
               <button
                 type="button"
                 onClick={() => {
                   onResetDefaults();
                   setConfirmReset(false);
                 }}
-                className="font-semibold text-rose-700 hover:underline"
+                className="font-semibold text-rose-700 dark:text-rose-400 hover:underline"
               >
                 {loc === 'uk' ? 'Так' : loc === 'es' ? 'Sí' : 'Yes'}
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
-                className="font-semibold text-slate-600 hover:underline"
+                className="font-semibold text-slate-600 dark:text-slate-300 hover:underline"
               >
                 {loc === 'uk' ? 'Ні' : 'No'}
               </button>
@@ -321,9 +321,9 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
 
       {/* Add / Edit Form */}
       {isFormOpen && (
-        <form onSubmit={handleSubmit} className="p-4 md:p-5 border border-emerald-200 bg-emerald-50/40 rounded-xl space-y-4">
+        <form onSubmit={handleSubmit} className="p-4 md:p-5 border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/40 dark:bg-emerald-950/40 rounded-xl space-y-4">
           <div className="flex items-center justify-between">
-            <h4 className="font-bold text-slate-900 text-sm">
+            <h4 className="font-bold text-slate-900 dark:text-slate-100 text-sm">
               {editingId
                 ? loc === 'uk'
                   ? 'Редагувати добриво'
@@ -335,14 +335,14 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
             <button
               type="button"
               onClick={() => setIsFormOpen(false)}
-              className="text-slate-500 hover:text-slate-800 text-sm font-medium"
+              className="text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 text-sm font-medium"
             >
               {loc === 'uk' ? 'Закрити' : 'Close'}
             </button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <label className="block text-xs font-medium text-slate-700 sm:col-span-2">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200 sm:col-span-2">
               <span className="block mb-1">{loc === 'uk' ? 'Назва добрива *' : 'Name *'}</span>
               <input
                 type="text"
@@ -350,15 +350,15 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
                 value={formState.name}
                 onChange={(e) => setFormState((prev) => ({ ...prev, name: e.target.value }))}
                 placeholder="Наприклад: Мастер NPK 18-18-18"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               />
             </label>
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               <span className="block mb-1">{loc === 'uk' ? 'Категорія' : 'Category'}</span>
               <select
                 value={formState.category}
                 onChange={(e) => setFormState((prev) => ({ ...prev, category: e.target.value as FertilizerCategory }))}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               >
                 {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -367,14 +367,14 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
                 ))}
               </select>
             </label>
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               <span className="block mb-1">{loc === 'uk' ? 'Спосіб внесення' : 'Method'}</span>
               <select
                 value={formState.applicationMethod}
                 onChange={(e) =>
                   setFormState((prev) => ({ ...prev, applicationMethod: e.target.value as FertilizerApplicationMethod }))
                 }
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               >
                 {Object.entries(METHOD_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -384,12 +384,12 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
               </select>
             </label>
 
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               <span className="block mb-1">{loc === 'uk' ? 'Форма' : 'Form'}</span>
               <select
                 value={formState.form}
                 onChange={(e) => setFormState((prev) => ({ ...prev, form: e.target.value as FertilizerForm }))}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               >
                 {Object.entries(FORM_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -398,35 +398,35 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
                 ))}
               </select>
             </label>
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               <span className="block mb-1">{loc === 'uk' ? 'Виробник / Бренд' : 'Manufacturer'}</span>
               <input
                 type="text"
                 value={formState.manufacturer}
                 onChange={(e) => setFormState((prev) => ({ ...prev, manufacturer: e.target.value }))}
                 placeholder="Yara / Haifa / Ostchem"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               />
             </label>
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               <span className="block mb-1">{loc === 'uk' ? 'Вміст хлору (Cl)' : loc === 'es' ? 'Contenido de cloro (Cl)' : 'Chloride (Cl)'}</span>
               <select
                 value={formState.containsChloride ? 'yes' : 'no'}
                 onChange={(e) => setFormState((prev) => ({ ...prev, containsChloride: e.target.value === 'yes' }))}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               >
                 <option value="no">{loc === 'uk' ? 'Безхлорне (без Cl)' : loc === 'es' ? 'Libre de cloro (sin Cl)' : 'Chloride-free (no Cl)'}</option>
                 <option value="yes">{loc === 'uk' ? 'Хлорвмісне (містить Cl)' : loc === 'es' ? 'Con cloro (contiene Cl)' : 'Contains chloride (Cl)'}</option>
               </select>
             </label>
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               <span className="block mb-1">{loc === 'uk' ? 'Розчинність' : 'Solubility'}</span>
               <input
                 type="text"
                 value={formState.solubility || ''}
                 onChange={(e) => setFormState((prev) => ({ ...prev, solubility: e.target.value }))}
                 placeholder="Наприклад: 350 г/л (20°C)"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               />
             </label>
           </div>
@@ -442,7 +442,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
                 ['s', 'S (%)'],
               ] as const
             ).map(([key, label]) => (
-              <label key={key} className="block text-xs font-medium text-slate-700">
+              <label key={key} className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                 <span className="block mb-1">{label}</span>
                 <input
                   type="number"
@@ -451,24 +451,24 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
                   step="0.1"
                   value={formState.composition[key]}
                   onChange={(e) => updateComp(key, e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-sm tabular-nums focus:outline-none focus:border-emerald-600"
+                  className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm tabular-nums focus:outline-none focus:border-emerald-600"
                 />
               </label>
             ))}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <label className="block text-xs font-medium text-slate-700 sm:col-span-2">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200 sm:col-span-2">
               <span className="block mb-1">{loc === 'uk' ? 'Примітка / Агрономічна особливість' : 'Notes'}</span>
               <input
                 type="text"
                 value={formState.notes || ''}
                 onChange={(e) => setFormState((prev) => ({ ...prev, notes: e.target.value }))}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               />
             </label>
             {onQuickSavePrice && (
-              <label className="block text-xs font-medium text-slate-700">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
                 <span className="block mb-1">{loc === 'uk' ? 'Ціна за 1 т' : 'Price per 1 t'}</span>
                 <div className="flex gap-1.5">
                   <input
@@ -479,12 +479,12 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
                     value={formPrice}
                     onChange={(e) => setFormPrice(e.target.value)}
                     placeholder={loc === 'uk' ? 'Необовʼязково' : 'Optional'}
-                    className="flex-1 min-w-0 px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-sm tabular-nums focus:outline-none focus:border-emerald-600"
+                    className="flex-1 min-w-0 px-2.5 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm tabular-nums focus:outline-none focus:border-emerald-600"
                   />
                   <select
                     value={formCurrency}
                     onChange={(e) => setFormCurrency(e.target.value as CurrencyCode)}
-                    className="px-2 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold focus:outline-none focus:border-emerald-600"
+                    className="px-2 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-semibold focus:outline-none focus:border-emerald-600"
                   >
                     <option value="UAH">₴</option>
                     <option value="USD">$</option>
@@ -499,7 +499,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
             <button
               type="button"
               onClick={() => setIsFormOpen(false)}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70"
             >
               {loc === 'uk' ? 'Скасувати' : 'Cancel'}
             </button>
@@ -520,12 +520,12 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={labels.searchPlaceholder}
-          className="flex-1 px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
+          className="flex-1 px-3.5 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-emerald-600"
         />
         <select
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
-          className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
+          className="px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-emerald-600"
         >
           <option value="all">{labels.allCategories}</option>
           {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
@@ -537,7 +537,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
         <select
           value={methodFilter}
           onChange={(e) => setMethodFilter(e.target.value)}
-          className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
+          className="px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-emerald-600"
         >
           <option value="all">{labels.allMethods}</option>
           {Object.entries(METHOD_LABELS).map(([k, v]) => (
@@ -549,7 +549,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
         <select
           value={chlorideFilter}
           onChange={(e) => setChlorideFilter(e.target.value as 'all' | 'chloride_free' | 'with_chloride')}
-          className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
+          className="px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-emerald-600"
         >
           <option value="all">{loc === 'uk' ? 'Хлор: усі' : loc === 'es' ? 'Cloro: todos' : 'Chloride: all'}</option>
           <option value="chloride_free">{loc === 'uk' ? 'Лише безхлорні' : loc === 'es' ? 'Solo sin cloro' : 'Chloride-free only'}</option>
@@ -558,15 +558,15 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
       </div>
 
       {priceSavedNotice && (
-        <div className="px-3.5 py-2.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg">
+        <div className="px-3.5 py-2.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 rounded-lg">
           {priceSavedNotice}
         </div>
       )}
 
       {/* Table */}
-      <div className="overflow-x-auto border border-slate-200 rounded-xl">
+      <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
         <table className="min-w-full text-sm">
-          <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+          <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
             <tr>
               <th className="py-3 px-4 text-left font-semibold">{loc === 'uk' ? 'Добриво' : 'Fertilizer'}</th>
               <th className="py-3 px-3 text-left font-semibold">{loc === 'uk' ? 'Категорія / Внесення' : 'Type'}</th>
@@ -582,10 +582,10 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
               <th className="py-3 px-3 text-right font-semibold">{loc === 'uk' ? 'Дії' : 'Actions'}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-200 tabular-nums">
+          <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
             {filteredCatalog.length === 0 ? (
               <tr>
-                <td colSpan={12} className="py-10 text-center text-slate-500">
+                <td colSpan={12} className="py-10 text-center text-slate-500 dark:text-slate-400">
                   {loc === 'uk' ? 'За вашим фільтром добрив не знайдено.' : 'No fertilizers found.'}
                 </td>
               </tr>
@@ -594,33 +594,33 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
                 const priceRec = priceByFertId.get(item.id);
                 const isEditingInlinePrice = inlinePriceFertId === item.id;
                 return (
-                  <tr key={item.id} className="hover:bg-slate-50/90">
+                  <tr key={item.id} className="hover:bg-slate-50/90 dark:hover:bg-slate-800/70">
                     <td className="py-3 px-4">
-                      <div className="font-semibold text-slate-900">{item.name}</div>
-                      <div className="text-xs text-slate-500 mt-0.5">
+                      <div className="font-semibold text-slate-900 dark:text-slate-100">{item.name}</div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                         {item.manufacturer || '—'}
                         {item.notes ? ` · ${item.notes}` : ''}
                       </div>
                     </td>
                     <td className="py-3 px-3 whitespace-nowrap">
-                      <div className="text-slate-800 font-medium">{CATEGORY_LABELS[item.category][loc]}</div>
-                      <div className="text-xs text-slate-500">
+                      <div className="text-slate-800 dark:text-slate-100 font-medium">{CATEGORY_LABELS[item.category][loc]}</div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
                         {FORM_LABELS[item.form][loc]} · {METHOD_LABELS[item.applicationMethod][loc]}
                       </div>
                     </td>
-                    <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.n || '—'}</td>
-                    <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.p2o5 || '—'}</td>
-                    <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.k2o || '—'}</td>
-                    <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.cao || '—'}</td>
-                    <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.mgo || '—'}</td>
-                    <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.s || '—'}</td>
+                    <td className="py-3 px-2.5 text-right font-medium text-slate-800 dark:text-slate-100">{item.composition.n || '—'}</td>
+                    <td className="py-3 px-2.5 text-right font-medium text-slate-800 dark:text-slate-100">{item.composition.p2o5 || '—'}</td>
+                    <td className="py-3 px-2.5 text-right font-medium text-slate-800 dark:text-slate-100">{item.composition.k2o || '—'}</td>
+                    <td className="py-3 px-2.5 text-right font-medium text-slate-800 dark:text-slate-100">{item.composition.cao || '—'}</td>
+                    <td className="py-3 px-2.5 text-right font-medium text-slate-800 dark:text-slate-100">{item.composition.mgo || '—'}</td>
+                    <td className="py-3 px-2.5 text-right font-medium text-slate-800 dark:text-slate-100">{item.composition.s || '—'}</td>
                     <td className="py-3 px-3 text-center whitespace-nowrap">
                       {isChlorideFertilizer(item) ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-amber-200 bg-amber-50 text-[11px] font-semibold text-amber-800">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
                           {loc === 'uk' ? 'Містить Cl' : loc === 'es' ? 'Con Cl' : 'Has Cl'}
                         </span>
                       ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 text-[11px] font-semibold text-emerald-700">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/40 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                           {loc === 'uk' ? 'Безхлорне' : loc === 'es' ? 'Sin Cl' : 'Cl-free'}
                         </span>
                       )}
@@ -647,12 +647,12 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
                             autoFocus
                             value={inlinePriceValue}
                             onChange={(e) => setInlinePriceValue(e.target.value)}
-                            className="w-24 px-2 py-1 text-xs font-semibold text-right bg-white border border-emerald-500 rounded focus:outline-none tabular-nums"
+                            className="w-24 px-2 py-1 text-xs font-semibold text-right bg-white dark:bg-slate-900 border border-emerald-500 rounded focus:outline-none tabular-nums"
                           />
                           <select
                             value={inlinePriceCurrency}
                             onChange={(e) => setInlinePriceCurrency(e.target.value as CurrencyCode)}
-                            className="px-1 py-1 text-xs bg-white border border-slate-300 rounded focus:outline-none"
+                            className="px-1 py-1 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded focus:outline-none"
                           >
                             <option value="UAH">₴</option>
                             <option value="USD">$</option>
@@ -670,7 +670,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
                             type="button"
                             onClick={() => setInlinePriceFertId(null)}
                             title={loc === 'uk' ? 'Скасувати' : 'Cancel'}
-                            className="px-1.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200 rounded"
+                            className="px-1.5 py-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 rounded"
                           >
                             ✕
                           </button>
@@ -680,40 +680,40 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
                           type="button"
                           onClick={() => startInlinePriceEdit(item)}
                           title={loc === 'uk' ? 'Натисніть, щоб змінити ціну' : 'Click to edit price'}
-                          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold rounded hover:bg-emerald-50 transition-colors group"
+                          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold rounded hover:bg-emerald-50 dark:hover:bg-emerald-950/60 transition-colors group"
                         >
                           {priceRec ? (
-                            <span className="text-slate-900 group-hover:text-emerald-700">
+                            <span className="text-slate-900 dark:text-slate-100 group-hover:text-emerald-700 dark:group-hover:text-emerald-300">
                               {priceRec.currentPricePerTon.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[priceRec.currency]}
                             </span>
                           ) : (
-                            <span className="text-emerald-700 font-medium">
+                            <span className="text-emerald-700 dark:text-emerald-400 font-medium">
                               {loc === 'uk' ? '+ Ціна' : '+ Price'}
                             </span>
                           )}
                         </button>
                       ) : priceRec ? (
-                        <span className="font-semibold text-slate-900">
+                        <span className="font-semibold text-slate-900 dark:text-slate-100">
                           {priceRec.currentPricePerTon.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[priceRec.currency]}
                         </span>
                       ) : (
                         <span className="text-slate-400">—</span>
                       )}
                     </td>
-                    <td className="py-3 px-3 text-xs text-slate-600 max-w-[180px]">{item.solubility || '—'}</td>
+                    <td className="py-3 px-3 text-xs text-slate-600 dark:text-slate-300 max-w-[180px]">{item.solubility || '—'}</td>
                     <td className="py-3 px-3 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => openEditForm(item)}
-                          className="px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 rounded"
+                          className="px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 rounded"
                         >
                           {loc === 'uk' ? 'Редагувати' : 'Edit'}
                         </button>
                         <button
                           type="button"
                           onClick={() => onDelete(item.id)}
-                          className="px-2 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded"
+                          className="px-2 py-1 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded"
                         >
                           {loc === 'uk' ? 'Видалити' : 'Delete'}
                         </button>

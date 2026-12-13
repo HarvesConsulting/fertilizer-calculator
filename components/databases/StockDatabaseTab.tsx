@@ -153,10 +153,10 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h3 className="text-lg font-bold text-slate-900">
+          <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
             {loc === 'uk' ? 'База залишків добрив' : loc === 'es' ? 'Base de Inventario' : 'Fertilizer Stock Database'}
           </h3>
-          <p className="text-sm text-slate-600 mt-0.5">
+          <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
             {loc === 'uk'
               ? 'Складський облік залишків, контроль мінімального резерву, швидке списання на поле та оприбуткування.'
               : 'Warehouse stock balances, minimum reserve alerts, and stock inflows/outflows.'}
@@ -176,7 +176,7 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
           <button
             type="button"
             onClick={handleExportXlsx}
-            className="px-3.5 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap"
+            className="px-3.5 py-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/70 rounded-lg transition-colors whitespace-nowrap"
           >
             {loc === 'uk' ? 'Експорт XLSX' : 'Export XLSX'}
           </button>
@@ -185,23 +185,23 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
 
       {/* KPI summary */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
-        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70">
-          <div className="text-xs text-slate-500">{loc === 'uk' ? 'Загальний залишок' : 'Total Stock'}</div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">{stats.totalTons.toFixed(2)} т</div>
+        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45">
+          <div className="text-xs text-slate-500 dark:text-slate-400">{loc === 'uk' ? 'Загальний залишок' : 'Total Stock'}</div>
+          <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">{stats.totalTons.toFixed(2)} т</div>
         </div>
-        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70">
-          <div className="text-xs text-slate-500">{loc === 'uk' ? 'Позицій на складах' : 'Positions'}</div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">{stats.positions}</div>
+        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45">
+          <div className="text-xs text-slate-500 dark:text-slate-400">{loc === 'uk' ? 'Позицій на складах' : 'Positions'}</div>
+          <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">{stats.positions}</div>
         </div>
-        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70">
-          <div className="text-xs text-slate-500">{loc === 'uk' ? 'Низький залишок' : 'Low Stock'}</div>
-          <div className={`text-2xl font-bold mt-1 ${stats.lowCount > 0 ? 'text-amber-600' : 'text-slate-900'}`}>
+        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45">
+          <div className="text-xs text-slate-500 dark:text-slate-400">{loc === 'uk' ? 'Низький залишок' : 'Low Stock'}</div>
+          <div className={`text-2xl font-bold mt-1 ${stats.lowCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-900 dark:text-slate-100'}`}>
             {stats.lowCount}
           </div>
         </div>
-        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70">
-          <div className="text-xs text-slate-500">{loc === 'uk' ? 'Закінчилось (0 кг)' : 'Out of Stock'}</div>
-          <div className={`text-2xl font-bold mt-1 ${stats.emptyCount > 0 ? 'text-rose-600' : 'text-slate-900'}`}>
+        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45">
+          <div className="text-xs text-slate-500 dark:text-slate-400">{loc === 'uk' ? 'Закінчилось (0 кг)' : 'Out of Stock'}</div>
+          <div className={`text-2xl font-bold mt-1 ${stats.emptyCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-slate-100'}`}>
             {stats.emptyCount}
           </div>
         </div>
@@ -209,22 +209,22 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
 
       {/* Add Stock Form */}
       {isAddOpen && (
-        <form onSubmit={handleAddSubmit} className="p-4 md:p-5 border border-emerald-200 bg-emerald-50/40 rounded-xl space-y-4">
+        <form onSubmit={handleAddSubmit} className="p-4 md:p-5 border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/40 dark:bg-emerald-950/40 rounded-xl space-y-4">
           <div className="flex items-center justify-between">
-            <h4 className="font-bold text-sm text-slate-900">
+            <h4 className="font-bold text-sm text-slate-900 dark:text-slate-100">
               {loc === 'uk' ? 'Оприбуткування нової позиції' : 'New Warehouse Position'}
             </h4>
-            <button type="button" onClick={() => setIsAddOpen(false)} className="text-sm text-slate-500 hover:text-slate-800">
+            <button type="button" onClick={() => setIsAddOpen(false)} className="text-sm text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100">
               {loc === 'uk' ? 'Закрити' : 'Close'}
             </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               <span className="block mb-1">{loc === 'uk' ? 'Добриво з бази *' : 'Fertilizer *'}</span>
               <select
                 value={newFertId}
                 onChange={(e) => setNewFertId(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               >
                 {catalog.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -233,7 +233,7 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
                 ))}
               </select>
             </label>
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               <span className="block mb-1">{loc === 'uk' ? 'Склад *' : 'Warehouse *'}</span>
               <input
                 type="text"
@@ -241,7 +241,7 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
                 list="warehouse-suggestions"
                 value={newWarehouse}
                 onChange={(e) => setNewWarehouse(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               />
               <datalist id="warehouse-suggestions">
                 {warehouses.map((w) => (
@@ -249,17 +249,17 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
                 ))}
               </datalist>
             </label>
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               <span className="block mb-1">{loc === 'uk' ? 'Номер партії' : 'Batch #'}</span>
               <input
                 type="text"
                 value={newBatch}
                 onChange={(e) => setNewBatch(e.target.value)}
                 placeholder="LOT-2026-01"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               />
             </label>
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               <span className="block mb-1">{loc === 'uk' ? 'Кількість (кг)' : 'Quantity (kg)'}</span>
               <input
                 type="number"
@@ -268,10 +268,10 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
                 required
                 value={newQty}
                 onChange={(e) => setNewQty(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm tabular-nums focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm tabular-nums focus:outline-none focus:border-emerald-600"
               />
             </label>
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               <span className="block mb-1">{loc === 'uk' ? 'Мінімальний резерв (кг)' : 'Min Threshold (kg)'}</span>
               <input
                 type="number"
@@ -280,16 +280,16 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
                 required
                 value={newMin}
                 onChange={(e) => setNewMin(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm tabular-nums focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm tabular-nums focus:outline-none focus:border-emerald-600"
               />
             </label>
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               <span className="block mb-1">{loc === 'uk' ? 'Примітка' : 'Notes'}</span>
               <input
                 type="text"
                 value={newNotes}
                 onChange={(e) => setNewNotes(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               />
             </label>
           </div>
@@ -297,7 +297,7 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
             <button
               type="button"
               onClick={() => setIsAddOpen(false)}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70"
             >
               {loc === 'uk' ? 'Скасувати' : 'Cancel'}
             </button>
@@ -313,25 +313,25 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
 
       {/* Quick Adjustment Panel */}
       {adjustingStockId && (
-        <form onSubmit={handleAdjustSubmit} className="p-4 border border-slate-300 bg-slate-50 rounded-xl space-y-3">
+        <form onSubmit={handleAdjustSubmit} className="p-4 border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 rounded-xl space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="font-bold text-sm text-slate-900">
+            <h4 className="font-bold text-sm text-slate-900 dark:text-slate-100">
               {loc === 'uk' ? 'Рух по складу:' : 'Stock Movement:'}{' '}
-              <span className="text-emerald-700">
+              <span className="text-emerald-700 dark:text-emerald-400">
                 {catalogMap.get(stock.find((s) => s.id === adjustingStockId)?.fertilizerId || '')?.name || ''}
               </span>
             </h4>
-            <button type="button" onClick={() => setAdjustingStockId(null)} className="text-xs font-medium text-slate-500 hover:text-slate-900">
+            <button type="button" onClick={() => setAdjustingStockId(null)} className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
               {loc === 'uk' ? 'Скасувати' : 'Cancel'}
             </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-            <div className="flex gap-1 p-1 bg-white border border-slate-200 rounded-lg">
+            <div className="flex gap-1 p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg">
               <button
                 type="button"
                 onClick={() => setAdjustType('in')}
                 className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-colors ${
-                  adjustType === 'in' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+                  adjustType === 'in' ? 'bg-emerald-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
                 {loc === 'uk' ? '+ Прихід' : '+ In'}
@@ -340,13 +340,13 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
                 type="button"
                 onClick={() => setAdjustType('out')}
                 className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-colors ${
-                  adjustType === 'out' ? 'bg-amber-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+                  adjustType === 'out' ? 'bg-amber-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
                 {loc === 'uk' ? '− Списання' : '− Out'}
               </button>
             </div>
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               <span className="block mb-1">{loc === 'uk' ? 'Кількість (кг)' : 'Amount (kg)'}</span>
               <input
                 type="number"
@@ -355,17 +355,17 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
                 required
                 value={adjustAmount}
                 onChange={(e) => setAdjustAmount(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm tabular-nums focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm tabular-nums focus:outline-none focus:border-emerald-600"
               />
             </label>
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               <span className="block mb-1">{loc === 'uk' ? 'Коментар (поле / культура)' : 'Comment'}</span>
               <input
                 type="text"
                 value={adjustComment}
                 onChange={(e) => setAdjustComment(e.target.value)}
                 placeholder={loc === 'uk' ? 'Наприклад: Поле №4 Томат' : 'Field / Note'}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               />
             </label>
             <button
@@ -385,12 +385,12 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={loc === 'uk' ? 'Пошук за добривом, складом або партією...' : 'Search stock...'}
-          className="flex-1 px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
+          className="flex-1 px-3.5 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-emerald-600"
         />
         <select
           value={warehouseFilter}
           onChange={(e) => setWarehouseFilter(e.target.value)}
-          className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
+          className="px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:border-emerald-600"
         >
           <option value="all">{loc === 'uk' ? 'Усі склади' : 'All warehouses'}</option>
           {warehouses.map((w) => (
@@ -399,7 +399,7 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
             </option>
           ))}
         </select>
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start">
+        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg self-start">
           {(
             [
               { id: 'all', label: loc === 'uk' ? 'Всі' : 'All' },
@@ -412,7 +412,7 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
               type="button"
               onClick={() => setStatusFilter(f.id)}
               className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                statusFilter === f.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                statusFilter === f.id ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               {f.label}
@@ -422,9 +422,9 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
       </div>
 
       {/* Stock Table */}
-      <div className="overflow-x-auto border border-slate-200 rounded-xl">
+      <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
         <table className="min-w-full text-sm">
-          <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+          <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
             <tr>
               <th className="py-3 px-4 text-left font-semibold">{loc === 'uk' ? 'Добриво' : 'Fertilizer'}</th>
               <th className="py-3 px-3 text-left font-semibold">{loc === 'uk' ? 'Склад / Партія' : 'Warehouse'}</th>
@@ -434,10 +434,10 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
               <th className="py-3 px-3 text-right font-semibold">{loc === 'uk' ? 'Операції' : 'Actions'}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-200 tabular-nums">
+          <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
             {filteredStock.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-10 text-center text-slate-500">
+                <td colSpan={6} className="py-10 text-center text-slate-500 dark:text-slate-400">
                   {loc === 'uk' ? 'Позицій на складі не знайдено.' : 'No stock items found.'}
                 </td>
               </tr>
@@ -447,42 +447,42 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
                 const isEmpty = item.quantityKg <= 0;
                 const isLow = !isEmpty && item.quantityKg <= item.minThresholdKg;
                 return (
-                  <tr key={item.id} className="hover:bg-slate-50/80">
+                  <tr key={item.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/70">
                     <td className="py-3 px-4">
-                      <div className="font-semibold text-slate-900">{fert?.name || item.fertilizerId}</div>
-                      {item.notes && <div className="text-xs text-slate-500 mt-0.5">{item.notes}</div>}
+                      <div className="font-semibold text-slate-900 dark:text-slate-100">{fert?.name || item.fertilizerId}</div>
+                      {item.notes && <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{item.notes}</div>}
                     </td>
                     <td className="py-3 px-3">
-                      <div className="text-slate-800 font-medium">{item.warehouse}</div>
-                      <div className="text-xs text-slate-500">
+                      <div className="text-slate-800 dark:text-slate-100 font-medium">{item.warehouse}</div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
                         {item.batchNumber ? `${item.batchNumber} · ` : ''}
                         {formatDateTime(item.updatedAt)}
                       </div>
                     </td>
                     <td className="py-3 px-3 text-right whitespace-nowrap">
-                      <div className="font-bold text-slate-900">{item.quantityKg.toLocaleString('uk-UA')} кг</div>
-                      <div className="text-xs text-slate-500">{(item.quantityKg / 1000).toFixed(2)} т</div>
+                      <div className="font-bold text-slate-900 dark:text-slate-100">{item.quantityKg.toLocaleString('uk-UA')} кг</div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400">{(item.quantityKg / 1000).toFixed(2)} т</div>
                     </td>
-                    <td className="py-3 px-3 text-right text-slate-600 whitespace-nowrap">
+                    <td className="py-3 px-3 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap">
                       {item.minThresholdKg.toLocaleString('uk-UA')} кг
                     </td>
                     <td className="py-3 px-3 whitespace-nowrap">
                       {isEmpty ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700 dark:text-rose-400">
                           <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                             <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                           </svg>
                           {loc === 'uk' ? 'Закінчилось' : 'Empty'}
                         </span>
                       ) : isLow ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-400">
                           <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                             <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
                           </svg>
                           {loc === 'uk' ? 'Потребує замовлення' : 'Low'}
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                           <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                             <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                           </svg>
@@ -498,14 +498,14 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
                             setAdjustingStockId(item.id);
                             setAdjustType('in');
                           }}
-                          className="px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded"
+                          className="px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 rounded"
                         >
                           + / −
                         </button>
                         <button
                           type="button"
                           onClick={() => onDeleteStock(item.id)}
-                          className="px-2 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded"
+                          className="px-2 py-1 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded"
                         >
                           {loc === 'uk' ? 'Видалити' : 'Delete'}
                         </button>
@@ -522,12 +522,12 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
       {/* Recent Stock Movements */}
       {movements.length > 0 && (
         <div className="space-y-2.5 pt-2">
-          <h4 className="text-sm font-bold text-slate-800">
+          <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
             {loc === 'uk' ? 'Останні складські операції' : 'Recent Stock Movements'}
           </h4>
-          <div className="overflow-x-auto border border-slate-200 rounded-xl">
+          <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
             <table className="min-w-full text-xs">
-              <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+              <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                 <tr>
                   <th className="py-2 px-3 text-left font-semibold">{loc === 'uk' ? 'Дата' : 'Date'}</th>
                   <th className="py-2 px-3 text-left font-semibold">{loc === 'uk' ? 'Добриво' : 'Fertilizer'}</th>
@@ -536,21 +536,21 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
                   <th className="py-2 px-3 text-left font-semibold">{loc === 'uk' ? 'Коментар' : 'Comment'}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 tabular-nums">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
                 {movements.slice(0, 12).map((mov) => (
-                  <tr key={mov.id} className="hover:bg-slate-50">
-                    <td className="py-2 px-3 text-slate-500 whitespace-nowrap">{formatDateTime(mov.date)}</td>
-                    <td className="py-2 px-3 font-medium text-slate-800">{mov.fertilizerName}</td>
-                    <td className="py-2 px-3 text-slate-600">{mov.warehouse}</td>
+                  <tr key={mov.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/70">
+                    <td className="py-2 px-3 text-slate-500 dark:text-slate-400 whitespace-nowrap">{formatDateTime(mov.date)}</td>
+                    <td className="py-2 px-3 font-medium text-slate-800 dark:text-slate-100">{mov.fertilizerName}</td>
+                    <td className="py-2 px-3 text-slate-600 dark:text-slate-300">{mov.warehouse}</td>
                     <td
                       className={`py-2 px-3 text-right font-semibold whitespace-nowrap ${
-                        mov.type === 'in' ? 'text-emerald-700' : 'text-amber-700'
+                        mov.type === 'in' ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'
                       }`}
                     >
                       {mov.type === 'in' ? '+' : '−'}
                       {mov.amountKg.toLocaleString('uk-UA')} кг
                     </td>
-                    <td className="py-2 px-3 text-slate-600">{mov.comment || '—'}</td>
+                    <td className="py-2 px-3 text-slate-600 dark:text-slate-300">{mov.comment || '—'}</td>
                   </tr>
                 ))}
               </tbody>

@@ -87,14 +87,14 @@ export const FertigationChart: React.FC<FertigationChartProps> = ({ data, labels
             <div className="text-sm">
                 <div className="font-bold mb-1 border-b pb-1">
                     {t('chartWeekLabel', lang)} {weekData.week}
-                    {dateRange && <span className="font-normal text-slate-600 ml-2">({dateRange})</span>}
+                    {dateRange && <span className="font-normal text-slate-600 dark:text-slate-300 ml-2">({dateRange})</span>}
                 </div>
                 {KEYS.map((key, i) => (
                     <div key={key} className="flex items-center">
                         <div className="w-3 h-3 rounded-sm mr-2" style={{ backgroundColor: COLORS[i] }}></div>
                         <span className="flex-grow">{labels[i]}:</span>
                         <span className="font-semibold">{weekData[key].toFixed(1)} kg/ha</span>
-                        <span className="font-bold text-emerald-700 ml-2">({(weekData[key] * fieldArea).toFixed(1)} kg)</span>
+                        <span className="font-bold text-emerald-700 dark:text-emerald-400 ml-2">({(weekData[key] * fieldArea).toFixed(1)} kg)</span>
                     </div>
                 ))}
             </div>
@@ -120,11 +120,11 @@ export const FertigationChart: React.FC<FertigationChartProps> = ({ data, labels
         const ticks = 5;
         const tickValues = Array.from({ length: ticks + 1 }, (_, i) => maxVal / ticks * i);
         return (
-            <g className="text-slate-500 text-xs">
+            <g className="text-slate-500 dark:text-slate-400 text-xs">
                 {tickValues.map(value => (
                     <g key={value} transform={`translate(0, ${yScale(value)})`}>
-                        <line x1={0} x2={chartWidth} stroke="#e2e8f0" strokeDasharray="2,2" />
-                        <text x="-10" dy="0.32em" textAnchor="end">{Math.round(value)}</text>
+                        <line x1={0} x2={chartWidth} className="stroke-slate-200 dark:stroke-slate-700" strokeDasharray="2,2" />
+                        <text x="-10" dy="0.32em" textAnchor="end" className="fill-current">{Math.round(value)}</text>
                     </g>
                 ))}
                 <text transform={`translate(-35, ${chartHeight / 2}) rotate(-90)`} textAnchor="middle" className="fill-current">
@@ -135,9 +135,9 @@ export const FertigationChart: React.FC<FertigationChartProps> = ({ data, labels
     };
 
     const renderXAxis = () => (
-        <g transform={`translate(0, ${chartHeight})`} className="text-slate-500 text-xs">
+        <g transform={`translate(0, ${chartHeight})`} className="text-slate-500 dark:text-slate-400 text-xs">
             {data.map((d, i) => (
-                <text key={d.week} x={i * bandWidth + bandWidth / 2} y="20" textAnchor="middle">
+                <text key={d.week} x={i * bandWidth + bandWidth / 2} y="20" textAnchor="middle" className="fill-current">
                     {parsedSowingDate && !isNaN(parsedSowingDate.getTime())
                         ? getWeekDateRange(parsedSowingDate, d.week).split(' - ')[0] // Show only start date for brevity
                         : d.week
@@ -153,7 +153,7 @@ export const FertigationChart: React.FC<FertigationChartProps> = ({ data, labels
             {labels.map((label, i) => (
                 <g key={label} transform={`translate(${i * 120}, 0)`}>
                     <rect width="12" height="12" fill={COLORS[i]} y="3" />
-                    <text x="18" y="12" className="text-xs fill-current text-slate-600 truncate" style={{maxWidth: '100px'}}>{label}</text>
+                    <text x="18" y="12" className="text-xs fill-current text-slate-600 dark:text-slate-300 truncate" style={{maxWidth: '100px'}}>{label}</text>
                 </g>
             ))}
         </g>
@@ -163,7 +163,7 @@ export const FertigationChart: React.FC<FertigationChartProps> = ({ data, labels
         <div ref={containerRef} className="relative w-full h-full">
             {tooltip?.visible && (
                 <div 
-                    className="absolute z-10 p-2 bg-white rounded-md shadow-lg pointer-events-none border border-slate-200"
+                    className="absolute z-10 p-2 bg-white dark:bg-slate-900 rounded-md shadow-lg pointer-events-none border border-slate-200 dark:border-slate-800"
                     style={{ 
                         transform: `translate(${tooltip.x}px, ${tooltip.y}px) translateX(-50%) translateY(-100%)`,
                         minWidth: '240px'

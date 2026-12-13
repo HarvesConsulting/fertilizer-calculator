@@ -122,10 +122,10 @@ function getGaugeBarClass(status: CoverageStatus): string {
 }
 
 function getDeltaBadgeClass(status: CoverageStatus): string {
-    if (status === 'significant_deficit') return 'text-rose-700 bg-rose-50 border-rose-200';
-    if (status === 'minor_deficit') return 'text-amber-700 bg-amber-50 border-amber-200';
-    if (status === 'surplus') return 'text-sky-700 bg-sky-50 border-sky-200';
-    return 'text-emerald-700 bg-emerald-50 border-emerald-200';
+    if (status === 'significant_deficit') return 'text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/70';
+    if (status === 'minor_deficit') return 'text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70';
+    if (status === 'surplus') return 'text-sky-700 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800/70';
+    return 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70';
 }
 
 function summarizeNonZeroNutrients(nutrients: SuppliedNutrients): string[] {
@@ -163,23 +163,23 @@ const StageNutrientStrip: React.FC<StageNutrientStripProps> = ({
     const anyActive = ELEMENTS.some((el) => target[el] > 0.5 || supplied[el] > 0.5);
 
     return (
-        <div className="px-5 py-3.5 bg-slate-50/50 border-b border-slate-200/80">
+        <div className="px-5 py-3.5 bg-slate-50/50 dark:bg-slate-800/45 border-b border-slate-200/80 dark:border-slate-800">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                         {title}
                     </span>
                     {phNote && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-teal-200 bg-teal-50 text-[11px] font-semibold text-teal-800">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-teal-200 dark:border-teal-800/70 bg-teal-50 dark:bg-teal-950/40 text-[11px] font-semibold text-teal-800 dark:text-teal-300">
                             {phNote}
                         </span>
                     )}
                 </div>
-                <span className="text-[11px] text-slate-500">{subtitle}</span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">{subtitle}</span>
             </div>
 
             {!anyActive ? (
-                <div className="mt-2.5 text-xs text-emerald-700 font-medium bg-emerald-50/70 border border-emerald-200/70 rounded-xl px-3.5 py-2">
+                <div className="mt-2.5 text-xs text-emerald-700 dark:text-emerald-400 font-medium bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/70 rounded-xl px-3.5 py-2">
                     {loc === 'uk'
                         ? '✓ Потреба в елементах на цьому етапі відсутня (0 кг/га д.р.)'
                         : loc === 'es'
@@ -198,7 +198,7 @@ const StageNutrientStrip: React.FC<StageNutrientStripProps> = ({
                             return (
                                 <div
                                     key={el}
-                                    className="rounded-xl border border-slate-100 bg-white/60 px-3 py-2.5 flex flex-col justify-between text-slate-400"
+                                    className="rounded-xl border border-slate-100 dark:border-slate-800/80 bg-white/60 dark:bg-slate-900/60 px-3 py-2.5 flex flex-col justify-between text-slate-400"
                                 >
                                     <div className="flex items-baseline justify-between gap-1">
                                         <span className="text-xs font-bold text-slate-400">
@@ -226,11 +226,11 @@ const StageNutrientStrip: React.FC<StageNutrientStripProps> = ({
                             return (
                                 <div
                                     key={el}
-                                    className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 flex flex-col justify-between gap-1.5"
+                                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 flex flex-col justify-between gap-1.5"
                                 >
                                     <div className="flex items-baseline justify-between gap-1">
                                         <div className="flex items-baseline gap-1 min-w-0">
-                                            <span className="text-xs font-extrabold text-slate-900">
+                                            <span className="text-xs font-extrabold text-slate-900 dark:text-slate-100">
                                                 {ELEMENT_LABELS[el]}
                                             </span>
                                             <span className="text-[10px] text-slate-400 truncate">
@@ -238,37 +238,37 @@ const StageNutrientStrip: React.FC<StageNutrientStripProps> = ({
                                             </span>
                                         </div>
                                         {hasSupplied && hasNeed && (
-                                            <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded">
+                                            <span className="text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 px-1.5 py-0.2 rounded">
                                                 {sharePct}%
                                             </span>
                                         )}
                                     </div>
 
                                     <div className="flex items-baseline justify-between gap-1 text-[11px]">
-                                        <span className="text-slate-500">
+                                        <span className="text-slate-500 dark:text-slate-400">
                                             {loc === 'uk' ? 'Потрібно:' : 'Need:'}
                                         </span>
-                                        <span className="text-sm font-extrabold text-slate-900">
+                                        <span className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
                                             {fmt(need)}{' '}
-                                            <span className="text-[10px] font-semibold text-slate-500">кг</span>
+                                            <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">кг</span>
                                         </span>
                                     </div>
 
-                                    <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                                    <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                                         <div
                                             className="h-full rounded-full bg-amber-500 transition-all duration-300"
                                             style={{ width: `${hasSupplied ? Math.max(6, sharePct) : 0}%` }}
                                         />
                                     </div>
 
-                                    <div className="flex items-center justify-between gap-1 text-[10px] text-slate-500">
+                                    <div className="flex items-center justify-between gap-1 text-[10px] text-slate-500 dark:text-slate-400">
                                         <span>
                                             {loc === 'uk' ? 'Старт:' : 'Starter:'}{' '}
-                                            <strong className="text-amber-700">{fmt(got)}</strong>
+                                            <strong className="text-amber-700 dark:text-amber-400">{fmt(got)}</strong>
                                         </span>
                                         <span>
                                             {loc === 'uk' ? 'Далі:' : 'Next:'}{' '}
-                                            <strong className="text-slate-700">{fmt(nextRem)}</strong>
+                                            <strong className="text-slate-700 dark:text-slate-200">{fmt(nextRem)}</strong>
                                         </span>
                                     </div>
                                 </div>
@@ -280,31 +280,31 @@ const StageNutrientStrip: React.FC<StageNutrientStripProps> = ({
                             return (
                                 <div
                                     key={el}
-                                    className="rounded-xl border border-sky-200/80 bg-white px-3 py-2.5 flex flex-col justify-between gap-1.5"
+                                    className="rounded-xl border border-sky-200/80 dark:border-sky-800/70 bg-white dark:bg-slate-900 px-3 py-2.5 flex flex-col justify-between gap-1.5"
                                 >
                                     <div className="flex items-baseline justify-between gap-1">
                                         <div className="flex items-baseline gap-1 min-w-0">
-                                            <span className="text-xs font-extrabold text-slate-900">
+                                            <span className="text-xs font-extrabold text-slate-900 dark:text-slate-100">
                                                 {ELEMENT_LABELS[el]}
                                             </span>
                                             <span className="text-[10px] text-slate-400 truncate">
                                                 {ELEMENT_NAMES[el][loc]}
                                             </span>
                                         </div>
-                                        <span className="text-[10px] font-semibold text-sky-700 bg-sky-50 border border-sky-200 px-1.5 rounded">
+                                        <span className="text-[10px] font-semibold text-sky-700 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/70 px-1.5 rounded">
                                             +{fmt(got)}
                                         </span>
                                     </div>
                                     <div className="flex items-baseline justify-between gap-1 text-[11px]">
-                                        <span className="text-slate-500">
+                                        <span className="text-slate-500 dark:text-slate-400">
                                             {loc === 'uk' ? 'Потрібно:' : 'Need:'}
                                         </span>
-                                        <span className="text-sm font-bold text-slate-500">0 кг</span>
+                                        <span className="text-sm font-bold text-slate-500 dark:text-slate-400">0 кг</span>
                                     </div>
-                                    <div className="h-1.5 w-full rounded-full bg-sky-100 overflow-hidden">
+                                    <div className="h-1.5 w-full rounded-full bg-sky-100 dark:bg-sky-900/45 overflow-hidden">
                                         <div className="h-full rounded-full bg-sky-500 w-full" />
                                     </div>
-                                    <div className="text-[10px] text-sky-700 font-medium truncate">
+                                    <div className="text-[10px] text-sky-700 dark:text-sky-400 font-medium truncate">
                                         {loc === 'uk' ? 'Внесено в залік культурі' : 'Credited to crop N'}
                                     </div>
                                 </div>
@@ -326,11 +326,11 @@ const StageNutrientStrip: React.FC<StageNutrientStripProps> = ({
                         return (
                             <div
                                 key={el}
-                                className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 flex flex-col justify-between gap-1.5"
+                                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 flex flex-col justify-between gap-1.5"
                             >
                                 <div className="flex items-baseline justify-between gap-1">
                                     <div className="flex items-baseline gap-1 min-w-0">
-                                        <span className="text-xs font-extrabold text-slate-900">
+                                        <span className="text-xs font-extrabold text-slate-900 dark:text-slate-100">
                                             {ELEMENT_LABELS[el]}
                                         </span>
                                         <span className="text-[10px] text-slate-400 truncate">
@@ -345,28 +345,28 @@ const StageNutrientStrip: React.FC<StageNutrientStripProps> = ({
                                 </div>
 
                                 <div className="flex items-baseline justify-between gap-1 text-[11px]">
-                                    <span className="text-slate-500">
+                                    <span className="text-slate-500 dark:text-slate-400">
                                         {loc === 'uk' ? 'Потрібно:' : 'Need:'}
                                     </span>
-                                    <span className="text-sm font-extrabold text-slate-900">
+                                    <span className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
                                         {fmt(need)}{' '}
-                                        <span className="text-[10px] font-semibold text-slate-500">кг</span>
+                                        <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">кг</span>
                                     </span>
                                 </div>
 
-                                <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                                <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                                     <div
                                         className={`h-full rounded-full transition-all duration-300 ${getGaugeBarClass(assessment.status)}`}
                                         style={{ width: `${barWidth}%` }}
                                     />
                                 </div>
 
-                                <div className="flex items-center justify-between gap-1 text-[10px] text-slate-500">
+                                <div className="flex items-center justify-between gap-1 text-[10px] text-slate-500 dark:text-slate-400">
                                     <span>
                                         {loc === 'uk' ? 'Внесено:' : 'Applied:'}{' '}
-                                        <strong className="text-slate-800">{fmt(got)} кг</strong>
+                                        <strong className="text-slate-800 dark:text-slate-100">{fmt(got)} кг</strong>
                                     </span>
-                                    <span className="font-semibold text-slate-500">{pct}%</span>
+                                    <span className="font-semibold text-slate-500 dark:text-slate-400">{pct}%</span>
                                 </div>
                             </div>
                         );
@@ -986,16 +986,16 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
         balanceScorePct >= 92
             ? {
                   label: loc === 'uk' ? 'Оптимальний баланс' : loc === 'es' ? 'Balance óptimo' : 'Optimal balance',
-                  cls: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+                  cls: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70',
               }
             : balanceScorePct >= 75
               ? {
                     label: loc === 'uk' ? 'Близько до норми' : loc === 'es' ? 'Cerca del objetivo' : 'Near target',
-                    cls: 'bg-amber-50 text-amber-800 border-amber-200',
+                    cls: 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70',
                 }
               : {
                     label: loc === 'uk' ? 'Потребує корекції' : loc === 'es' ? 'Requiere ajuste' : 'Needs adjustment',
-                    cls: 'bg-rose-50 text-rose-800 border-rose-200',
+                    cls: 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/70',
                 };
 
     const phNumeric = parseFloat(formData.ph || '7.0');
@@ -1063,10 +1063,10 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
     return (
         <div className="space-y-6">
             {/* 1. Clean Executive Header & Action Bar */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
                 <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2.5">
-                        <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight truncate">
+                        <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight truncate">
                             {formData.fieldName?.trim()
                                 ? `${formData.fieldName.trim()} — ${cultureName}`
                                 : cultureName}
@@ -1074,36 +1074,36 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         <span
                             className={`inline-flex items-center px-2.5 py-0.5 rounded-md border text-[11px] font-semibold ${
                                 isNonIrrigated
-                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                    : 'bg-sky-50 text-sky-800 border-sky-200'
+                                    ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70'
+                                    : 'bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-800/70'
                             }`}
                         >
                             {irrigationLabel}
                         </span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500 mt-1.5 tabular-nums">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 mt-1.5 tabular-nums">
                         {formData.hybridName?.trim() && (
                             <>
-                                <span className="font-medium text-slate-700">{formData.hybridName.trim()}</span>
+                                <span className="font-medium text-slate-700 dark:text-slate-200">{formData.hybridName.trim()}</span>
                                 <span aria-hidden="true">·</span>
                             </>
                         )}
                         <span>
                             {loc === 'uk' ? 'Площа:' : 'Area:'}{' '}
-                            <strong className="text-slate-700">
+                            <strong className="text-slate-700 dark:text-slate-200">
                                 {fieldArea} {loc === 'uk' ? 'га' : 'ha'}
                             </strong>
                         </span>
                         <span aria-hidden="true">·</span>
                         <span>
                             {loc === 'uk' ? 'Врожайність:' : 'Yield:'}{' '}
-                            <strong className="text-slate-700">
+                            <strong className="text-slate-700 dark:text-slate-200">
                                 {formData.plannedYield} {loc === 'uk' ? 'т/га' : 't/ha'}
                             </strong>
                         </span>
                         <span aria-hidden="true">·</span>
                         <span>
-                            pH <strong className="text-slate-700">{formData.ph || '7.0'}</strong>
+                            pH <strong className="text-slate-700 dark:text-slate-200">{formData.ph || '7.0'}</strong>
                         </span>
                         {(() => {
                             const minInfo = calculateSoilNitrogenMineralization(
@@ -1116,7 +1116,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                     {minInfo.soilTypeDef && (
                                         <>
                                             <span aria-hidden="true">·</span>
-                                            <span className="text-slate-600">
+                                            <span className="text-slate-600 dark:text-slate-300">
                                                 {minInfo.soilTypeDef.shortLabel[loc]}
                                                 {minInfo.somPct !== null ? ` (SOM ${minInfo.somPct}%)` : ''}
                                             </span>
@@ -1126,8 +1126,8 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                     <span
                                         className={
                                             minInfo.mode === 'practical_som'
-                                                ? 'font-semibold text-emerald-700'
-                                                : 'text-slate-600'
+                                                ? 'font-semibold text-emerald-700 dark:text-emerald-400'
+                                                : 'text-slate-600 dark:text-slate-300'
                                         }
                                         title={
                                             minInfo.mode === 'practical_som' && minInfo.nMinRaw !== null
@@ -1146,7 +1146,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {showFertigation && !isNonIrrigated && (
-                        <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                        <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5">
                             <span className="font-medium whitespace-nowrap">
                                 {loc === 'uk' ? 'Посів:' : 'Sowing:'}
                             </span>
@@ -1154,7 +1154,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                 type="date"
                                 value={formData.sowingDate || ''}
                                 onChange={(e) => onFormDataChange({ sowingDate: e.target.value })}
-                                className="bg-transparent text-xs font-semibold text-slate-900 focus:outline-none tabular-nums"
+                                className="bg-transparent text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none tabular-nums"
                             />
                         </label>
                     )}
@@ -1162,7 +1162,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                     <button
                         type="button"
                         onClick={onBack}
-                        className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        className="px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                         ← {t('backButton', lang)}
                     </button>
@@ -1170,7 +1170,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                     <div
                         role="group"
                         aria-label={loc === 'uk' ? 'Режим авторозрахунку' : 'Auto-calculation mode'}
-                        className="inline-flex items-center rounded-lg border border-slate-300 bg-slate-100/80 p-0.5 shrink-0"
+                        className="inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800 p-0.5 shrink-0"
                     >
                         <button
                             type="button"
@@ -1183,7 +1183,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                             className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                                 autoCalcMode === 'optimum'
                                     ? 'bg-emerald-600 text-white shadow-xs'
-                                    : 'text-slate-600 hover:text-slate-900'
+                                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                             }`}
                         >
                             {loc === 'uk' ? 'Оптимум' : loc === 'es' ? 'Óptimo' : 'Optimum'}
@@ -1199,7 +1199,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                             className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                                 autoCalcMode === 'budget'
                                     ? 'bg-amber-500 text-white shadow-xs'
-                                    : 'text-slate-600 hover:text-slate-900'
+                                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                             }`}
                         >
                             {loc === 'uk' ? 'Бюджет' : loc === 'es' ? 'Económico' : 'Budget'}
@@ -1218,12 +1218,12 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                             prioritizeStock
                                 ? 'bg-teal-600 text-white border-teal-600 shadow-xs'
-                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70'
                         }`}
                     >
                         <span
                             className={`w-2 h-2 rounded-full ${
-                                prioritizeStock ? 'bg-teal-200' : 'bg-slate-300'
+                                prioritizeStock ? 'bg-teal-200 dark:bg-teal-900/60' : 'bg-slate-300 dark:bg-slate-600'
                             }`}
                         />
                         <span>
@@ -1246,7 +1246,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                             autoAppliedFlash
                                 ? 'bg-emerald-600 text-white border-emerald-600'
-                                : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                                : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
                         }`}
                     >
                         <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
@@ -1269,7 +1269,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         type="button"
                         onClick={handleClearAll}
                         disabled={!hasAnySelection}
-                        className="px-3 py-2 text-xs font-semibold text-rose-700 bg-white border border-rose-200 hover:bg-rose-50 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        className="px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-400 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800/70 hover:bg-rose-50 dark:hover:bg-rose-950/60 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                         {loc === 'uk' ? 'Очистити все' : loc === 'es' ? 'Limpiar todo' : 'Clear all'}
                     </button>
@@ -1281,7 +1281,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                 onClick={onSaveToHistory}
                                 className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 tabular-nums cursor-pointer ${
                                     isSavedToHistory
-                                        ? 'bg-sky-100 text-sky-800 border border-sky-300 hover:bg-sky-200'
+                                        ? 'bg-sky-100 dark:bg-sky-900/45 text-sky-800 dark:text-sky-300 border border-sky-300 dark:border-sky-700/80 hover:bg-sky-200 dark:hover:bg-sky-800/60'
                                         : 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs'
                                 }`}
                             >
@@ -1297,7 +1297,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                 <button
                                     type="button"
                                     onClick={onOpenAnalysis}
-                                    className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                    className="px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                                 >
                                     {t('navAnalysis', lang)}
                                 </button>
@@ -1311,8 +1311,8 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                     onClick={onRecord}
                                     className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                         isRecorded
-                                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                                            : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50'
+                                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70'
+                                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70'
                                     }`}
                                 >
                                     {isRecorded ? `✓ ${t('recordedButton', lang)}` : t('recordButton', lang)}
@@ -1322,7 +1322,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                 <button
                                     type="button"
                                     onClick={onContinue}
-                                    className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                    className="px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                                 >
                                     + {t('continueButton', lang)}
                                 </button>
@@ -1342,11 +1342,11 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
             </div>
 
             {isAdmin && (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
                     <div
                         role="tablist"
                         aria-label={loc === 'uk' ? 'Вкладки кроку 3' : 'Step 3 tabs'}
-                        className="inline-flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200"
+                        className="inline-flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-800"
                     >
                         <button
                             type="button"
@@ -1355,8 +1355,8 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                             onClick={() => setActiveTab('builder')}
                             className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                 activeTab === 'builder'
-                                    ? 'bg-white text-slate-900 shadow-xs'
-                                    : 'text-slate-600 hover:text-slate-900'
+                                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                             }`}
                         >
                             {loc === 'uk'
@@ -1372,8 +1372,8 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                             onClick={() => setActiveTab('audit')}
                             className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                 activeTab === 'audit'
-                                    ? 'bg-white text-emerald-800 shadow-xs'
-                                    : 'text-slate-600 hover:text-slate-900'
+                                    ? 'bg-white dark:bg-slate-900 text-emerald-800 dark:text-emerald-300 shadow-xs'
+                                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                             }`}
                         >
                             {loc === 'uk'
@@ -1383,7 +1383,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                   : 'Calculation breakdown'}
                         </button>
                     </div>
-                    <span className="text-[11px] font-mono text-slate-500 whitespace-nowrap">
+                    <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
                         {loc === 'uk'
                             ? 'Режим перевірки логіки (адміністратор)'
                             : 'Admin calculation audit view'}
@@ -1425,17 +1425,17 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
             {/* 2. Dual-Principle Executive Overview: Soil Balance + Optimal Cost */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 {/* Principle 1: Optimal Soil & Crop Nutrient Balance */}
-                <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between gap-4">
+                <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between gap-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
-                            <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                                 {loc === 'uk'
                                     ? 'Принцип 1 · Баланс елементів у ґрунті'
                                     : loc === 'es'
                                       ? 'Principio 1 · Balance de nutrientes'
                                       : 'Principle 1 · Soil & Crop Balance'}
                             </div>
-                            <p className="text-xs text-slate-500 mt-0.5">
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                 {loc === 'uk'
                                     ? 'Внесено діючої речовини проти розрахованої потреби (кг/га д.р.)'
                                     : 'Supplied active nutrients vs. calculated demand (kg/ha a.i.)'}
@@ -1477,7 +1477,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                             return (
                                 <div key={el} className="grid grid-cols-[5.5rem_1fr_auto] items-center gap-3">
                                     <div className="flex items-baseline gap-1.5 min-w-0">
-                                        <span className="text-xs font-extrabold text-slate-900 w-10 shrink-0">
+                                        <span className="text-xs font-extrabold text-slate-900 dark:text-slate-100 w-10 shrink-0">
                                             {ELEMENT_LABELS[el]}
                                         </span>
                                         <span className="text-[11px] text-slate-400 truncate hidden sm:inline">
@@ -1486,14 +1486,14 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                     </div>
 
                                     <div className="flex items-center gap-2.5 min-w-0">
-                                        <div className="h-2.5 flex-1 rounded-full bg-slate-100 overflow-hidden">
+                                        <div className="h-2.5 flex-1 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                                             <div
                                                 className={`h-full rounded-full transition-all duration-300 ${getGaugeBarClass(assessment.status)}`}
                                                 style={{ width: `${barWidth}%` }}
                                             />
                                         </div>
-                                        <span className="text-xs font-semibold text-slate-700 w-24 text-right whitespace-nowrap">
-                                            <strong className="text-slate-900">{fmt(supplied)}</strong>
+                                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 w-24 text-right whitespace-nowrap">
+                                            <strong className="text-slate-900 dark:text-slate-100">{fmt(supplied)}</strong>
                                             <span className="text-slate-400 font-normal"> / {fmt(demand)}</span>
                                         </span>
                                     </div>
@@ -1509,11 +1509,11 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                     </div>
 
                     {/* Expandable Detail Links */}
-                    <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
                         <button
                             type="button"
                             onClick={() => setShowDetailedMatrix((prev) => !prev)}
-                            className="font-semibold text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+                            className="font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
                         >
                             {showDetailedMatrix
                                 ? loc === 'uk'
@@ -1526,7 +1526,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         <button
                             type="button"
                             onClick={() => setShowAdvisor((prev) => !prev)}
-                            className="font-semibold text-emerald-700 hover:text-emerald-800 transition-colors cursor-pointer"
+                            className="font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors cursor-pointer"
                         >
                             {showAdvisor
                                 ? loc === 'uk'
@@ -1540,17 +1540,17 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                 </div>
 
                 {/* Principle 2: Optimal System Cost */}
-                <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between gap-4">
+                <div className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between gap-4">
                     <div>
                         <div className="flex items-start justify-between gap-2">
-                            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                 {loc === 'uk'
                                     ? 'Принцип 2 · Оптимальна ціна'
                                     : loc === 'es'
                                       ? 'Principio 2 · Coste óptimo'
                                       : 'Principle 2 · Optimal Cost'}
                             </div>
-                            <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap">
+                            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
                                 {liveCost.totalLines === 0
                                     ? '—'
                                     : liveCost.realPriceLines === liveCost.totalLines
@@ -1568,21 +1568,21 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         </div>
 
                         <div className="mt-2.5 flex items-baseline gap-2 tabular-nums">
-                            <span className="text-3xl font-extrabold text-slate-900 tracking-tight">
+                            <span className="text-3xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight">
                                 {fmtMoney(liveCost.totalPerHa, loc)} ₴
                             </span>
-                            <span className="text-xs font-semibold text-slate-500">
+                            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                                 / {loc === 'uk' ? 'га' : 'ha'}
                             </span>
                         </div>
-                        <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                             {loc === 'uk' ? 'На все поле' : 'Total for field'} ({fieldArea}{' '}
                             {loc === 'uk' ? 'га' : 'ha'}):{' '}
-                            <strong className="text-slate-800">
+                            <strong className="text-slate-800 dark:text-slate-100">
                                 {fmtMoney(liveCost.totalForField, loc)} ₴
                             </strong>
                             {' · '}
-                            <strong className="text-slate-800">
+                            <strong className="text-slate-800 dark:text-slate-100">
                                 {basicPhysicalKg + starterPhysicalKg + fertPhysicalKg} кг/га
                             </strong>
                         </div>
@@ -1590,7 +1590,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
 
                     {/* Stacked Stage Cost Bar + Breakdown */}
                     <div className="space-y-3">
-                        <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden flex">
+                        <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
                             {liveCost.totalPerHa > 0 && (
                                 <>
                                     {basicAndAmendCost > 0 && (
@@ -1618,27 +1618,27 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         <div className="space-y-1.5 text-xs tabular-nums">
                             {showBasic && (
                                 <div className="flex items-center justify-between gap-2">
-                                    <span className="inline-flex items-center gap-2 text-slate-600">
+                                    <span className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300">
                                         <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600 shrink-0" />
                                         <span>{loc === 'uk' ? 'Основне + меліорант' : 'Basic + amendment'}</span>
                                     </span>
-                                    <span className="font-bold text-slate-900">
+                                    <span className="font-bold text-slate-900 dark:text-slate-100">
                                         {fmtMoney(basicAndAmendCost, loc)} ₴/га
                                     </span>
                                 </div>
                             )}
                             <div className="flex items-center justify-between gap-2">
-                                <span className="inline-flex items-center gap-2 text-slate-600">
+                                <span className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300">
                                     <span className="w-2.5 h-2.5 rounded-xs bg-amber-500 shrink-0" />
                                     <span>{loc === 'uk' ? 'Стартове внесення' : 'Starter application'}</span>
                                 </span>
-                                <span className="font-bold text-slate-900">
+                                <span className="font-bold text-slate-900 dark:text-slate-100">
                                     {fmtMoney(liveCost.starterPerHa, loc)} ₴/га
                                 </span>
                             </div>
                             {showFertigation && (
                                 <div className="flex items-center justify-between gap-2">
-                                    <span className="inline-flex items-center gap-2 text-slate-600">
+                                    <span className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300">
                                         <span className="w-2.5 h-2.5 rounded-xs bg-sky-500 shrink-0" />
                                         <span>
                                             {isNonIrrigated
@@ -1650,7 +1650,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                                   : 'Fertigation'}
                                         </span>
                                     </span>
-                                    <span className="font-bold text-slate-900">
+                                    <span className="font-bold text-slate-900 dark:text-slate-100">
                                         {fmtMoney(liveCost.fertigationPerHa, loc)} ₴/га
                                     </span>
                                 </div>
@@ -1658,7 +1658,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         </div>
                     </div>
 
-                    <div className="pt-3 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between gap-2">
+                    <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2">
                         <span>
                             {loc === 'uk'
                                 ? 'Усі норми нижче можна змінити вручну'
@@ -1667,7 +1667,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         <button
                             type="button"
                             onClick={() => scrollToStage(showBasic ? 'stage-basic' : 'stage-starter')}
-                            className="font-semibold text-emerald-700 hover:text-emerald-800 whitespace-nowrap cursor-pointer"
+                            className="font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 whitespace-nowrap cursor-pointer"
                         >
                             {loc === 'uk' ? 'Редагувати ↓' : 'Edit ↓'}
                         </button>
@@ -1677,32 +1677,32 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
 
             {/* Optional Expandable Stage-by-Stage Balance Table */}
             {showDetailedMatrix && (
-                <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
                     <div className="overflow-x-auto">
                         <table className="w-full text-xs text-right border-collapse tabular-nums">
                             <thead>
-                                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                                     <th className="py-2.5 px-4 text-left">{loc === 'uk' ? 'Етап / Показник' : 'Stage / Metric'}</th>
                                     {ELEMENTS.map((el) => (
-                                        <th key={el} className="py-2.5 px-3 font-bold text-slate-700">
+                                        <th key={el} className="py-2.5 px-3 font-bold text-slate-700 dark:text-slate-200">
                                             {ELEMENT_LABELS[el]}
                                         </th>
                                     ))}
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100">
+                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                                 <tr>
-                                    <td className="py-2 px-4 text-left font-semibold text-slate-700 whitespace-nowrap">
+                                    <td className="py-2 px-4 text-left font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                                         {loc === 'uk' ? 'Розрахована потреба' : 'Target Demand'}
                                     </td>
                                     {ELEMENTS.map((el) => (
-                                        <td key={el} className="py-2 px-3 font-bold text-slate-900">
+                                        <td key={el} className="py-2 px-3 font-bold text-slate-900 dark:text-slate-100">
                                             {fmt(totalDemand[el])}
                                         </td>
                                     ))}
                                 </tr>
                                 {showBasic && (
-                                    <tr className="text-slate-600">
+                                    <tr className="text-slate-600 dark:text-slate-300">
                                         <td className="py-1.5 px-4 text-left whitespace-nowrap">
                                             {loc === 'uk' ? '1. Основне' : '1. Basic'}
                                         </td>
@@ -1713,7 +1713,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                         ))}
                                     </tr>
                                 )}
-                                <tr className="text-slate-600">
+                                <tr className="text-slate-600 dark:text-slate-300">
                                     <td className="py-1.5 px-4 text-left whitespace-nowrap">
                                         {showBasic ? '2. ' : '1. '}
                                         {loc === 'uk' ? 'Стартове' : 'Starter'}
@@ -1725,7 +1725,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                     ))}
                                 </tr>
                                 {showFertigation && (
-                                    <tr className="text-slate-600">
+                                    <tr className="text-slate-600 dark:text-slate-300">
                                         <td className="py-1.5 px-4 text-left whitespace-nowrap">
                                             {showBasic ? '3. ' : '2. '}
                                             {isNonIrrigated
@@ -1743,8 +1743,8 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                         ))}
                                     </tr>
                                 )}
-                                <tr className="border-t border-slate-200 font-bold">
-                                    <td className="py-2 px-4 text-left text-slate-900 whitespace-nowrap">
+                                <tr className="border-t border-slate-200 dark:border-slate-800 font-bold">
+                                    <td className="py-2 px-4 text-left text-slate-900 dark:text-slate-100 whitespace-nowrap">
                                         {loc === 'uk' ? 'Покриття (Баланс)' : 'Coverage (Balance)'}
                                     </td>
                                     {ELEMENTS.map((el) => {
@@ -1777,23 +1777,23 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
             {showAdvisor && <FormulaAdvisorSection data={formData} lang={lang} readOnly={false} />}
 
             {/* 2.5 Selected Fertilizers Summary Table for This Field */}
-            <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-                <div className="px-5 py-3.5 bg-slate-50/70 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+            <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+                <div className="px-5 py-3.5 bg-slate-50/70 dark:bg-slate-800/45 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-sm font-bold text-slate-900">
+                            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                                 {loc === 'uk'
                                     ? 'Перелік обраних добрив для поля'
                                     : loc === 'es'
                                       ? 'Lista de fertilizantes seleccionados'
                                       : 'Selected Fertilizers for This Field'}
                             </h3>
-                            <span className="text-xs font-semibold text-slate-500 tabular-nums">
+                            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
                                 {formData.fieldName?.trim() ? `· ${formData.fieldName.trim()}` : ''} ({fieldArea}{' '}
                                 {loc === 'uk' ? 'га' : 'ha'})
                             </span>
                         </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                             {loc === 'uk'
                                 ? 'Зведений список препаратів, норм на гектар та загальної потреби на всю площу поля'
                                 : loc === 'es'
@@ -1802,7 +1802,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         </p>
                     </div>
                     <div className="flex items-center gap-3 shrink-0 tabular-nums">
-                        <span className="text-xs font-semibold text-slate-600">
+                        <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                             {liveCost.lines.length}{' '}
                             {loc === 'uk'
                                 ? liveCost.lines.length === 1
@@ -1817,7 +1817,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         <button
                             type="button"
                             onClick={() => setShowSelectedList((prev) => !prev)}
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
                         >
                             {showSelectedList
                                 ? loc === 'uk'
@@ -1834,7 +1834,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                     <>
                         {liveCost.lines.length === 0 ? (
                             <div className="px-5 py-8 text-center">
-                                <p className="text-sm text-slate-500">
+                                <p className="text-sm text-slate-500 dark:text-slate-400">
                                     {loc === 'uk'
                                         ? 'Добрива для цього поля ще не обрані.'
                                         : loc === 'es'
@@ -1844,7 +1844,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                 <button
                                     type="button"
                                     onClick={handleAutoOptimize}
-                                    className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg transition-colors cursor-pointer"
+                                    className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 rounded-lg transition-colors cursor-pointer"
                                 >
                                     ⚡ {loc === 'uk' ? 'Підібрати автоматично' : 'Auto-select fertilizers'}
                                 </button>
@@ -1853,7 +1853,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                             <div className="overflow-x-auto">
                                 <table className="w-full text-xs border-collapse tabular-nums">
                                     <thead>
-                                        <tr className="border-b border-slate-200 bg-slate-50/50 text-[11px] font-semibold text-slate-500">
+                                        <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/45 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                                             <th className="py-2.5 px-4 text-left whitespace-nowrap">
                                                 {loc === 'uk' ? 'Етап' : loc === 'es' ? 'Etapa' : 'Stage'}
                                             </th>
@@ -1887,7 +1887,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                             <th className="py-2.5 pr-4 pl-1 w-10" aria-label="Edit" />
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-slate-100">
+                                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                                         {liveCost.lines.map((line, idx) => {
                                             const isAmend = line.stage === 'amendment';
                                             const stageMeta =
@@ -1950,24 +1950,24 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                             return (
                                                 <tr
                                                     key={`${line.stage}-${line.catalogId || line.name}-${idx}`}
-                                                    className="hover:bg-slate-50/70 transition-colors"
+                                                    className="hover:bg-slate-50/70 dark:hover:bg-slate-800/70 transition-colors"
                                                 >
                                                     <td className="py-2.5 px-4 whitespace-nowrap">
-                                                        <span className="inline-flex items-center gap-2 text-slate-700 font-medium">
+                                                        <span className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-200 font-medium">
                                                             <span className={`w-2 h-2 rounded-full shrink-0 ${stageMeta.dot}`} />
                                                             <span>{stageMeta.label}</span>
                                                         </span>
                                                     </td>
                                                     <td className="py-2.5 px-3">
                                                         <div className="flex flex-wrap items-center gap-1.5">
-                                                            <span className="font-semibold text-slate-900">{line.name}</span>
+                                                            <span className="font-semibold text-slate-900 dark:text-slate-100">{line.name}</span>
                                                             {line.containsChloride === true && (
-                                                                <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-amber-200 bg-amber-50 text-[10px] font-semibold text-amber-800 whitespace-nowrap">
+                                                                <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 text-[10px] font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap">
                                                                     {loc === 'uk' ? 'з Cl' : 'Cl'}
                                                                 </span>
                                                             )}
                                                             {line.stage === 'starter' && line.containsChloride === false && (
-                                                                <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-[10px] font-semibold text-emerald-700 whitespace-nowrap">
+                                                                <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/40 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                                                                     {loc === 'uk' ? 'без Cl' : 'Cl-free'}
                                                                 </span>
                                                             )}
@@ -1978,11 +1978,11 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                                             </div>
                                                         )}
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right font-semibold text-slate-800 whitespace-nowrap">
+                                                    <td className="py-2.5 px-3 text-right font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
                                                         {ratePerHaDisplay}
                                                     </td>
                                                     <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                                                        <div className="font-bold text-slate-900">{totalFieldDisplay}</div>
+                                                        <div className="font-bold text-slate-900 dark:text-slate-100">{totalFieldDisplay}</div>
                                                         {totalFieldSubKg && (
                                                             <div className="text-[10px] text-slate-400">{totalFieldSubKg}</div>
                                                         )}
@@ -1990,7 +1990,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                                     <td className="py-2.5 px-3 text-right whitespace-nowrap">
                                                         {lineCov?.status === 'covered' ? (
                                                             <div>
-                                                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-800">
+                                                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
                                                                     ✓ {loc === 'uk' ? 'На складі' : 'In stock'}
                                                                 </span>
                                                                 <div className="text-[10px] text-slate-400 mt-0.5">
@@ -1999,16 +1999,16 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                                             </div>
                                                         ) : lineCov?.status === 'partial' ? (
                                                             <div>
-                                                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800">
+                                                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
                                                                     {loc === 'uk' ? 'Докупити' : 'Buy'} {fmtMass(lineCov.toBuyKg)}
                                                                 </span>
-                                                                <div className="text-[10px] text-slate-500 mt-0.5">
+                                                                <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
                                                                     {loc === 'uk' ? 'є на складі:' : 'in stock:'} {fmtMass(lineCov.coveredFromStockKg)}
                                                                 </div>
                                                             </div>
                                                         ) : (
                                                             <div>
-                                                                <span className="text-[11px] font-semibold text-rose-700">
+                                                                <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-400">
                                                                     {loc === 'uk' ? 'Докупити' : 'Buy'} {fmtMass(lineCov?.toBuyKg ?? totalFieldKg)}
                                                                 </span>
                                                                 <div className="text-[10px] text-slate-400 mt-0.5">
@@ -2018,7 +2018,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                                         )}
                                                     </td>
                                                     <td
-                                                        className="py-2.5 px-3 text-right text-slate-500 whitespace-nowrap hidden md:table-cell"
+                                                        className="py-2.5 px-3 text-right text-slate-500 dark:text-slate-400 whitespace-nowrap hidden md:table-cell"
                                                         title={
                                                             line.isRealPrice
                                                                 ? loc === 'uk'
@@ -2031,10 +2031,10 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                                     >
                                                         {fmtMoney(line.pricePerTonUah, loc)} ₴
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right font-semibold text-slate-800 whitespace-nowrap">
+                                                    <td className="py-2.5 px-3 text-right font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
                                                         {fmtMoney(line.costPerHaUah, loc)} ₴
                                                     </td>
-                                                    <td className="py-2.5 px-4 text-right font-bold text-slate-900 whitespace-nowrap">
+                                                    <td className="py-2.5 px-4 text-right font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                                                         {fmtMoney(lineTotalCostForField, loc)} ₴
                                                     </td>
                                                     <td className="py-2.5 pr-4 pl-1 text-right">
@@ -2042,7 +2042,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                                             type="button"
                                                             onClick={() => scrollToStage(stageMeta.targetId, stageMeta.targetKey)}
                                                             title={loc === 'uk' ? 'Перейти до редагування етапу' : 'Edit this stage'}
-                                                            className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 px-1.5 py-1 rounded hover:bg-emerald-50 transition-colors cursor-pointer"
+                                                            className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-200 px-1.5 py-1 rounded hover:bg-emerald-50 dark:hover:bg-emerald-950/60 transition-colors cursor-pointer"
                                                         >
                                                             ✎
                                                         </button>
@@ -2062,7 +2062,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                             const totalFertFieldKg = fertOnlyKgPerHa * fieldArea;
                                             const totalAmendFieldTons = amendTonsPerHa * fieldArea;
                                             return (
-                                                <tr className="border-t border-slate-200 bg-slate-50/80 font-bold text-slate-900">
+                                                <tr className="border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/45 font-bold text-slate-900 dark:text-slate-100">
                                                     <td colSpan={2} className="py-3 px-4 text-left">
                                                         {loc === 'uk' ? 'Разом по полю' : loc === 'es' ? 'Total del campo' : 'Field total'}
                                                     </td>
@@ -2071,7 +2071,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                                             {Math.round(fertOnlyKgPerHa)} {loc === 'uk' ? 'кг/га' : 'kg/ha'}
                                                         </div>
                                                         {amendTonsPerHa > 0 && (
-                                                            <div className="text-[10px] font-semibold text-teal-700">
+                                                            <div className="text-[10px] font-semibold text-teal-700 dark:text-teal-400">
                                                                 + {fmt(amendTonsPerHa)} {loc === 'uk' ? 'т/га меліор.' : 't/ha amend.'}
                                                             </div>
                                                         )}
@@ -2083,34 +2083,34 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                                                 : `${Math.round(totalFertFieldKg)} ${loc === 'uk' ? 'кг' : 'kg'}`}
                                                         </div>
                                                         {totalAmendFieldTons > 0 && (
-                                                            <div className="text-[10px] font-semibold text-teal-700">
+                                                            <div className="text-[10px] font-semibold text-teal-700 dark:text-teal-400">
                                                                 + {fmt(totalAmendFieldTons)} {loc === 'uk' ? 'т меліор.' : 't amend.'}
                                                             </div>
                                                         )}
                                                     </td>
                                                     <td className="py-3 px-3 text-right whitespace-nowrap">
                                                         {stockCoverage.totalToBuyKg <= 0.5 ? (
-                                                            <span className="text-emerald-700 font-bold">
+                                                            <span className="text-emerald-700 dark:text-emerald-400 font-bold">
                                                                 ✓ {loc === 'uk' ? 'Покрито складом' : 'Covered'}
                                                             </span>
                                                         ) : (
                                                             <div>
-                                                                <span className="text-rose-700 font-bold">
+                                                                <span className="text-rose-700 dark:text-rose-400 font-bold">
                                                                     {stockCoverage.totalToBuyKg >= 1000
                                                                         ? `${(stockCoverage.totalToBuyKg / 1000).toFixed(2)} ${loc === 'uk' ? 'т' : 't'}`
                                                                         : `${Math.round(stockCoverage.totalToBuyKg)} ${loc === 'uk' ? 'кг' : 'kg'}`}
                                                                 </span>
-                                                                <div className="text-[10px] font-semibold text-slate-500">
+                                                                <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
                                                                     {loc === 'uk' ? 'до закупівлі' : 'to purchase'}
                                                                 </div>
                                                             </div>
                                                         )}
                                                     </td>
                                                     <td className="py-3 px-3 hidden md:table-cell" />
-                                                    <td className="py-3 px-3 text-right whitespace-nowrap text-emerald-800">
+                                                    <td className="py-3 px-3 text-right whitespace-nowrap text-emerald-800 dark:text-emerald-300">
                                                         {fmtMoney(liveCost.totalPerHa, loc)} ₴
                                                     </td>
-                                                    <td className="py-3 px-4 text-right whitespace-nowrap text-emerald-800">
+                                                    <td className="py-3 px-4 text-right whitespace-nowrap text-emerald-800 dark:text-emerald-300">
                                                         {fmtMoney(liveCost.totalForField, loc)} ₴
                                                     </td>
                                                     <td className="py-3 pr-4 pl-1" />
@@ -2121,21 +2121,21 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                 </table>
 
                                 {/* Concise Field Procurement Plan Bar */}
-                                <div className="px-5 py-3.5 bg-slate-50/70 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-4 tabular-nums">
+                                <div className="px-5 py-3.5 bg-slate-50/70 dark:bg-slate-800/45 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4 tabular-nums">
                                     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
                                         <div>
-                                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
                                                 {loc === 'uk' ? 'План закупівлі по полю' : 'Field Procurement Plan'}
                                             </span>
-                                            <span className="text-slate-600">
+                                            <span className="text-slate-600 dark:text-slate-300">
                                                 {loc === 'uk' ? 'Покриття зі складу:' : 'Warehouse coverage:'}{' '}
                                                 <strong
                                                     className={
                                                         stockCoverage.coveragePct >= 80
-                                                            ? 'text-emerald-700'
+                                                            ? 'text-emerald-700 dark:text-emerald-400'
                                                             : stockCoverage.coveragePct > 0
-                                                              ? 'text-amber-700'
-                                                              : 'text-slate-700'
+                                                              ? 'text-amber-700 dark:text-amber-400'
+                                                              : 'text-slate-700 dark:text-slate-200'
                                                     }
                                                 >
                                                     {stockCoverage.coveragePct}%
@@ -2143,18 +2143,18 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                             </span>
                                         </div>
 
-                                        <div className="h-7 w-px bg-slate-200 hidden sm:block" />
+                                        <div className="h-7 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block" />
 
                                         <div>
-                                            <span className="text-[10px] font-semibold text-slate-500 block">
+                                            <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 block">
                                                 {loc === 'uk' ? 'Є на складі' : 'Covered from stock'}
                                             </span>
-                                            <span className="font-bold text-emerald-700">
+                                            <span className="font-bold text-emerald-700 dark:text-emerald-400">
                                                 {stockCoverage.totalCoveredKg >= 1000
                                                     ? `${(stockCoverage.totalCoveredKg / 1000).toFixed(2)} ${loc === 'uk' ? 'т' : 't'}`
                                                     : `${Math.round(stockCoverage.totalCoveredKg)} ${loc === 'uk' ? 'кг' : 'kg'}`}
                                                 {stockCoverage.coveredValueUah > 0 && (
-                                                    <span className="text-slate-500 font-medium">
+                                                    <span className="text-slate-500 dark:text-slate-400 font-medium">
                                                         {' '}
                                                         ({fmtMoney(stockCoverage.coveredValueUah, loc)} ₴)
                                                     </span>
@@ -2162,17 +2162,17 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                             </span>
                                         </div>
 
-                                        <div className="h-7 w-px bg-slate-200 hidden sm:block" />
+                                        <div className="h-7 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block" />
 
                                         <div>
-                                            <span className="text-[10px] font-semibold text-slate-500 block">
+                                            <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 block">
                                                 {loc === 'uk' ? 'Потрібно докупити' : 'Purchase needed'}
                                             </span>
                                             <span
                                                 className={`font-extrabold ${
                                                     stockCoverage.purchaseBudgetUah > 0
-                                                        ? 'text-rose-700'
-                                                        : 'text-emerald-700'
+                                                        ? 'text-rose-700 dark:text-rose-400'
+                                                        : 'text-emerald-700 dark:text-emerald-400'
                                                 }`}
                                             >
                                                 {stockCoverage.totalToBuyKg <= 0.5
@@ -2185,14 +2185,14 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                     </div>
 
                                     {!stockCoverage.hasAnyWarehouseStock ? (
-                                        <span className="text-[11px] text-slate-500">
+                                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
                                             {loc === 'uk'
                                                 ? 'Внесіть залишки у «Бази даних → Склад», щоб автоматично розраховувати дефіцит'
                                                 : 'Add inventory in Databases → Warehouse to track deficits automatically'}
                                         </span>
                                     ) : (
                                         prioritizeStock && (
-                                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-teal-50 border border-teal-200 text-[11px] font-semibold text-teal-800">
+                                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800/70 text-[11px] font-semibold text-teal-800 dark:text-teal-300">
                                                 ✓ {loc === 'uk' ? 'Активний режим «Пріоритет складу»' : 'Stock-first mode active'}
                                             </span>
                                         )
@@ -2211,22 +2211,22 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         key={item.id}
                         type="button"
                         onClick={() => scrollToStage(item.id, item.key)}
-                        className="group rounded-xl border border-slate-200 bg-white hover:border-emerald-300 hover:shadow-xs px-4 py-3 text-left transition-all cursor-pointer flex flex-col justify-between gap-2"
+                        className="group rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-300 dark:hover:border-emerald-700/80 hover:shadow-xs px-4 py-3 text-left transition-all cursor-pointer flex flex-col justify-between gap-2"
                     >
                         <div className="flex items-center justify-between gap-3 w-full">
                             <div className="flex items-center gap-3 min-w-0">
                                 <span
                                     className={`w-7 h-7 rounded-lg text-white text-xs font-extrabold flex items-center justify-center shrink-0 ${
-                                        item.hasData ? item.accent : 'bg-slate-300'
+                                        item.hasData ? item.accent : 'bg-slate-300 dark:bg-slate-600'
                                     }`}
                                 >
                                     {item.stepNum}
                                 </span>
                                 <div className="min-w-0">
-                                    <div className="text-xs font-bold text-slate-900 group-hover:text-emerald-700 transition-colors truncate">
+                                    <div className="text-xs font-bold text-slate-900 dark:text-slate-100 group-hover:text-emerald-700 dark:group-hover:text-emerald-300 transition-colors truncate">
                                         {item.label}
                                     </div>
-                                    <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums truncate">
+                                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums truncate">
                                         {item.kgPerHa > 0
                                             ? `${item.kgPerHa} кг/га`
                                             : loc === 'uk'
@@ -2236,7 +2236,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                 </div>
                             </div>
                             <div className="text-right shrink-0 tabular-nums">
-                                <div className="text-xs font-bold text-slate-900">
+                                <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
                                     {fmtMoney(item.costPerHa, loc)} ₴
                                 </div>
                                 <div className="text-[10px] text-slate-400">
@@ -2245,16 +2245,16 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                             </div>
                         </div>
 
-                        <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-600 tabular-nums truncate w-full">
+                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 text-[11px] text-slate-600 dark:text-slate-300 tabular-nums truncate w-full">
                             <span className="text-slate-400 font-medium">
                                 {loc === 'uk' ? 'Потрібно (д.р.): ' : 'Need (a.i.): '}
                             </span>
                             {item.needsSummary.length > 0 ? (
-                                <span className="font-semibold text-slate-700">
+                                <span className="font-semibold text-slate-700 dark:text-slate-200">
                                     {item.needsSummary.join(' · ')}
                                 </span>
                             ) : (
-                                <span className="text-emerald-700 font-semibold">0 кг/га</span>
+                                <span className="text-emerald-700 dark:text-emerald-400 font-semibold">0 кг/га</span>
                             )}
                         </div>
                     </button>
@@ -2266,15 +2266,15 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                 {showBasic && (
                     <section
                         id="stage-basic"
-                        className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white overflow-hidden"
+                        className="scroll-mt-24 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden"
                     >
-                        <div className="px-5 py-4 bg-slate-50/70 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+                        <div className="px-5 py-4 bg-slate-50/70 dark:bg-slate-800/45 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-3 min-w-0">
                                 <span className="w-7 h-7 rounded-lg bg-emerald-600 text-white text-xs font-extrabold flex items-center justify-center shrink-0">
                                     1
                                 </span>
                                 <div className="min-w-0">
-                                    <h3 className="text-sm font-bold text-slate-900">
+                                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                                         {loc === 'uk'
                                             ? 'Основне внесення та меліорація'
                                             : loc === 'es'
@@ -2282,7 +2282,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                               : 'Basic Application & Amendment'}
                                     </h3>
                                     {basicSummaryTags.length > 0 && (
-                                        <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                                             {basicSummaryTags.join(' · ')}
                                         </p>
                                     )}
@@ -2290,15 +2290,15 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                             </div>
                             <div className="flex items-center gap-3 shrink-0 tabular-nums">
                                 <div className="text-right">
-                                    <div className="text-xs font-bold text-slate-900">
+                                    <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
                                         {fmtMoney(basicAndAmendCost, loc)} ₴/га
                                     </div>
-                                    <div className="text-[11px] text-slate-500">{basicPhysicalKg} кг/га</div>
+                                    <div className="text-[11px] text-slate-500 dark:text-slate-400">{basicPhysicalKg} кг/га</div>
                                 </div>
                                 <button
                                     type="button"
                                     onClick={() => toggleStageCollapse('basic')}
-                                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+                                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
                                 >
                                     {collapsedStages.basic
                                         ? loc === 'uk'
@@ -2353,22 +2353,22 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
 
                 <section
                     id="stage-starter"
-                    className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white overflow-hidden"
+                    className="scroll-mt-24 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden"
                 >
-                    <div className="px-5 py-4 bg-slate-50/70 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+                    <div className="px-5 py-4 bg-slate-50/70 dark:bg-slate-800/45 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
                             <span className="w-7 h-7 rounded-lg bg-amber-500 text-white text-xs font-extrabold flex items-center justify-center shrink-0">
                                 {showBasic ? '2' : '1'}
                             </span>
                             <div className="min-w-0">
-                                <h3 className="text-sm font-bold text-slate-900">
+                                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                                     {loc === 'uk'
                                         ? 'Стартове (припосівне) внесення'
                                         : loc === 'es'
                                           ? 'Fertilizante de arranque'
                                           : 'Starter Application'}
                                 </h3>
-                                <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                                     {starterSummaryTags.length > 0
                                         ? starterSummaryTags.join(' · ')
                                         : loc === 'uk'
@@ -2379,17 +2379,17 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         </div>
                         <div className="flex items-center gap-3 shrink-0 tabular-nums">
                             <div className="text-right">
-                                <div className="text-xs font-bold text-slate-900">
+                                <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
                                     {fmtMoney(liveCost.starterPerHa, loc)} ₴/га
                                 </div>
-                                <div className="text-[11px] text-slate-500">
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400">
                                     {starterPhysicalKg > 0 ? `${starterPhysicalKg} кг/га` : '0 кг/га'}
                                 </div>
                             </div>
                             <button
                                 type="button"
                                 onClick={() => toggleStageCollapse('starter')}
-                                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+                                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
                             >
                                 {collapsedStages.starter
                                     ? loc === 'uk'
@@ -2458,15 +2458,15 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                 {showFertigation && (
                     <section
                         id="stage-fertigation"
-                        className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white overflow-hidden"
+                        className="scroll-mt-24 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden"
                     >
-                        <div className="px-5 py-4 bg-slate-50/70 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+                        <div className="px-5 py-4 bg-slate-50/70 dark:bg-slate-800/45 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-3 min-w-0">
                                 <span className="w-7 h-7 rounded-lg bg-sky-600 text-white text-xs font-extrabold flex items-center justify-center shrink-0">
                                     {showBasic ? '3' : '2'}
                                 </span>
                                 <div className="min-w-0">
-                                    <h3 className="text-sm font-bold text-slate-900">
+                                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                                         {isNonIrrigated
                                             ? loc === 'uk'
                                                 ? 'Підживлення (без поливу)'
@@ -2480,7 +2480,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                                 : 'Fertigation & Weekly Schedule'}
                                     </h3>
                                     {fertSummaryTags.length > 0 && (
-                                        <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                                             {fertSummaryTags.join(' · ')}
                                         </p>
                                     )}
@@ -2488,15 +2488,15 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                             </div>
                             <div className="flex items-center gap-3 shrink-0 tabular-nums">
                                 <div className="text-right">
-                                    <div className="text-xs font-bold text-slate-900">
+                                    <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
                                         {fmtMoney(liveCost.fertigationPerHa, loc)} ₴/га
                                     </div>
-                                    <div className="text-[11px] text-slate-500">{fertPhysicalKg} кг/га</div>
+                                    <div className="text-[11px] text-slate-500 dark:text-slate-400">{fertPhysicalKg} кг/га</div>
                                 </div>
                                 <button
                                     type="button"
                                     onClick={() => toggleStageCollapse('fertigation')}
-                                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+                                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
                                 >
                                     {collapsedStages.fertigation
                                         ? loc === 'uk'
@@ -2570,19 +2570,19 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
             )}
 
             {/* 5. Bottom Action Footer */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
                 <div className="flex flex-wrap items-center gap-2">
                     <button
                         type="button"
                         onClick={onBack}
-                        className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                        className="px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                     >
                         ← {t('backButton', lang)}
                     </button>
                     <button
                         type="button"
                         onClick={handleAutoOptimize}
-                        className="px-3.5 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                        className="px-3.5 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                     >
                         ⚡ {loc === 'uk' ? 'Автопідбір' : loc === 'es' ? 'Auto-optimizar' : 'Auto-optimize'}
                     </button>
@@ -2590,7 +2590,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         type="button"
                         onClick={handleClearAll}
                         disabled={!hasAnySelection}
-                        className="px-3.5 py-2 text-xs font-semibold text-rose-700 bg-white border border-rose-200 hover:bg-rose-50 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                        className="px-3.5 py-2 text-xs font-semibold text-rose-700 dark:text-rose-400 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800/70 hover:bg-rose-50 dark:hover:bg-rose-950/60 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                     >
                         {loc === 'uk' ? 'Очистити все' : loc === 'es' ? 'Limpiar todo' : 'Clear all'}
                     </button>
@@ -2603,7 +2603,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                             onClick={onSaveToHistory}
                             className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                                 isSavedToHistory
-                                    ? 'bg-sky-100 text-sky-800 border border-sky-300 hover:bg-sky-200'
+                                    ? 'bg-sky-100 dark:bg-sky-900/45 text-sky-800 dark:text-sky-300 border border-sky-300 dark:border-sky-700/80 hover:bg-sky-200 dark:hover:bg-sky-800/60'
                                     : 'text-white bg-emerald-600 hover:bg-emerald-700 shadow-xs'
                             }`}
                         >

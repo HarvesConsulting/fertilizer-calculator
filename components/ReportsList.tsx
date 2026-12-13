@@ -60,9 +60,9 @@ export const ReportsList: React.FC<ReportsListProps> = ({
 
     if (reports.length === 0) {
         return (
-            <div className="text-center bg-white p-8 md:p-16 rounded-2xl border border-slate-200">
-                <h2 className="text-2xl font-bold text-slate-900">{t('noReportsTitle', lang)}</h2>
-                <p className="mt-3 text-slate-600 text-sm">
+            <div className="text-center bg-white dark:bg-slate-900 p-8 md:p-16 rounded-2xl border border-slate-200 dark:border-slate-800">
+                <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">{t('noReportsTitle', lang)}</h2>
+                <p className="mt-3 text-slate-600 dark:text-slate-300 text-sm">
                     {t('noReportsDesc', lang)}
                 </p>
                 <div className="mt-8 flex flex-col sm:flex-row justify-center items-center gap-3">
@@ -74,7 +74,7 @@ export const ReportsList: React.FC<ReportsListProps> = ({
                     </button>
                     <button
                         onClick={onLoadReport}
-                        className="bg-white text-slate-800 border border-slate-300 font-semibold py-2.5 px-6 rounded-lg hover:bg-slate-50 transition text-sm"
+                        className="bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 font-semibold py-2.5 px-6 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 transition text-sm"
                     >
                         {t('loadReport', lang)}
                     </button>
@@ -108,18 +108,18 @@ export const ReportsList: React.FC<ReportsListProps> = ({
     const allSelected = selectedIds.size === reports.length && reports.length > 0;
 
     return (
-        <div className="bg-white p-5 md:p-8 rounded-2xl border border-slate-200 space-y-5">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-slate-200 pb-4 gap-4">
+        <div className="bg-white dark:bg-slate-900 p-5 md:p-8 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-5">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-slate-200 dark:border-slate-800 pb-4 gap-4">
                 <div>
-                    <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+                    <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
                         {t('myReports', lang)}
                         {farmName && (
-                            <span className="text-base font-semibold text-emerald-700 ml-2">
+                            <span className="text-base font-semibold text-emerald-700 dark:text-emerald-400 ml-2">
                                 · {farmName}
                             </span>
                         )}
                     </h2>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                         {t('consolidatedDocButtonHint', lang)}
                     </p>
                 </div>
@@ -143,7 +143,7 @@ export const ReportsList: React.FC<ReportsListProps> = ({
                     <button
                         type="button"
                         onClick={onLoadReport}
-                        className="w-full sm:w-auto bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold py-2 px-4 rounded-lg hover:bg-emerald-100 transition-colors flex items-center justify-center gap-2 text-sm whitespace-nowrap"
+                        className="w-full sm:w-auto bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/70 font-semibold py-2 px-4 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors flex items-center justify-center gap-2 text-sm whitespace-nowrap"
                         title={t('loadReport', lang)}
                     >
                         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -155,8 +155,8 @@ export const ReportsList: React.FC<ReportsListProps> = ({
             </div>
 
             {reports.length > 1 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs">
-                    <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-xl text-xs">
+                    <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-700 dark:text-slate-200">
                         <input
                             type="checkbox"
                             checked={allSelected}
@@ -167,7 +167,7 @@ export const ReportsList: React.FC<ReportsListProps> = ({
                                         : new Set(reports.map(r => r.id))
                                 )
                             }
-                            className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                            className="h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 focus:ring-emerald-500"
                         />
                         <span>
                             {allSelected
@@ -175,7 +175,7 @@ export const ReportsList: React.FC<ReportsListProps> = ({
                                 : t('consolidatedSelectAll', lang)}
                         </span>
                     </label>
-                    <span className="text-slate-500 tabular-nums">
+                    <span className="text-slate-500 dark:text-slate-400 tabular-nums">
                         {t('consolidatedSelectedCount', lang, {
                             count: selectedIds.size,
                             total: reports.length,
@@ -197,8 +197,8 @@ export const ReportsList: React.FC<ReportsListProps> = ({
                             key={report.id}
                             className={`p-4 border rounded-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4 transition-colors ${
                                 isChecked
-                                    ? 'border-emerald-200 bg-emerald-50/20 hover:bg-emerald-50/40'
-                                    : 'border-slate-200 hover:bg-slate-50/70'
+                                    ? 'border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/20 dark:bg-emerald-950/40 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/60'
+                                    : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50/70 dark:hover:bg-slate-800/70'
                             }`}
                         >
                             <div className="flex items-start gap-3 flex-grow">
@@ -208,17 +208,17 @@ export const ReportsList: React.FC<ReportsListProps> = ({
                                         checked={isChecked}
                                         onChange={() => toggleSelect(report.id)}
                                         aria-label={title}
-                                        className="mt-1 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 shrink-0 cursor-pointer"
+                                        className="mt-1 h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 focus:ring-emerald-500 shrink-0 cursor-pointer"
                                     />
                                 )}
                                 <div className="flex-grow">
-                                    <h3 className="font-bold text-base text-slate-900">
+                                    <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">
                                         {title}
                                     </h3>
-                                    <p className="text-sm text-slate-600 tabular-nums mt-0.5">
+                                    <p className="text-sm text-slate-600 dark:text-slate-300 tabular-nums mt-0.5">
                                         {report.formData.hybridName && (
                                             <>
-                                                <span className="font-medium text-slate-800">
+                                                <span className="font-medium text-slate-800 dark:text-slate-100">
                                                     {t('hybridNameLabel', lang)}: {report.formData.hybridName}
                                                 </span>{' '}
                                                 ·{' '}
@@ -227,7 +227,7 @@ export const ReportsList: React.FC<ReportsListProps> = ({
                                         {t('yieldLabel', lang)}: {report.formData.plannedYield} t/ha ·{' '}
                                         {t('areaLabel', lang)}: {report.formData.fieldArea || 1} ha
                                     </p>
-                                    <p className="text-xs text-slate-500 mt-1 tabular-nums">
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
                                         {t('savedOn', lang)}: {formatDate(report.timestamp, lang)}
                                     </p>
                                 </div>
@@ -246,14 +246,14 @@ export const ReportsList: React.FC<ReportsListProps> = ({
                                 <button
                                     type="button"
                                     onClick={() => onView(report)}
-                                    className="w-full md:w-auto flex-1 bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold py-2 px-4 rounded-lg hover:bg-emerald-100 transition-colors text-sm whitespace-nowrap"
+                                    className="w-full md:w-auto flex-1 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/70 font-semibold py-2 px-4 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors text-sm whitespace-nowrap"
                                 >
                                     {t('viewButton', lang)}
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => onDelete(report.id)}
-                                    className="w-auto text-rose-600 hover:bg-rose-50 p-2 rounded-lg transition-colors"
+                                    className="w-auto text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 p-2 rounded-lg transition-colors"
                                     aria-label={t('deleteButton', lang)}
                                 >
                                     <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>

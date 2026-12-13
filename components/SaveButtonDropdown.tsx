@@ -26,49 +26,49 @@ interface DropdownButtonProps {
 }
 
 const TxtIcon = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-slate-500 dark:text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
     </svg>
 );
 
 const JsonIcon = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-slate-500 dark:text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
     </svg>
 );
 
 const XlsxIcon = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M9 17v-2m3 2v-4m3 2v-6m-8-4h5l5 5v11a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2z" />
     </svg>
 );
 
 const UploadIcon = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
     </svg>
 );
 
 const SaveIcon = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
     </svg>
 );
 
 const CheckIcon = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
     </svg>
 );
 
 const CopyIcon = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-slate-500 dark:text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
     </svg>
 );
 
 const ResetIcon = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-slate-500 dark:text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
     </svg>
 );
@@ -92,10 +92,10 @@ const ICONS: Record<string, React.ReactNode> = {
 };
 
 const BADGE_CLASSES: Record<NonNullable<DropdownAction['badgeVariant']>, string> = {
-    emerald: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
-    amber: 'bg-amber-50 text-amber-800 border border-amber-200',
-    indigo: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
-    slate: 'bg-slate-100 text-slate-600 border border-slate-200',
+    emerald: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/70',
+    amber: 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70',
+    indigo: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/70',
+    slate: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800',
 };
 
 export const DropdownButton: React.FC<DropdownButtonProps> = ({
@@ -156,7 +156,7 @@ export const DropdownButton: React.FC<DropdownButtonProps> = ({
                 onClick={() => setIsOpen(prev => !prev)}
                 className={
                     buttonClassName ||
-                    'w-full sm:w-auto inline-flex justify-center items-center gap-2 bg-white text-slate-700 font-semibold py-2.5 px-4 rounded-lg hover:bg-slate-50 transition-colors border border-slate-300 whitespace-nowrap'
+                    'w-full sm:w-auto inline-flex justify-center items-center gap-2 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-semibold py-2.5 px-4 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors border border-slate-300 dark:border-slate-700 whitespace-nowrap'
                 }
                 id={buttonId}
                 title={title}
@@ -180,35 +180,35 @@ export const DropdownButton: React.FC<DropdownButtonProps> = ({
 
             {isOpen && (
                 <div
-                    className={`absolute ${alignmentClass} z-30 mt-2 ${menuWidthClass} max-w-[calc(100vw-2rem)] rounded-xl bg-white shadow-xl ring-1 ring-slate-200 focus:outline-none overflow-hidden`}
+                    className={`absolute ${alignmentClass} z-30 mt-2 ${menuWidthClass} max-w-[calc(100vw-2rem)] rounded-xl bg-white dark:bg-slate-900 shadow-xl ring-1 ring-slate-200 focus:outline-none overflow-hidden`}
                     id={menuId}
                     role="menu"
                     aria-orientation="vertical"
                     aria-labelledby={buttonId}
                 >
                     {headerContent && (
-                        <div className="border-b border-slate-100 bg-slate-50/80 px-4 py-3">
+                        <div className="border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/80 dark:bg-slate-800/45 px-4 py-3">
                             {headerContent}
                         </div>
                     )}
                     <div className="py-1.5" role="none">
                         {actions.map((action, index) => {
                             const variantText = action.variant === 'danger'
-                                ? 'text-rose-700 hover:bg-rose-50'
+                                ? 'text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60'
                                 : action.variant === 'success'
-                                    ? 'text-emerald-800 hover:bg-emerald-50/70'
-                                    : 'text-slate-700 hover:bg-slate-50';
+                                    ? 'text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/60'
+                                    : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70';
 
                             return (
                                 <React.Fragment key={index}>
-                                    {action.dividerBefore && <div className="my-1 border-t border-slate-100" role="separator" />}
+                                    {action.dividerBefore && <div className="my-1 border-t border-slate-100 dark:border-slate-800/80" role="separator" />}
                                     <button
                                         type="button"
                                         disabled={action.disabled}
                                         onClick={() => handleActionClick(action)}
                                         className={`w-full text-left px-4 py-2.5 text-sm flex items-start gap-3 transition-colors ${
                                             action.disabled
-                                                ? 'opacity-45 cursor-not-allowed text-slate-400 bg-white'
+                                                ? 'opacity-45 cursor-not-allowed text-slate-400 bg-white dark:bg-slate-900'
                                                 : variantText
                                         }`}
                                         role="menuitem"
@@ -230,7 +230,7 @@ export const DropdownButton: React.FC<DropdownButtonProps> = ({
                                                 )}
                                             </span>
                                             {action.description && (
-                                                <span className="block text-xs text-slate-500 mt-0.5 leading-snug">
+                                                <span className="block text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
                                                     {action.description}
                                                 </span>
                                             )}

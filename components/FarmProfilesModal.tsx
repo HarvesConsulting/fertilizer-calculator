@@ -136,17 +136,17 @@ export const FarmProfilesModal: React.FC<FarmProfilesModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-white rounded-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-xl">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-xl">
         {/* Header */}
-        <div className="px-6 py-5 border-b border-slate-200 flex items-start justify-between gap-4">
+        <div className="px-6 py-5 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4">
           <div className="space-y-1">
             <h2
               id="farm-profiles-modal-title"
-              className="text-xl font-bold text-slate-900 tracking-tight"
+              className="text-xl font-bold text-slate-900 dark:text-slate-100 tracking-tight"
             >
               {t('farmProfilesTitle', lang)}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
               {t('farmProfilesSubtitle', lang)}
             </p>
           </div>
@@ -154,7 +154,7 @@ export const FarmProfilesModal: React.FC<FarmProfilesModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={t('farmCancelButton', lang)}
-            className="p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors shrink-0"
+            className="p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -175,16 +175,16 @@ export const FarmProfilesModal: React.FC<FarmProfilesModalProps> = ({
           {(isCreating || editingId) && (
             <form
               onSubmit={handleSubmit}
-              className="p-5 rounded-xl bg-slate-50 border border-slate-200 space-y-4"
+              className="p-5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 space-y-4"
             >
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-slate-900">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   {editingId ? t('farmEditButton', lang) : t('farmAddNewButton', lang)}
                 </h3>
                 <button
                   type="button"
                   onClick={cancelForm}
-                  className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+                  className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100"
                 >
                   {t('farmCancelButton', lang)}
                 </button>
@@ -192,7 +192,7 @@ export const FarmProfilesModal: React.FC<FarmProfilesModalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
                     {t('farmNameLabel', lang)} *
                   </label>
                   <input
@@ -204,15 +204,15 @@ export const FarmProfilesModal: React.FC<FarmProfilesModalProps> = ({
                     }}
                     placeholder={t('farmNamePlaceholder', lang)}
                     autoFocus
-                    className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                    className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                   />
                   {formError && (
-                    <p className="text-xs text-rose-600 mt-1 font-medium">{formError}</p>
+                    <p className="text-xs text-rose-600 dark:text-rose-400 mt-1 font-medium">{formError}</p>
                   )}
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
                     {t('farmRegionLabel', lang)}
                   </label>
                   <input
@@ -220,12 +220,12 @@ export const FarmProfilesModal: React.FC<FarmProfilesModalProps> = ({
                     value={draftRegion}
                     onChange={(e) => setDraftRegion(e.target.value)}
                     placeholder={t('farmRegionPlaceholder', lang)}
-                    className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                    className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
                     {t('farmNotesLabel', lang)}
                   </label>
                   <input
@@ -233,7 +233,7 @@ export const FarmProfilesModal: React.FC<FarmProfilesModalProps> = ({
                     value={draftNotes}
                     onChange={(e) => setDraftNotes(e.target.value)}
                     placeholder={t('farmNotesPlaceholder', lang)}
-                    className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                    className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                   />
                 </div>
               </div>
@@ -242,7 +242,7 @@ export const FarmProfilesModal: React.FC<FarmProfilesModalProps> = ({
                 <button
                   type="button"
                   onClick={cancelForm}
-                  className="px-4 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+                  className="px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
                 >
                   {t('farmCancelButton', lang)}
                 </button>
@@ -259,7 +259,7 @@ export const FarmProfilesModal: React.FC<FarmProfilesModalProps> = ({
           {/* Action bar to add new farm when form is closed */}
           {!isCreating && !editingId && (
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-semibold text-slate-500 tabular-nums">
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
                 {loc === 'uk'
                   ? `Усього господарств: ${profiles.length}`
                   : loc === 'es'
@@ -303,30 +303,30 @@ export const FarmProfilesModal: React.FC<FarmProfilesModalProps> = ({
                   key={profile.id}
                   className={`p-4 rounded-xl border transition-colors ${
                     isActive
-                      ? 'border-emerald-300 bg-emerald-50/35'
-                      : 'border-slate-200 bg-white hover:bg-slate-50/60'
+                      ? 'border-emerald-300 dark:border-emerald-700/80 bg-emerald-50/35 dark:bg-emerald-950/40'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50/60 dark:hover:bg-slate-800/70'
                   }`}
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-slate-900 text-base truncate">
+                        <span className="font-bold text-slate-900 dark:text-slate-100 text-base truncate">
                           {profile.name}
                         </span>
                         {isActive && (
-                          <span className="text-xs font-bold text-emerald-700">
+                          <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
                             · {t('farmActiveLabel', lang)}
                           </span>
                         )}
                       </div>
 
                       {(profile.region || profile.notes) && (
-                        <p className="text-xs text-slate-600 truncate">
+                        <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
                           {[profile.region, profile.notes].filter(Boolean).join(' · ')}
                         </p>
                       )}
 
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                         <span>
                           {t('farmStatsAnalyses', lang, { count: stats.reportsCount })}
                         </span>
@@ -356,7 +356,7 @@ export const FarmProfilesModal: React.FC<FarmProfilesModalProps> = ({
                             onSelectFarm(profile.id);
                             onClose();
                           }}
-                          className="px-3.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition-colors whitespace-nowrap"
+                          className="px-3.5 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors whitespace-nowrap"
                         >
                           {t('farmSwitchButton', lang)}
                         </button>
@@ -364,7 +364,7 @@ export const FarmProfilesModal: React.FC<FarmProfilesModalProps> = ({
                       <button
                         type="button"
                         onClick={() => openEditForm(profile)}
-                        className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
+                        className="px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors whitespace-nowrap"
                       >
                         {t('farmEditButton', lang)}
                       </button>
@@ -375,7 +375,7 @@ export const FarmProfilesModal: React.FC<FarmProfilesModalProps> = ({
                             setConfirmDeleteId(isConfirmingDelete ? null : profile.id)
                           }
                           aria-label={t('farmDeleteButton', lang)}
-                          className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                          className="p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded-lg transition-colors"
                         >
                           <svg
                             xmlns="http://www.w3.org/2000/svg"
@@ -397,15 +397,15 @@ export const FarmProfilesModal: React.FC<FarmProfilesModalProps> = ({
                   </div>
 
                   {isConfirmingDelete && (
-                    <div className="mt-3 pt-3 border-t border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <p className="text-xs text-rose-700 font-medium">
+                    <div className="mt-3 pt-3 border-t border-rose-200 dark:border-rose-800/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <p className="text-xs text-rose-700 dark:text-rose-400 font-medium">
                         {t('farmConfirmDeleteText', lang, { name: profile.name })}
                       </p>
                       <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                          className="px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70"
                         >
                           {t('farmCancelButton', lang)}
                         </button>

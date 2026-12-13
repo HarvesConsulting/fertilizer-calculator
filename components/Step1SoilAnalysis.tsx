@@ -179,7 +179,7 @@ const DataActionsIcon = () => (
 );
 
 const SavedCheckIcon = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
     </svg>
 );
@@ -669,16 +669,16 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
     const dropdownHeader = savedSnapshot ? (
         <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
                     {t('savedStatusHeader', lang)}
                 </span>
                 {formattedSavedTime && (
-                    <span className="text-[11px] text-slate-500 font-medium tabular-nums">
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium tabular-nums">
                         {t('savedAtTime', lang, { time: formattedSavedTime })}
                     </span>
                 )}
             </div>
-            <div className="grid grid-cols-4 gap-1.5 text-[11px] text-slate-700 bg-white border border-slate-200 rounded-lg px-2.5 py-2 tabular-nums">
+            <div className="grid grid-cols-4 gap-1.5 text-[11px] text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-2 tabular-nums">
                 <div><span className="text-slate-400">N:</span> <span className="font-semibold">{savedSnapshot.nitrogenAnalysis}</span></div>
                 <div><span className="text-slate-400">P:</span> <span className="font-semibold">{savedSnapshot.phosphorus}</span></div>
                 <div><span className="text-slate-400">K:</span> <span className="font-semibold">{savedSnapshot.potassium}</span></div>
@@ -690,7 +690,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                     <span className="font-semibold">{savedSnapshot.cec}</span>
                 </div>
             </div>
-            <p className={`text-xs font-medium flex items-center gap-1.5 ${isCurrentMatchingSaved ? 'text-emerald-700' : 'text-amber-700'}`}>
+            <p className={`text-xs font-medium flex items-center gap-1.5 ${isCurrentMatchingSaved ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
                 {isCurrentMatchingSaved ? (
                     <>
                         <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
@@ -705,10 +705,10 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
         </div>
     ) : (
         <div className="space-y-1">
-            <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <div className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 {t('noSavedStatusHeader', lang)}
             </div>
-            <p className="text-xs text-slate-500 leading-snug">{t('noSavedStatusHint', lang)}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug">{t('noSavedStatusHint', lang)}</p>
         </div>
     );
 
@@ -717,20 +717,20 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
             ✓ {t('savedBadge', lang)}
         </span>
     ) : isCurrentMatchingSaved ? (
-        <span className="inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+        <span className="inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/70">
             {t('savedBadge', lang)}
         </span>
     ) : hasSavedData ? (
-        <span className="inline-flex items-center px-2 py-0.5 text-xs font-medium rounded bg-amber-50 text-amber-800 border border-amber-200">
+        <span className="inline-flex items-center px-2 py-0.5 text-xs font-medium rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70">
             {t('templateBadge', lang)}
         </span>
     ) : null;
 
     const buttonStyleClass = justSaved
-        ? 'w-full sm:w-auto inline-flex justify-center items-center gap-2 bg-emerald-50 text-emerald-800 font-semibold py-2.5 px-4 rounded-lg hover:bg-emerald-100 transition-colors border border-emerald-500'
+        ? 'w-full sm:w-auto inline-flex justify-center items-center gap-2 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 font-semibold py-2.5 px-4 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors border border-emerald-500'
         : isCurrentMatchingSaved
-            ? 'w-full sm:w-auto inline-flex justify-center items-center gap-2 bg-white text-slate-800 font-semibold py-2.5 px-4 rounded-lg hover:bg-slate-50 transition-colors border border-emerald-400'
-            : 'w-full sm:w-auto inline-flex justify-center items-center gap-2 bg-white text-slate-700 font-semibold py-2.5 px-4 rounded-lg hover:bg-slate-50 transition-colors border border-slate-300';
+            ? 'w-full sm:w-auto inline-flex justify-center items-center gap-2 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-semibold py-2.5 px-4 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors border border-emerald-400'
+            : 'w-full sm:w-auto inline-flex justify-center items-center gap-2 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-semibold py-2.5 px-4 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors border border-slate-300 dark:border-slate-700';
 
     const uiText = {
         savedFieldLabel:
@@ -783,19 +783,19 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
 
     return (
         <form onSubmit={handleSubmit} noValidate className="space-y-8">
-            <h2 className="text-xl font-bold text-slate-900 border-b border-slate-200 pb-4">{t('step1Title', lang)}</h2>
+            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 border-b border-slate-200 dark:border-slate-800 pb-4">{t('step1Title', lang)}</h2>
 
             {/* Field selector from DB + Field Name input */}
-            <div className="bg-slate-50/90 border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
+            <div className="bg-slate-50/90 dark:bg-slate-800/45 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                     {/* Saved field dropdown */}
                     <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                            <label htmlFor="savedFieldSelector" className="block text-sm font-medium text-slate-700">
+                            <label htmlFor="savedFieldSelector" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
                                 {uiText.savedFieldLabel}
                             </label>
                             {savedFields.length > 0 && (
-                                <span className="text-xs font-semibold text-emerald-700 tabular-nums">
+                                <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
                                     {savedFields.length}
                                 </span>
                             )}
@@ -806,7 +806,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                                     id="savedFieldSelector"
                                     value={selectedFieldId}
                                     onChange={handleSelectSavedField}
-                                    className="w-full appearance-none pl-3.5 pr-9 py-2.5 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors cursor-pointer"
+                                    className="w-full appearance-none pl-3.5 pr-9 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors cursor-pointer"
                                 >
                                     <option value="">{uiText.newFieldOption}</option>
                                     {savedFields.map((field) => (
@@ -823,8 +823,8 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                             </div>
                             {activeSelectedField && onDeleteFieldSoilAnalysis && (
                                 confirmDeleteFieldId === activeSelectedField.id ? (
-                                    <div className="flex items-center gap-1 shrink-0 bg-rose-50 border border-rose-200 rounded-lg px-2 py-1.5">
-                                        <span className="text-xs font-medium text-rose-700 mr-1">{uiText.confirmDeleteQ}</span>
+                                    <div className="flex items-center gap-1 shrink-0 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 rounded-lg px-2 py-1.5">
+                                        <span className="text-xs font-medium text-rose-700 dark:text-rose-400 mr-1">{uiText.confirmDeleteQ}</span>
                                         <button
                                             type="button"
                                             onClick={handleConfirmDeleteSavedField}
@@ -835,7 +835,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                                         <button
                                             type="button"
                                             onClick={() => setConfirmDeleteFieldId(null)}
-                                            className="px-2 py-0.5 text-xs font-semibold bg-white text-slate-600 border border-slate-200 rounded hover:bg-slate-50 transition-colors"
+                                            className="px-2 py-0.5 text-xs font-semibold bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
                                         >
                                             {uiText.no}
                                         </button>
@@ -846,7 +846,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                                         onClick={() => setConfirmDeleteFieldId(activeSelectedField.id)}
                                         title={uiText.deleteFieldBtn}
                                         aria-label={uiText.deleteFieldBtn}
-                                        className="p-2.5 rounded-lg border border-slate-300 bg-white text-slate-500 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50 transition-colors shrink-0"
+                                        className="p-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 hover:border-rose-300 dark:hover:border-rose-700/80 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition-colors shrink-0"
                                     >
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                                             <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -856,13 +856,13 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                             )}
                         </div>
                         {savedFields.length === 0 && (
-                            <p className="text-xs text-slate-500 leading-snug">{uiText.noSavedFieldsYet}</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug">{uiText.noSavedFieldsYet}</p>
                         )}
                     </div>
 
                     {/* Field Name text input */}
                     <div className="space-y-1.5">
-                        <label htmlFor="fieldName" className="block text-sm font-medium text-slate-700">
+                        <label htmlFor="fieldName" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
                             {t('fieldNameLabel', lang)}
                         </label>
                         <input
@@ -873,14 +873,14 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                             onChange={handleChange}
                             placeholder={uiText.fieldNamePlaceholder}
                             maxLength={120}
-                            className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors"
+                            className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-medium text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors"
                         />
                         <p className={`text-xs leading-snug ${
                             !(data.fieldName || '').trim()
-                                ? 'text-slate-500'
+                                ? 'text-slate-500 dark:text-slate-400'
                                 : matchedFieldByName
-                                  ? 'text-emerald-700 font-medium'
-                                  : 'text-sky-700 font-medium'
+                                  ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                                  : 'text-sky-700 dark:text-sky-400 font-medium'
                         }`}>
                             {!(data.fieldName || '').trim()
                                 ? uiText.autoSaveHintEmpty
@@ -898,9 +898,9 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                 const selectedSoilDef = getSoilTypeDefinition(data.soilType);
 
                 return (
-                    <div className="bg-emerald-50/40 border border-emerald-200/80 rounded-xl p-4 sm:p-5 space-y-3.5">
+                    <div className="bg-emerald-50/40 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/70 rounded-xl p-4 sm:p-5 space-y-3.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="text-sm font-bold text-slate-900">
+                            <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
                                 {loc === 'uk'
                                     ? 'Тип ґрунту та органічна речовина (вплив на мінералізацію азоту)'
                                     : loc === 'es'
@@ -908,7 +908,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                                       : 'Soil Type & Organic Matter (Nitrogen Mineralization)'}
                             </div>
                             {selectedSoilDef && (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-emerald-300 bg-emerald-100/80 text-[11px] font-semibold text-emerald-900 tabular-nums">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-emerald-300 dark:border-emerald-700/80 bg-emerald-100/80 dark:bg-emerald-900/45 text-[11px] font-semibold text-emerald-900 dark:text-emerald-200 tabular-nums">
                                     K_soil = {selectedSoilDef.kSoil.toFixed(2)}
                                 </span>
                             )}
@@ -917,7 +917,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                             {/* Soil Type dropdown */}
                             <div className="space-y-1.5">
-                                <label htmlFor="soilType" className="block text-sm font-medium text-slate-700">
+                                <label htmlFor="soilType" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
                                     {loc === 'uk' ? 'Тип ґрунту' : loc === 'es' ? 'Tipo de suelo' : 'Soil type'}
                                 </label>
                                 <div className="relative">
@@ -926,7 +926,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                                         name="soilType"
                                         value={data.soilType || ''}
                                         onChange={handleChange}
-                                        className="w-full appearance-none pl-3.5 pr-9 py-2.5 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors cursor-pointer"
+                                        className="w-full appearance-none pl-3.5 pr-9 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors cursor-pointer"
                                     >
                                         <option value="">
                                             {loc === 'uk'
@@ -948,7 +948,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                                     </div>
                                 </div>
                                 {selectedSoilDef && (
-                                    <p className="text-xs text-slate-600 leading-snug">
+                                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug">
                                         {selectedSoilDef.description[loc]}
                                     </p>
                                 )}
@@ -956,7 +956,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
 
                             {/* Organic Matter (SOM) input */}
                             <div className="space-y-1.5">
-                                <label htmlFor="organicMatter" className="block text-sm font-medium text-slate-700">
+                                <label htmlFor="organicMatter" className="block text-sm font-medium text-slate-700 dark:text-slate-200">
                                     {loc === 'uk'
                                         ? 'Вміст органічної речовини (SOM)'
                                         : loc === 'es'
@@ -974,13 +974,13 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                                         value={data.organicMatter ?? ''}
                                         onChange={handleChange}
                                         placeholder="6.0"
-                                        className="w-full pl-3.5 pr-16 py-2.5 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-900 tabular-nums placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors"
+                                        className="w-full pl-3.5 pr-16 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors"
                                     />
-                                    <span className="pointer-events-none absolute right-3 text-xs font-semibold text-slate-500">
+                                    <span className="pointer-events-none absolute right-3 text-xs font-semibold text-slate-500 dark:text-slate-400">
                                         % (SOM)
                                     </span>
                                 </div>
-                                <p className="text-xs text-slate-500 leading-snug">
+                                <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug">
                                     {loc === 'uk'
                                         ? `Вказуйте у % (наприклад, 6.8%).${selectedSoilDef ? ` Типово для цього ґрунту: ${selectedSoilDef.typicalOrganicMatterPct}.` : ''}`
                                         : loc === 'es'
@@ -1022,19 +1022,19 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                     aria-live="polite"
                     className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-sm font-medium transition-colors ${
                         feedback.type === 'error'
-                            ? 'bg-rose-50 border-rose-200 text-rose-800'
+                            ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/70 text-rose-800 dark:text-rose-300'
                             : feedback.type === 'saved' || feedback.type === 'loaded' || feedback.type === 'copied'
-                                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                                : 'bg-slate-100 border-slate-200 text-slate-700'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-300'
+                                : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
                     }`}
                 >
                     <div className="flex items-center gap-2.5">
                         {feedback.type === 'error' ? (
-                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                             </svg>
                         ) : (
-                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                             </svg>
                         )}
@@ -1053,7 +1053,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                 </div>
             )}
 
-             <div className="flex flex-col sm:flex-row justify-between items-center gap-3 pt-6 border-t border-slate-200">
+             <div className="flex flex-col sm:flex-row justify-between items-center gap-3 pt-6 border-t border-slate-200 dark:border-slate-800">
                 <div className="w-full sm:w-auto">
                     <DropdownButton
                         actions={dataActions}

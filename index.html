@@ -14,6 +14,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
       tailwind.config = {
+        darkMode: 'class',
         theme: {
           extend: {
             fontFamily: {
@@ -23,6 +24,13 @@
           },
         },
       };
+      (function () {
+        try {
+          if (localStorage.getItem('frai-theme') === 'dark') {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
     </script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" integrity="sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSuIgh7mbzZ8zBps+dvLusV+eNQATqgA/HdeKFVgA5v3S/cIrLF7QnIg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -132,6 +140,9 @@
         .frai-spotlight-ring {
             animation: frai-spotlight-breathe 2.2s ease-in-out infinite;
         }
+        html.dark {
+            color-scheme: dark;
+        }
         @media (prefers-reduced-motion: reduce) {
             .ticker-track,
             .marquee-content,
@@ -146,7 +157,7 @@
         }
     </style>
 </head>
-<body class="bg-slate-50 text-slate-900 font-sans antialiased">
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans antialiased transition-colors duration-150">
     <div id="root"></div>
     <script type="module" src="/index.tsx"></script>
 </body>

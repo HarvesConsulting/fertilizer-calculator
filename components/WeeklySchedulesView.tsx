@@ -725,7 +725,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
             : loc === 'es'
               ? '✓ Realizado según plan'
               : '✓ Completed as planned',
-        badgeClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+        badgeClass: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/70',
       };
     }
     if (status === 'modified') {
@@ -736,7 +736,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
             : loc === 'es'
               ? '✎ Realizado con cambios'
               : '✎ Completed with changes',
-        badgeClass: 'bg-amber-50 text-amber-800 border border-amber-200',
+        badgeClass: 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70',
       };
     }
     if (status === 'cancelled') {
@@ -747,7 +747,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
             : loc === 'es'
               ? '✕ Cancelado'
               : '✕ Cancelled',
-        badgeClass: 'bg-slate-100 text-slate-500 border border-slate-200',
+        badgeClass: 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800',
       };
     }
     return {
@@ -757,32 +757,32 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
           : loc === 'es'
             ? 'Planificado'
             : 'Planned',
-      badgeClass: 'bg-slate-100 text-slate-700 border border-slate-200',
+      badgeClass: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800',
     };
   };
 
   const getStageBadgeClass = (stage: ScheduledOperation['stage']) => {
-    if (stage === 'amendment') return 'bg-amber-50 text-amber-800 border border-amber-200';
-    if (stage === 'basic') return 'bg-indigo-50 text-indigo-700 border border-indigo-200';
-    if (stage === 'starter') return 'bg-teal-50 text-teal-700 border border-teal-200';
-    return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+    if (stage === 'amendment') return 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70';
+    if (stage === 'basic') return 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/70';
+    if (stage === 'starter') return 'bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-400 border border-teal-200 dark:border-teal-800/70';
+    return 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/70';
   };
 
   // Empty state when no saved systems exist
   if (reports.length === 0) {
     return (
-      <main className="bg-white rounded-2xl border border-slate-200 p-8 md:p-12 text-center space-y-4">
-        <h2 className="text-2xl font-bold text-slate-900">
+      <main className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 md:p-12 text-center space-y-4">
+        <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
           {loc === 'uk'
             ? 'Календарний графік внесення добрив'
             : 'Weekly Fertilizer Application Schedule'}
           {farmName && (
-            <span className="text-base font-semibold text-emerald-700 ml-2">
+            <span className="text-base font-semibold text-emerald-700 dark:text-emerald-400 ml-2">
               · {farmName}
             </span>
           )}
         </h2>
-        <p className="text-sm text-slate-600 max-w-xl mx-auto">
+        <p className="text-sm text-slate-600 dark:text-slate-300 max-w-xl mx-auto">
           {loc === 'uk'
             ? 'Немає збережених систем живлення для побудови тижневих графіків. Розрахуйте систему в Конструкторі та натисніть «Зберегти в історію», або завантажте збережений звіт.'
             : 'No saved nutrition systems yet. Calculate a system in the Builder and click "Save to History" to generate weekly schedules.'}
@@ -798,7 +798,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
           <button
             type="button"
             onClick={onOpenAnalysis}
-            className="px-5 py-2.5 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+            className="px-5 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors"
           >
             {loc === 'uk' ? 'Аналіз системи живлення' : 'Nutrition Analysis'}
           </button>
@@ -810,14 +810,14 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
   return (
     <main className="space-y-5">
       {/* Top Filter & Actions Toolbar */}
-      <section className="bg-white rounded-2xl border border-slate-200 p-4 md:p-5 space-y-3">
+      <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 md:p-5 space-y-3">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 flex-1">
             <select
               value={fieldFilter}
               onChange={(e) => setFieldFilter(e.target.value)}
               aria-label={loc === 'uk' ? 'Фільтр по полях' : 'Filter by field'}
-              className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             >
               <option value="all">{loc === 'uk' ? 'Усі поля' : 'All fields'}</option>
               {fieldOptions.map((f) => (
@@ -831,7 +831,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
               value={cultureFilter}
               onChange={(e) => setCultureFilter(e.target.value)}
               aria-label={loc === 'uk' ? 'Фільтр по культурах' : 'Filter by crop'}
-              className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             >
               <option value="all">{loc === 'uk' ? 'Усі культури' : 'All crops'}</option>
               {cultureOptions.map((c) => (
@@ -845,7 +845,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               aria-label={loc === 'uk' ? 'Фільтр по статусах' : 'Filter by status'}
-              className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             >
               <option value="all">{loc === 'uk' ? 'Усі статуси' : 'All statuses'}</option>
               <option value="planned">{loc === 'uk' ? 'Заплановано' : 'Planned'}</option>
@@ -858,7 +858,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
               value={weekFilter}
               onChange={(e) => setWeekFilter(e.target.value)}
               aria-label={loc === 'uk' ? 'Фільтр по тижнях' : 'Filter by week'}
-              className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             >
               <option value="all">{loc === 'uk' ? 'Усі тижні' : 'All weeks'}</option>
               {allWeekOptions.map((w) => (
@@ -899,14 +899,14 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
             <button
               type="button"
               onClick={expandAllWeeks}
-              className="px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="px-3.5 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               {loc === 'uk' ? 'Розгорнути всі' : 'Expand all'}
             </button>
             <button
               type="button"
               onClick={collapseAllWeeks}
-              className="px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="px-3.5 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               {loc === 'uk' ? 'Згорнути всі' : 'Collapse all'}
             </button>
@@ -925,7 +925,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
                   ? 'Пошук за назвою добрива, культурою, полем або діючою речовиною...'
                   : 'Search by fertilizer name, crop, field, or active nutrient...'
               }
-              className="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -942,7 +942,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
               />
             </svg>
           </div>
-          <div className="text-xs text-slate-500 whitespace-nowrap tabular-nums">
+          <div className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap tabular-nums">
             {loc === 'uk'
               ? `Збережених систем: ${reports.length} · Тижнів у плані: ${weekBuckets.length}`
               : `Saved systems: ${reports.length} · Weeks: ${weekBuckets.length}`}
@@ -953,8 +953,8 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
       {/* Week Cards Container */}
       <div ref={printContainerRef} className="space-y-5">
         {weekBuckets.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-3">
-            <p className="text-sm text-slate-600">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center space-y-3">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
               {loc === 'uk'
                 ? 'За обраними фільтрами або пошуковим запитом внесень добрив не знайдено.'
                 : 'No scheduled fertilizer applications match your filters.'}
@@ -968,7 +968,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
                 setWeekFilter('all');
                 setSearchQuery('');
               }}
-              className="px-4 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition-colors"
+              className="px-4 py-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors"
             >
               {loc === 'uk' ? 'Скинути фільтри' : 'Reset filters'}
             </button>
@@ -980,41 +980,41 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
               <section
                 key={bucket.weekKey}
                 id={`week-card-${bucket.weekKey}`}
-                className="bg-white rounded-2xl border border-slate-200 overflow-hidden"
+                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden"
               >
                 {/* Week Header */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 px-5 py-4 bg-slate-50/70 border-b border-slate-200">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 px-5 py-4 bg-slate-50/70 dark:bg-slate-800/45 border-b border-slate-200 dark:border-slate-800">
                   <div className="flex flex-wrap items-center gap-3.5">
                     <span className="inline-flex items-center px-3.5 py-1.5 rounded-lg bg-emerald-700 text-white text-sm font-bold tabular-nums whitespace-nowrap shrink-0">
                       {loc === 'uk' ? `Тиждень ${bucket.isoWeek}` : `Week ${bucket.isoWeek}`}
                     </span>
                     <div>
-                      <div className="text-base font-bold text-slate-900 tabular-nums">
+                      <div className="text-base font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                         {formatDmy(bucket.weekStart)} – {formatDmy(bucket.weekEnd)}
                       </div>
-                      <div className="text-xs text-slate-500">
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
                         {getMonthYearLabel(bucket.weekStart)}
                       </div>
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                    <div className="flex items-center gap-2 text-xs text-slate-600 tabular-nums mr-1">
+                    <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 tabular-nums mr-1">
                       <span>
                         {loc === 'uk' ? 'Полів:' : 'Fields:'}{' '}
-                        <strong className="text-slate-900">{bucket.uniqueFieldCount}</strong>
+                        <strong className="text-slate-900 dark:text-slate-100">{bucket.uniqueFieldCount}</strong>
                       </span>
                       <span aria-hidden="true">·</span>
                       <span>
                         {loc === 'uk' ? 'Внесень:' : 'Applications:'}{' '}
-                        <strong className="text-emerald-700">{bucket.activeOperationCount}</strong>
+                        <strong className="text-emerald-700 dark:text-emerald-400">{bucket.activeOperationCount}</strong>
                       </span>
                     </div>
 
                     <button
                       type="button"
                       onClick={() => exportWeekPdf(bucket.weekKey, bucket.isoWeek)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/70 rounded-lg transition-colors whitespace-nowrap shrink-0"
                     >
                       <svg
                         xmlns="http://www.w3.org/2000/svg"
@@ -1038,7 +1038,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
                       onClick={() => toggleWeekCollapsed(bucket.weekKey)}
                       aria-expanded={!isCollapsed}
                       aria-label={isCollapsed ? 'Розгорнути тиждень' : 'Згорнути тиждень'}
-                      className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 transition-colors"
+                      className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                     >
                       <svg
                         xmlns="http://www.w3.org/2000/svg"
@@ -1058,8 +1058,8 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
                   <div className="p-5 space-y-5">
                     {/* Weekly Aggregate Totals Box */}
                     {bucket.totalsByFertilizer.length > 0 && (
-                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                        <div className="text-xs font-bold tracking-wide text-slate-600">
+                      <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 space-y-3">
+                        <div className="text-xs font-bold tracking-wide text-slate-600 dark:text-slate-300">
                           {loc === 'uk'
                             ? 'Загальна потреба добрив на цей тиждень'
                             : 'Total fertilizer requirement for this week'}
@@ -1068,19 +1068,19 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
                           {bucket.totalsByFertilizer.map((tot) => (
                             <div
                               key={tot.groupKey}
-                              className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl"
+                              className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl"
                             >
                               <div className="min-w-0">
-                                <div className="text-sm font-bold text-slate-900 truncate">
+                                <div className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
                                   {tot.name}
                                 </div>
                                 {tot.activeInfo && (
-                                  <div className="text-xs text-slate-500 truncate mt-0.5">
+                                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
                                     {tot.activeInfo}
                                   </div>
                                 )}
                               </div>
-                              <div className="text-sm font-bold text-emerald-700 tabular-nums whitespace-nowrap shrink-0">
+                              <div className="text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums whitespace-nowrap shrink-0">
                                 {formatQuantity(tot.totalKg, loc)}
                               </div>
                             </div>
@@ -1101,14 +1101,14 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
                             key={op.opId}
                             className={`rounded-xl border transition-colors ${
                               isCancelled
-                                ? 'border-slate-200 bg-slate-50/70 opacity-75'
-                                : 'border-slate-200 bg-white'
+                                ? 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45 opacity-75'
+                                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
                             }`}
                           >
                             {/* Operation Header */}
-                            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-4 py-3 border-b border-slate-100">
+                            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-4 py-3 border-b border-slate-100 dark:border-slate-800/80">
                               <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                                <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-slate-900 text-white text-xs font-bold tabular-nums whitespace-nowrap shrink-0">
+                                <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-slate-900 dark:bg-slate-700 text-white text-xs font-bold tabular-nums whitespace-nowrap shrink-0">
                                   {getWeekdayShort(op.dateObj)}, {formatDmy(op.dateObj)}
                                 </span>
                                 <span
@@ -1123,14 +1123,14 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
                                 >
                                   {statusMeta.label}
                                 </span>
-                                <div className="flex flex-wrap items-center gap-1.5 text-sm text-slate-700 min-w-0">
-                                  <strong className="font-bold text-slate-900 truncate max-w-[240px]">
+                                <div className="flex flex-wrap items-center gap-1.5 text-sm text-slate-700 dark:text-slate-200 min-w-0">
+                                  <strong className="font-bold text-slate-900 dark:text-slate-100 truncate max-w-[240px]">
                                     {op.fieldTitle}
                                   </strong>
                                   <span className="text-slate-400" aria-hidden="true">·</span>
-                                  <span className="text-slate-600">{op.cultureLabel}</span>
+                                  <span className="text-slate-600 dark:text-slate-300">{op.cultureLabel}</span>
                                   <span className="text-slate-400" aria-hidden="true">·</span>
-                                  <span className="text-slate-600 tabular-nums">
+                                  <span className="text-slate-600 dark:text-slate-300 tabular-nums">
                                     {formatNumber(op.areaHa, 1, loc)} {loc === 'uk' ? 'га' : 'ha'}
                                   </span>
                                 </div>
@@ -1141,7 +1141,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => openEditor(op, 'schedule')}
-                                  className="px-2.5 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                  className="px-2.5 py-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800/70 rounded-lg transition-colors whitespace-nowrap shrink-0"
                                 >
                                   {loc === 'uk' ? 'Змінити в графіку' : 'Reschedule'}
                                 </button>
@@ -1150,7 +1150,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
                                   onClick={() => setOperationStatus(op.opId, 'completed')}
                                   className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                                     op.status === 'completed'
-                                      ? 'bg-emerald-700 text-white ring-2 ring-emerald-200'
+                                      ? 'bg-emerald-700 text-white ring-2 ring-emerald-200 dark:ring-emerald-800'
                                       : 'bg-emerald-600 text-white hover:bg-emerald-700'
                                   }`}
                                 >
@@ -1161,7 +1161,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
                                   onClick={() => openEditor(op, 'modified')}
                                   className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                                     op.status === 'modified'
-                                      ? 'bg-amber-600 text-white ring-2 ring-amber-200'
+                                      ? 'bg-amber-600 text-white ring-2 ring-amber-200 dark:ring-amber-800'
                                       : 'bg-amber-500 text-white hover:bg-amber-600'
                                   }`}
                                 >
@@ -1171,7 +1171,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => setOperationStatus(op.opId, 'planned')}
-                                    className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                    className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-lg transition-colors whitespace-nowrap shrink-0"
                                   >
                                     {loc === 'uk' ? 'Повернути в план' : 'Restore'}
                                   </button>
@@ -1179,7 +1179,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => setOperationStatus(op.opId, 'cancelled')}
-                                    className="px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                    className="px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
                                   >
                                     {loc === 'uk' ? 'Скасувати внесення' : 'Cancel'}
                                   </button>
@@ -1189,9 +1189,9 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
 
                             {/* Inline Editor when rescheduling or recording changes */}
                             {isEditing && (
-                              <div className="p-4 bg-slate-50 border-b border-slate-200 space-y-3">
+                              <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 space-y-3">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <div className="text-xs font-bold text-slate-800">
+                                  <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
                                     {editMode === 'modified'
                                       ? loc === 'uk'
                                         ? 'Фактична дата та норми внесення (зі змінами)'
@@ -1204,7 +1204,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => resetOperationOverride(op.opId)}
-                                      className="text-xs font-medium text-rose-600 hover:underline"
+                                      className="text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline"
                                     >
                                       {loc === 'uk' ? 'Скинути до розрахункового' : 'Reset to default'}
                                     </button>
@@ -1213,19 +1213,19 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
 
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                                   <div>
-                                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                                       {loc === 'uk' ? 'Дата внесення' : 'Application Date'}
                                     </label>
                                     <input
                                       type="date"
                                       value={draftDate}
                                       onChange={(e) => setDraftDate(e.target.value)}
-                                      className="w-full px-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg"
+                                      className="w-full px-3 py-1.5 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg"
                                     />
                                   </div>
                                   {op.fertilizers.map((f) => (
                                     <div key={f.key}>
-                                      <label className="block text-xs font-medium text-slate-600 mb-1 truncate">
+                                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1 truncate">
                                         {f.name} ({loc === 'uk' ? 'кг/га' : 'kg/ha'})
                                       </label>
                                       <input
@@ -1239,7 +1239,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
                                             [f.key]: e.target.value,
                                           }))
                                         }
-                                        className="w-full px-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg tabular-nums"
+                                        className="w-full px-3 py-1.5 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg tabular-nums"
                                       />
                                     </div>
                                   ))}
@@ -1249,7 +1249,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => setEditingOpId(null)}
-                                    className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100"
+                                    className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
                                   >
                                     {loc === 'uk' ? 'Скасувати' : 'Cancel'}
                                   </button>
@@ -1268,7 +1268,7 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
                             <div className="overflow-x-auto">
                               <table className="min-w-full text-sm">
                                 <thead>
-                                  <tr className="text-xs text-slate-500 border-b border-slate-100">
+                                  <tr className="text-xs text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800/80">
                                     <th className="py-2 px-4 text-left font-medium">
                                       {loc === 'uk' ? 'Добриво' : 'Fertilizer'}
                                     </th>
@@ -1280,27 +1280,27 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
                                     </th>
                                   </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                                   {op.fertilizers.map((f) => (
-                                    <tr key={f.key} className="hover:bg-slate-50/70">
+                                    <tr key={f.key} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/70">
                                       <td className="py-2.5 px-4">
                                         <div
-                                          className={`font-semibold text-slate-900 ${
+                                          className={`font-semibold text-slate-900 dark:text-slate-100 ${
                                             isCancelled ? 'line-through' : ''
                                           }`}
                                         >
                                           {f.name}
                                         </div>
                                         {f.activeInfo && (
-                                          <div className="text-xs text-slate-500 mt-0.5">
+                                          <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                             {f.activeInfo}
                                           </div>
                                         )}
                                       </td>
-                                      <td className="py-2.5 px-4 text-right text-slate-700 tabular-nums whitespace-nowrap">
+                                      <td className="py-2.5 px-4 text-right text-slate-700 dark:text-slate-200 tabular-nums whitespace-nowrap">
                                         {formatRate(f.rateKgPerHa, loc)}
                                       </td>
-                                      <td className="py-2.5 px-4 text-right font-bold text-emerald-700 tabular-nums whitespace-nowrap">
+                                      <td className="py-2.5 px-4 text-right font-bold text-emerald-700 dark:text-emerald-400 tabular-nums whitespace-nowrap">
                                         {formatQuantity(f.totalKg, loc)}
                                       </td>
                                     </tr>

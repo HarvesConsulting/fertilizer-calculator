@@ -440,15 +440,15 @@ export const AboutProgramView: React.FC<AboutProgramViewProps> = ({
     return (
         <main className="space-y-8">
             {/* Hero Intro Surface */}
-            <section className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 lg:p-10">
+            <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 lg:p-10">
                 <div className="max-w-3xl space-y-4">
-                    <p className="text-xs font-semibold text-emerald-700 tracking-tight">
+                    <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 tracking-tight">
                         {copy.kicker}
                     </p>
-                    <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight leading-tight text-balance">
+                    <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 tracking-tight leading-tight text-balance">
                         {copy.title}
                     </h1>
-                    <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-2xl">
+                    <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
                         {copy.lead}
                     </p>
                     <div className="pt-2 flex flex-wrap items-center gap-3">
@@ -481,7 +481,7 @@ export const AboutProgramView: React.FC<AboutProgramViewProps> = ({
                         <button
                             type="button"
                             onClick={onStartCalculation}
-                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
                         >
                             <span>{copy.secondaryCta}</span>
                             <span aria-hidden="true">→</span>
@@ -490,13 +490,13 @@ export const AboutProgramView: React.FC<AboutProgramViewProps> = ({
                 </div>
 
                 {/* 4-Column Real System Metrics Strip */}
-                <div className="mt-8 pt-6 border-t border-slate-200 grid grid-cols-2 lg:grid-cols-4 gap-6">
+                <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 lg:grid-cols-4 gap-6">
                     {copy.stats.map((stat) => (
                         <div key={stat.label} className="space-y-1">
-                            <div className="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">
+                            <div className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                                 {stat.value}
                             </div>
-                            <p className="text-xs text-slate-500 leading-relaxed">
+                            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                                 {stat.label}
                             </p>
                         </div>
@@ -505,29 +505,29 @@ export const AboutProgramView: React.FC<AboutProgramViewProps> = ({
             </section>
 
             {/* Editorial Workflow Section */}
-            <section className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8">
+            <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8">
                 <div className="max-w-2xl mb-6">
-                    <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+                    <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
                         {copy.workflowTitle}
                     </h2>
-                    <p className="text-sm text-slate-500 mt-1">{copy.workflowSubtitle}</p>
+                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{copy.workflowSubtitle}</p>
                 </div>
 
-                <div className="divide-y divide-slate-200">
+                <div className="divide-y divide-slate-200 dark:divide-slate-800">
                     {copy.steps.map((step) => (
                         <div
                             key={step.num}
                             className="py-5 first:pt-2 last:pb-0 grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-6 items-baseline"
                         >
                             <div className="md:col-span-4 flex items-baseline gap-3">
-                                <span className="font-mono text-sm font-bold text-emerald-700 tabular-nums">
+                                <span className="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
                                     {step.num}.
                                 </span>
-                                <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                                <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
                                     {step.title}
                                 </h3>
                             </div>
-                            <p className="md:col-span-8 text-sm text-slate-600 leading-relaxed">
+                            <p className="md:col-span-8 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                                 {step.desc}
                             </p>
                         </div>
@@ -538,28 +538,28 @@ export const AboutProgramView: React.FC<AboutProgramViewProps> = ({
             {/* Modules Direct Access Grid */}
             <section className="space-y-4">
                 <div>
-                    <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+                    <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
                         {copy.modulesTitle}
                     </h2>
-                    <p className="text-sm text-slate-500 mt-0.5">{copy.modulesSubtitle}</p>
+                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{copy.modulesSubtitle}</p>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                     {copy.modules.map((mod) => (
                         <div
                             key={mod.title}
-                            className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col justify-between gap-5"
+                            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 flex flex-col justify-between gap-5"
                         >
                             <div className="space-y-2">
-                                <p className="text-xs text-slate-500 tabular-nums">{mod.meta}</p>
-                                <h3 className="text-base font-bold text-slate-900">{mod.title}</h3>
-                                <p className="text-sm text-slate-600 leading-relaxed">{mod.desc}</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">{mod.meta}</p>
+                                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">{mod.title}</h3>
+                                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{mod.desc}</p>
                             </div>
                             <div>
                                 <button
                                     type="button"
                                     onClick={mod.onClick}
-                                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:text-emerald-800 transition-colors whitespace-nowrap"
+                                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors whitespace-nowrap"
                                 >
                                     <span>{mod.actionLabel}</span>
                                     <span aria-hidden="true">→</span>
@@ -571,46 +571,46 @@ export const AboutProgramView: React.FC<AboutProgramViewProps> = ({
             </section>
 
             {/* Agronomic Principles */}
-            <section className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8">
-                <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight mb-5">
+            <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8">
+                <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100 tracking-tight mb-5">
                     {copy.principlesTitle}
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     {copy.principles.map((item) => (
                         <div key={item.title} className="space-y-1.5">
-                            <h3 className="text-sm font-bold text-slate-900">{item.title}</h3>
-                            <p className="text-sm text-slate-600 leading-relaxed">{item.desc}</p>
+                            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{item.title}</h3>
+                            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{item.desc}</p>
                         </div>
                     ))}
                 </div>
             </section>
 
             {/* Practical SOM Nitrogen Mineralization Methodology */}
-            <section className="bg-white rounded-2xl border border-emerald-200/90 p-6 sm:p-8 space-y-6">
+            <section className="bg-white dark:bg-slate-900 rounded-2xl border border-emerald-200/90 dark:border-emerald-800/70 p-6 sm:p-8 space-y-6">
                 <div className="space-y-3">
-                    <p className="text-xs font-semibold text-emerald-700 tracking-tight">
+                    <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 tracking-tight">
                         {copy.research.kicker}
                     </p>
-                    <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+                    <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
                         {copy.research.title}
                     </h2>
-                    <p className="text-sm text-slate-700 leading-relaxed max-w-4xl">
+                    <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed max-w-4xl">
                         {copy.research.intro}
                     </p>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                        <div className="rounded-xl bg-slate-50 border border-slate-200 px-4 py-3 space-y-1">
-                            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                        <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 px-4 py-3 space-y-1">
+                            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                                 {copy.research.baseFormulaLabel}
                             </p>
-                            <div className="font-mono text-xs sm:text-sm font-semibold text-slate-900">
+                            <div className="font-mono text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100">
                                 {copy.research.baseFormula}
                             </div>
                         </div>
-                        <div className="rounded-xl bg-emerald-50/80 border border-emerald-200 px-4 py-3 space-y-1">
-                            <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-800">
+                        <div className="rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 px-4 py-3 space-y-1">
+                            <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
                                 {copy.research.adjFormulaLabel}
                             </p>
-                            <div className="font-mono text-xs sm:text-sm font-semibold text-emerald-950">
+                            <div className="font-mono text-xs sm:text-sm font-semibold text-emerald-950 dark:text-emerald-200">
                                 {copy.research.adjFormula}
                             </div>
                         </div>
@@ -618,25 +618,25 @@ export const AboutProgramView: React.FC<AboutProgramViewProps> = ({
                 </div>
 
                 {/* Parameters Grid */}
-                <div className="pt-4 border-t border-slate-200/80 space-y-3">
-                    <h3 className="text-sm font-bold text-slate-900">
+                <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                         {copy.research.paramsTitle}
                     </h3>
                     <dl className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
                         {copy.research.params.map((param) => (
                             <div
                                 key={param.symbol}
-                                className="rounded-xl border border-slate-200/90 bg-slate-50/50 p-3.5 space-y-1"
+                                className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/45 p-3.5 space-y-1"
                             >
                                 <dt className="flex items-baseline gap-2">
-                                    <span className="font-mono text-xs font-bold text-emerald-800">
+                                    <span className="font-mono text-xs font-bold text-emerald-800 dark:text-emerald-300">
                                         {param.symbol}
                                     </span>
-                                    <span className="text-xs font-bold text-slate-800">
+                                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
                                         {param.name}
                                     </span>
                                 </dt>
-                                <dd className="text-xs text-slate-600 leading-relaxed">
+                                <dd className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                                     {param.desc}
                                 </dd>
                             </div>
@@ -645,31 +645,83 @@ export const AboutProgramView: React.FC<AboutProgramViewProps> = ({
                 </div>
 
                 {/* Worked Example */}
-                <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-4 space-y-1.5">
-                    <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">
+                <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-800/70 bg-emerald-50/50 dark:bg-emerald-950/40 p-4 space-y-1.5">
+                    <p className="text-xs font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
                         {copy.research.exampleTitle}
                     </p>
-                    <p className="text-xs text-slate-700">{copy.research.exampleInput}</p>
-                    <p className="font-mono text-xs sm:text-sm font-semibold text-emerald-950 tabular-nums">
+                    <p className="text-xs text-slate-700 dark:text-slate-200">{copy.research.exampleInput}</p>
+                    <p className="font-mono text-xs sm:text-sm font-semibold text-emerald-950 dark:text-emerald-200 tabular-nums">
                         {copy.research.exampleCalc}
                     </p>
                 </div>
 
                 {/* Practical Cautions */}
-                <div className="pt-4 border-t border-slate-200/80 space-y-2.5">
-                    <h3 className="text-sm font-bold text-slate-900">
+                <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-2.5">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                         {copy.research.cautionsTitle}
                     </h3>
-                    <ul className="space-y-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    <ul className="space-y-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                         {copy.research.cautions.map((caution, idx) => (
                             <li key={idx} className="flex items-start gap-2.5">
-                                <span className="font-mono text-xs font-bold text-amber-700 mt-0.5 tabular-nums">
+                                <span className="font-mono text-xs font-bold text-amber-700 dark:text-amber-400 mt-0.5 tabular-nums">
                                     0{idx + 1}.
                                 </span>
                                 <span>{caution}</span>
                             </li>
                         ))}
                     </ul>
+                </div>
+            </section>
+
+            {/* Author & Contacts */}
+            <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                    <div className="space-y-2 max-w-2xl">
+                        <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 tracking-tight">
+                            {loc === 'uk'
+                                ? 'Автор програми та контакти'
+                                : loc === 'es'
+                                  ? 'Autor del programa y contacto'
+                                  : 'Program Author & Contact'}
+                        </p>
+                        <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+                            Лашин Олександр Володимирович
+                        </h2>
+                        <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {loc === 'uk'
+                                ? 'Автор та розробник агрохімічної системи планування живлення Frai. З питань співпраці, агрономічної методології та пропозицій щодо вдосконалення звертайтеся на електронну пошту.'
+                                : loc === 'es'
+                                  ? 'Autor y desarrollador del sistema de planificación de nutrición agrícola Frai. Para consultas, metodología agronómica o sugerencias, contácteme por correo electrónico.'
+                                  : 'Author and developer of the Frai agrochemical nutrition planning system. For inquiries, agronomic methodology questions, or feedback, please get in touch via email.'}
+                        </p>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row md:flex-col items-stretch sm:items-center md:items-end gap-3 shrink-0">
+                        <a
+                            href="mailto:lashyn.aleksandr@gmail.com"
+                            className="inline-flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border border-slate-200 dark:border-slate-700 hover:border-emerald-300 dark:hover:border-emerald-700 text-sm font-semibold text-slate-800 dark:text-slate-100 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors whitespace-nowrap"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                            </svg>
+                            <span>lashyn.aleksandr@gmail.com</span>
+                        </a>
+                        <a
+                            href="https://pesticides2.vercel.app/"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center justify-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors whitespace-nowrap px-1"
+                        >
+                            <span>
+                                {loc === 'uk'
+                                    ? 'Інший застосунок: Система захисту овочевих культур'
+                                    : loc === 'es'
+                                      ? 'Otra app: Sistema de protección de cultivos hortícolas'
+                                      : 'Companion app: Vegetable Crop Protection System'}
+                            </span>
+                            <span aria-hidden="true">↗</span>
+                        </a>
+                    </div>
                 </div>
             </section>
         </main>

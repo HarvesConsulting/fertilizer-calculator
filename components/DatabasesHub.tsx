@@ -719,17 +719,17 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
   ];
 
   return (
-    <main className="bg-white rounded-2xl border border-slate-200 p-5 md:p-8 space-y-6">
+    <main className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 md:p-8 space-y-6">
       {/* Page header */}
-      <div className="border-b border-slate-200 pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      <div className="border-b border-slate-200 dark:border-slate-800 pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="space-y-1 max-w-3xl">
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">{t('dbPageTitle', lang)}</h2>
-          <p className="text-sm text-slate-600 leading-relaxed">{t('dbPageSubtitle', lang)}</p>
+          <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">{t('dbPageTitle', lang)}</h2>
+          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{t('dbPageSubtitle', lang)}</p>
         </div>
 
-        <div className="text-xs font-medium text-slate-500 whitespace-nowrap shrink-0">
+        <div className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
           {activeTab === 'stock' || activeTab === 'fields' ? (
-            <span className="text-emerald-700 font-semibold">
+            <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
               {t('farmScopedDbNotice', lang, { name: farmName || '' })}
             </span>
           ) : (
@@ -739,7 +739,7 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
       </div>
 
       {/* Clean In-Page Database Tabs */}
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-3">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-3">
         {dbTabs.map((tab) => {
           const active = activeTab === tab.id;
           return (
@@ -750,14 +750,14 @@ export const DatabasesHub: React.FC<DatabasesHubProps> = ({
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                 active
                   ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'bg-slate-100/80 text-slate-700 hover:bg-slate-200/70'
+                  : 'bg-slate-100/80 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700'
               }`}
             >
               <span>{tab.label}</span>
               {typeof tab.count === 'number' && (
                 <span
                   className={`px-1.5 py-0.2 rounded-md text-[10px] font-bold tabular-nums ${
-                    active ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
+                    active ? 'bg-white/20 text-white' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
                   }`}
                 >
                   {tab.count}

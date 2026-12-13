@@ -189,13 +189,13 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
       aria-modal="true"
       aria-labelledby="add-catalog-fert-title"
     >
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl overflow-hidden my-auto">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3 bg-slate-50/70">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-2xl overflow-hidden my-auto">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 bg-slate-50/70 dark:bg-slate-800/45">
           <div>
-            <h3 id="add-catalog-fert-title" className="text-base font-bold text-slate-900">
+            <h3 id="add-catalog-fert-title" className="text-base font-bold text-slate-900 dark:text-slate-100">
               {roleTitle}
             </h3>
-            <p className="text-xs text-slate-600 mt-0.5">
+            <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
               {mandatoryReason ||
                 (loc === 'uk'
                   ? 'Заповніть характеристики добрива — воно автоматично збережеться в базу всіх добрив і стане доступним для вибору в усіх господарствах.'
@@ -207,7 +207,7 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 text-lg leading-none px-1.5 py-0.5 rounded"
+            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-lg leading-none px-1.5 py-0.5 rounded"
             aria-label={loc === 'uk' ? 'Закрити' : 'Close'}
           >
             ✕
@@ -216,16 +216,16 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           {errorMsg && (
-            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800">
+            <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 text-xs font-medium text-rose-800 dark:text-rose-300">
               {errorMsg}
             </div>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <label className="block text-xs font-semibold text-slate-700">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
               <span className="block mb-1">
                 {loc === 'uk' ? 'Назва добрива' : loc === 'es' ? 'Nombre del fertilizante' : 'Fertilizer Name'}{' '}
-                <span className="text-rose-600">*</span>
+                <span className="text-rose-600 dark:text-rose-400">*</span>
               </span>
               <input
                 type="text"
@@ -237,14 +237,14 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
                   setErrorMsg(null);
                 }}
                 placeholder={loc === 'uk' ? 'Напр., Поліфоска 6, YaraMila Complex...' : 'e.g., Polifoska 6, YaraMila...'}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-900 focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600"
               />
             </label>
 
-            <label className="block text-xs font-semibold text-slate-700">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
               <span className="block mb-1">
                 {loc === 'uk' ? 'Фірма-виробник' : loc === 'es' ? 'Fabricante' : 'Manufacturer'}{' '}
-                <span className="text-rose-600">*</span>
+                <span className="text-rose-600 dark:text-rose-400">*</span>
               </span>
               <input
                 type="text"
@@ -255,20 +255,20 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
                   setErrorMsg(null);
                 }}
                 placeholder={loc === 'uk' ? 'Напр., Yara, Grupa Azoty, Ostchem...' : 'e.g., Yara, Haifa, EuroChem...'}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-900 focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600"
               />
             </label>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <label className="block text-xs font-semibold text-slate-700">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
               <span className="block mb-1">
-                {loc === 'uk' ? 'Категорія' : loc === 'es' ? 'Categoría' : 'Category'} <span className="text-rose-600">*</span>
+                {loc === 'uk' ? 'Категорія' : loc === 'es' ? 'Categoría' : 'Category'} <span className="text-rose-600 dark:text-rose-400">*</span>
               </span>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as FertilizerCategory)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600"
               >
                 {(Object.keys(CATEGORY_LABELS) as FertilizerCategory[]).map((cat) => (
                   <option key={cat} value={cat}>
@@ -278,14 +278,14 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
               </select>
             </label>
 
-            <label className="block text-xs font-semibold text-slate-700">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
               <span className="block mb-1">
-                {loc === 'uk' ? 'Фізична форма' : loc === 'es' ? 'Forma física' : 'Physical Form'} <span className="text-rose-600">*</span>
+                {loc === 'uk' ? 'Фізична форма' : loc === 'es' ? 'Forma física' : 'Physical Form'} <span className="text-rose-600 dark:text-rose-400">*</span>
               </span>
               <select
                 value={form}
                 onChange={(e) => setForm(e.target.value as FertilizerForm)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600"
               >
                 {(Object.keys(FORM_LABELS) as FertilizerForm[]).map((f) => (
                   <option key={f} value={f}>
@@ -295,15 +295,15 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
               </select>
             </label>
 
-            <label className="block text-xs font-semibold text-slate-700">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
               <span className="block mb-1">
                 {loc === 'uk' ? 'Спосіб внесення' : loc === 'es' ? 'Método de aplicación' : 'Application Method'}{' '}
-                <span className="text-rose-600">*</span>
+                <span className="text-rose-600 dark:text-rose-400">*</span>
               </span>
               <select
                 value={applicationMethod}
                 onChange={(e) => setApplicationMethod(e.target.value as FertilizerApplicationMethod)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600"
               >
                 {(Object.keys(METHOD_LABELS) as FertilizerApplicationMethod[]).map((m) => (
                   <option key={m} value={m}>
@@ -313,15 +313,15 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
               </select>
             </label>
 
-            <label className="block text-xs font-semibold text-slate-700">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
               <span className="block mb-1">
                 {loc === 'uk' ? 'Вміст хлору (Cl)' : loc === 'es' ? 'Cloro (Cl)' : 'Chloride (Cl)'}{' '}
-                <span className="text-rose-600">*</span>
+                <span className="text-rose-600 dark:text-rose-400">*</span>
               </span>
               <select
                 value={containsChloride ? 'yes' : 'no'}
                 onChange={(e) => setContainsChloride(e.target.value === 'yes')}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600"
               >
                 <option value="no">{loc === 'uk' ? 'Безхлорне (без Cl)' : loc === 'es' ? 'Sin cloro (Cl-free)' : 'Chloride-free (no Cl)'}</option>
                 <option value="yes">{loc === 'uk' ? 'Хлорвмісне (містить Cl)' : loc === 'es' ? 'Con cloro (Cl)' : 'Contains chloride (Cl)'}</option>
@@ -330,9 +330,9 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
           </div>
 
           <div>
-            <span className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <span className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
               {loc === 'uk' ? 'Хімічний склад (% діючої речовини)' : loc === 'es' ? 'Composición química (%)' : 'Chemical Composition (%)'}{' '}
-              <span className="text-rose-600">*</span>
+              <span className="text-rose-600 dark:text-rose-400">*</span>
             </span>
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
               {(
@@ -345,7 +345,7 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
                   ['s', 'S (%)'],
                 ] as const
               ).map(([key, label]) => (
-                <label key={key} className="block text-[11px] font-semibold text-slate-600 text-center">
+                <label key={key} className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 text-center">
                   <span className="block mb-1">{label}</span>
                   <input
                     type="number"
@@ -354,7 +354,7 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
                     step="0.1"
                     value={composition[key]}
                     onChange={(e) => updateComp(key, e.target.value)}
-                    className="w-full px-2 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-center text-sm font-semibold tabular-nums focus:outline-none focus:bg-white focus:border-emerald-600"
+                    className="w-full px-2 py-1.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-lg text-center text-sm font-semibold tabular-nums focus:outline-none focus:bg-white dark:focus:bg-slate-900 focus:border-emerald-600"
                   />
                 </label>
               ))}
@@ -362,7 +362,7 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <label className="block text-xs font-semibold text-slate-700">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
               <span className="block mb-1">
                 {loc === 'uk' ? 'Розчинність' : loc === 'es' ? 'Solubilidad' : 'Solubility'}
               </span>
@@ -371,11 +371,11 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
                 value={solubility}
                 onChange={(e) => setSolubility(e.target.value)}
                 placeholder={loc === 'uk' ? 'Напр., гранульоване / 350 г/л (20°C)' : 'e.g., granular / 350 g/L'}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600"
               />
             </label>
 
-            <label className="block text-xs font-semibold text-slate-700">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
               <span className="block mb-1">
                 {loc === 'uk' ? 'Примітка / особливості' : loc === 'es' ? 'Notas' : 'Notes'}
               </span>
@@ -384,16 +384,16 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder={loc === 'uk' ? 'Безхлорне, з мікроелементами тощо' : 'Chloride-free, micronutrients, etc.'}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600"
               />
             </label>
           </div>
 
-          <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-200">
+          <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-200 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+              className="px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
             >
               {loc === 'uk' ? 'Скасувати' : loc === 'es' ? 'Cancelar' : 'Cancel'}
             </button>

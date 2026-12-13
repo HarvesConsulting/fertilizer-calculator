@@ -30,8 +30,8 @@ interface ReportDetailProps {
 
 const InfoBlock: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
     <div>
-        <h4 className="text-sm font-bold text-slate-900 mb-2">{title}</h4>
-        <div className="bg-slate-50/70 border border-slate-200 p-4 rounded-xl space-y-1.5 text-sm text-slate-800 tabular-nums">
+        <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 mb-2">{title}</h4>
+        <div className="bg-slate-50/70 dark:bg-slate-800/45 border border-slate-200 dark:border-slate-800 p-4 rounded-xl space-y-1.5 text-sm text-slate-800 dark:text-slate-100 tabular-nums">
             {children}
         </div>
     </div>
@@ -156,20 +156,20 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
     const cultureName = getCultureDisplayName(results.culture, lang);
 
     return (
-        <div className="bg-white p-5 md:p-8 rounded-2xl border border-slate-200 space-y-8">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 pb-5">
+        <div className="bg-white dark:bg-slate-900 p-5 md:p-8 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-8">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
                 <div>
-                    <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+                    <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
                         {t('reportFor', lang, { culture: cultureName })}
                     </h2>
-                    <p className="text-slate-500 text-xs mt-1 tabular-nums">
+                    <p className="text-slate-500 dark:text-slate-400 text-xs mt-1 tabular-nums">
                         {t('savedAt', lang)}: {new Date(report.timestamp).toLocaleString(lang === 'uk' ? 'uk-UA' : 'en-US')}
                     </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                     <button
                         onClick={onBack}
-                        className="bg-slate-100 text-slate-700 font-semibold py-2 px-4 rounded-lg hover:bg-slate-200 transition-colors flex items-center gap-2 text-sm whitespace-nowrap"
+                        className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold py-2 px-4 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors flex items-center gap-2 text-sm whitespace-nowrap"
                     >
                         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                             <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -225,7 +225,7 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
 
             <div className="space-y-8">
                 {showBasic && (
-                    <div className="p-5 md:p-6 rounded-xl border border-slate-200">
+                    <div className="p-5 md:p-6 rounded-xl border border-slate-200 dark:border-slate-800">
                        <BasicApplicationCalculator 
                            needs={results.basic} 
                            formData={formData}
@@ -242,7 +242,7 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
                     </div>
                 )}
                 {(showFertigation || showStarterOnlyCarryover) && (
-                    <div className="p-5 md:p-6 rounded-xl border border-slate-200">
+                    <div className="p-5 md:p-6 rounded-xl border border-slate-200 dark:border-slate-800">
                         <FertigationProgram 
                             initialNeeds={effectiveFertigationNeeds} 
                             baseFertigationNeeds={plannedAdjustedFertigationNeeds}

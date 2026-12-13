@@ -345,9 +345,9 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
                 aria-label={step.title[loc]}
                 className="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-2xl pointer-events-auto"
             >
-                <div className="frai-card-enter relative bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/90 shadow-[0_14px_40px_-10px_rgba(15,23,42,0.18)] overflow-hidden">
+                <div className="frai-card-enter relative bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-[0_14px_40px_-10px_rgba(15,23,42,0.18)] overflow-hidden">
                     {/* Slim top progress bar */}
-                    <div className="h-[3px] w-full bg-slate-100">
+                    <div className="h-[3px] w-full bg-slate-100 dark:bg-slate-800">
                         <div
                             className="h-full bg-emerald-600 transition-all duration-300 ease-out"
                             style={{ width: `${progressPct}%` }}
@@ -358,7 +358,7 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
                         {/* Step counter circle + Copy */}
                         <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
                             <div
-                                className="w-9 h-9 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 font-bold text-xs tabular-nums flex items-center justify-center shrink-0"
+                                className="w-9 h-9 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/70 text-emerald-700 dark:text-emerald-400 font-bold text-xs tabular-nums flex items-center justify-center shrink-0"
                                 aria-hidden="true"
                             >
                                 {stepIndex + 1}/{TOUR_STEPS.length}
@@ -366,15 +366,15 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
 
                             <div key={step.id} className="frai-step-enter min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm leading-snug">
-                                    <span className="font-bold text-emerald-700">
+                                    <span className="font-bold text-emerald-700 dark:text-emerald-400">
                                         {step.category[loc]}
                                     </span>
-                                    <span className="text-slate-300 font-normal">·</span>
-                                    <h3 className="font-bold text-slate-900 tracking-tight">
+                                    <span className="text-slate-300 dark:text-slate-600 font-normal">·</span>
+                                    <h3 className="font-bold text-slate-900 dark:text-slate-100 tracking-tight">
                                         {step.title[loc]}
                                     </h3>
                                 </div>
-                                <p className="text-xs text-slate-600 leading-relaxed mt-1">
+                                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mt-1">
                                     {step.description[loc]}
                                 </p>
                             </div>
@@ -388,7 +388,7 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
                                     onClick={handlePrev}
                                     aria-label={prevAria}
                                     title={prevAria}
-                                    className="h-9 w-9 inline-flex items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer"
+                                    className="h-9 w-9 inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
                                 >
                                     <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                                         <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
@@ -410,7 +410,7 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({
                                 onClick={markSeenAndClose}
                                 aria-label={closeAria}
                                 title={closeAria}
-                                className="h-9 w-9 inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                                className="h-9 w-9 inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                             >
                                 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                                     <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />

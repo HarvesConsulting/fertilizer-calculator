@@ -69,14 +69,14 @@ export const SaveConfirmationModal: React.FC<SaveConfirmationModalProps> = ({
             aria-labelledby="save-modal-title"
         >
             <div 
-                className="bg-white rounded-2xl border border-slate-200 shadow-xl p-6 md:p-8 w-full max-w-2xl transform transition-all"
+                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl p-6 md:p-8 w-full max-w-2xl transform transition-all"
                 onClick={e => e.stopPropagation()}
             >
                 <div className="flex justify-between items-center mb-4">
-                    <h3 id="save-modal-title" className="text-xl font-bold text-slate-900">{t('saveModalTitle', lang)}</h3>
+                    <h3 id="save-modal-title" className="text-xl font-bold text-slate-900 dark:text-slate-100">{t('saveModalTitle', lang)}</h3>
                     <button 
                         onClick={onClose} 
-                        className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                        className="p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-600"
                         aria-label={t('compatibilityModalClose', lang)}
                     >
                         <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -85,26 +85,26 @@ export const SaveConfirmationModal: React.FC<SaveConfirmationModalProps> = ({
                     </button>
                 </div>
 
-                <p className="text-slate-600 mb-6">{t('saveModalDesc', lang)}</p>
+                <p className="text-slate-600 dark:text-slate-300 mb-6">{t('saveModalDesc', lang)}</p>
 
                 <div className="flex justify-end gap-2 mb-3">
-                     <button type="button" onClick={handleSelectAll} className="text-sm font-semibold text-emerald-700 hover:text-emerald-900 px-3 py-1 rounded">{t('saveModalSelectAll', lang)}</button>
-                     <button type="button" onClick={handleDeselectAll} className="text-sm font-semibold text-slate-600 hover:text-slate-900 px-3 py-1 rounded">{t('saveModalDeselectAll', lang)}</button>
+                     <button type="button" onClick={handleSelectAll} className="text-sm font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-200 px-3 py-1 rounded">{t('saveModalSelectAll', lang)}</button>
+                     <button type="button" onClick={handleDeselectAll} className="text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white px-3 py-1 rounded">{t('saveModalDeselectAll', lang)}</button>
                 </div>
                 
-                <div className="max-h-80 overflow-y-auto space-y-2 pr-2 border border-slate-200 rounded-xl p-3 bg-slate-50">
+                <div className="max-h-80 overflow-y-auto space-y-2 pr-2 border border-slate-200 dark:border-slate-800 rounded-xl p-3 bg-slate-50 dark:bg-slate-800/60">
                     {recordedAnalyses.map(({ index, data }) => (
-                        <label key={index} htmlFor={`analysis-checkbox-${index}`} className="flex items-center p-3 bg-white border border-slate-200 rounded-lg cursor-pointer hover:bg-emerald-50/60 transition-colors">
+                        <label key={index} htmlFor={`analysis-checkbox-${index}`} className="flex items-center p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg cursor-pointer hover:bg-emerald-50/60 dark:hover:bg-emerald-950/60 transition-colors">
                             <input 
                                 id={`analysis-checkbox-${index}`}
                                 type="checkbox"
                                 checked={selected.has(index)}
                                 onChange={() => handleToggle(index)}
-                                className="h-5 w-5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600"
+                                className="h-5 w-5 rounded border-slate-300 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 focus:ring-emerald-600"
                             />
                             <div className="ml-4 flex-grow">
-                                <p className="font-semibold text-slate-900">{data.fieldName || t('analysisTab', lang, { index: index + 1 })}</p>
-                                <p className="text-sm text-slate-600">{getCultureDisplayName(data.culture, lang)}</p>
+                                <p className="font-semibold text-slate-900 dark:text-slate-100">{data.fieldName || t('analysisTab', lang, { index: index + 1 })}</p>
+                                <p className="text-sm text-slate-600 dark:text-slate-300">{getCultureDisplayName(data.culture, lang)}</p>
                             </div>
                         </label>
                     ))}
@@ -114,7 +114,7 @@ export const SaveConfirmationModal: React.FC<SaveConfirmationModalProps> = ({
                      <button
                         type="button"
                         onClick={onClose}
-                        className="w-full sm:w-auto bg-slate-100 text-slate-700 font-semibold py-2.5 px-5 rounded-lg hover:bg-slate-200 transition-colors"
+                        className="w-full sm:w-auto bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold py-2.5 px-5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
                     >
                         {t('saveModalCancelButton', lang)}
                     </button>

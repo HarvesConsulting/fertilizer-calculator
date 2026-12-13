@@ -19,6 +19,7 @@ import {
 } from '../utils/cropReferenceStorage';
 import { calculateSoilNitrogenMineralization } from '../utils/soilMineralization';
 import { isNonIrrigatedTopdressingCrop } from '../utils/fertigationCalculator';
+import { NON_IRRIGATED_BASIC_N_SHARE } from '../utils/nutrientCalculations';
 import { loadCatalogFromStorage } from '../data/fertilizerDatabases';
 import {
   extractSystemBreakdown,
@@ -81,10 +82,10 @@ function getBarClass(status: CoverageStatus): string {
 }
 
 function getBorderClass(status: CoverageStatus): string {
-  if (status === 'significant_deficit') return 'border-rose-300';
-  if (status === 'minor_deficit') return 'border-amber-300';
-  if (status === 'surplus') return 'border-sky-300';
-  return 'border-emerald-300';
+  if (status === 'significant_deficit') return 'border-rose-300 dark:border-rose-700/80';
+  if (status === 'minor_deficit') return 'border-amber-300 dark:border-amber-700/80';
+  if (status === 'surplus') return 'border-sky-300 dark:border-sky-700/80';
+  return 'border-emerald-300 dark:border-emerald-700/80';
 }
 
 export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
@@ -157,14 +158,18 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
     const isRainfed = isNonIrrigatedTopdressingCrop(formData.culture);
     const includeBasicInPreview = calculationType !== 'fertigation';
 
+    let basicN: number | null = 0;
     let fertN: number | null = null;
     let fertP: number | null = null;
     let fertK: number | null = null;
     let fertCa: number | null = null;
     let fertMg: number | null = null;
+    const includeNitrogenInBasic =
+      formData.irrigationMode === 'non-irrigated' && !isRainfed;
 
     if (params) {
       if (isRainfed) {
+        basicN = 0;
         fertN = 50;
         fertP = 0;
         fertK = 0;
@@ -174,9 +179,16 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
         const util = getEffectiveSoilUtilization(ratioSettings);
         const baseMin = params.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION;
         const nMin = calculateSoilNitrogenMineralization(formData, baseMin).nitrogenKgPerHa;
-        fertN = Math.round(
+        const totalN = Math.round(
           Math.max(0, params.nitrogenFactor * yieldVal - nSoil * 3 * util.N - nMin)
         );
+        if (includeNitrogenInBasic) {
+          basicN = Math.round(totalN * NON_IRRIGATED_BASIC_N_SHARE);
+          fertN = Math.max(0, totalN - basicN);
+        } else {
+          basicN = 0;
+          fertN = totalN;
+        }
         const rawFertP =
           pSoil !== null
             ? Math.round(
@@ -224,9 +236,12 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
     return [
       {
         element: 'N' as const,
-        basic: 0,
+        basic: fertN !== null ? basicN : 0,
         fert: fertN,
-        total: fertN,
+        total:
+          fertN !== null
+            ? Number(((basicN ?? 0) + fertN).toFixed(1))
+            : null,
         ready: fertN !== null,
       },
       {
@@ -376,7 +391,7 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
 
   return (
     <div
-      className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-6px_24px_rgba(15,23,42,0.08)] print:hidden"
+      className="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-[0_-6px_24px_rgba(15,23,42,0.08)] print:hidden"
       role="region"
       aria-label={
         loc === 'uk'
@@ -388,7 +403,7 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
         {/* Top compact header row */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0 overflow-hidden">
-            <span className="text-xs font-bold text-slate-800 truncate">
+            <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
               {isCoverageMode
                 ? loc === 'uk'
                   ? 'Потреба та покриття онлайн (кг/га д.р.)'
@@ -402,18 +417,18 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
                     : 'Live Nutrient Demand (kg/ha a.i.)'}
             </span>
             {cropName && (
-              <span className="hidden sm:inline-block text-xs text-slate-500 truncate">
+              <span className="hidden sm:inline-block text-xs text-slate-500 dark:text-slate-400 truncate">
                 · {cropName}
                 {formData.plannedYield ? ` (${formData.plannedYield} т/га)` : ''}
               </span>
             )}
             {isCoverageMode && modeBadgeLabel && (
-              <span className="hidden md:inline-block text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0">
+              <span className="hidden md:inline-block text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 shrink-0">
                 {modeBadgeLabel}
               </span>
             )}
             {needsAmendment && amendmentTons > 0 && (
-              <span className="hidden lg:inline-block text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 shrink-0 tabular-nums">
+              <span className="hidden lg:inline-block text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-amber-800 dark:text-amber-300 shrink-0 tabular-nums">
                 pH {phVal?.toFixed(1)} → {loc === 'uk' ? 'меліорант' : 'amend.'} ~{amendmentTons}{' '}
                 {loc === 'uk' ? 'т/га' : 't/ha'}
               </span>
@@ -426,17 +441,17 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
               <div className="hidden sm:flex items-center gap-2.5 text-xs tabular-nums">
                 {isCoverageMode && step4Coverage
                   ? step4Coverage.map((item) => (
-                      <span key={item.element} className="inline-flex items-center gap-1 font-semibold text-slate-800">
+                      <span key={item.element} className="inline-flex items-center gap-1 font-semibold text-slate-800 dark:text-slate-100">
                         <span className={`w-2 h-2 rounded-full ${getDotClass(item.assessment.status)}`} />
-                        <span className="text-slate-500">{ELEMENT_LABELS[item.element]}:</span>
+                        <span className="text-slate-500 dark:text-slate-400">{ELEMENT_LABELS[item.element]}:</span>
                         <span>
                           {item.supplied}/{item.totalDemand}
                         </span>
                       </span>
                     ))
                   : formationPreview.map((item) => (
-                      <span key={item.element} className="inline-flex items-center gap-1 font-semibold text-slate-800">
-                        <span className="text-slate-500">{ELEMENT_LABELS[item.element]}:</span>
+                      <span key={item.element} className="inline-flex items-center gap-1 font-semibold text-slate-800 dark:text-slate-100">
+                        <span className="text-slate-500 dark:text-slate-400">{ELEMENT_LABELS[item.element]}:</span>
                         <span>{item.ready && item.total !== null ? item.total : '—'}</span>
                       </span>
                     ))}
@@ -445,21 +460,21 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
 
             {/* Mini legend when expanded in coverage mode */}
             {!isCollapsed && isCoverageMode && (
-              <div className="hidden xl:flex items-center gap-2.5 text-[11px] text-slate-500">
+              <div className="hidden xl:flex items-center gap-2.5 text-[11px] text-slate-500 dark:text-slate-400">
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-rose-200 border border-rose-400" />
+                  <span className="w-2.5 h-2.5 rounded-sm bg-rose-200 dark:bg-rose-900/60 border border-rose-400" />
                   {loc === 'uk' ? 'дефіцит' : 'deficit'}
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-amber-200 border border-amber-400" />
+                  <span className="w-2.5 h-2.5 rounded-sm bg-amber-200 dark:bg-amber-900/60 border border-amber-400" />
                   {loc === 'uk' ? 'незнач.' : 'minor'}
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-emerald-200 border border-emerald-400" />
+                  <span className="w-2.5 h-2.5 rounded-sm bg-emerald-200 dark:bg-emerald-900/60 border border-emerald-400" />
                   {loc === 'uk' ? 'покрито' : 'covered'}
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-sky-200 border border-sky-400" />
+                  <span className="w-2.5 h-2.5 rounded-sm bg-sky-200 dark:bg-sky-900/60 border border-sky-400" />
                   {loc === 'uk' ? 'профіцит' : 'surplus'}
                 </span>
               </div>
@@ -468,7 +483,7 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
             <button
               type="button"
               onClick={() => setIsCollapsed((prev) => !prev)}
-              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors"
+              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-md transition-colors"
               aria-expanded={!isCollapsed}
             >
               <span>
@@ -530,7 +545,7 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
                           / {item.totalDemand}
                         </span>
                       </div>
-                      <div className="mt-1 h-1 w-full bg-white/70 rounded-full overflow-hidden">
+                      <div className="mt-1 h-1 w-full bg-white/70 dark:bg-slate-800/80 rounded-full overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all duration-300 ${getBarClass(item.assessment.status)}`}
                           style={{ width: `${pctBar}%` }}
@@ -551,25 +566,29 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
                     key={item.element}
                     className={`rounded-lg border px-2 py-1.5 sm:px-3 sm:py-2 transition-colors ${
                       item.ready && (item.total ?? 0) > 0
-                        ? 'bg-emerald-50/70 border-emerald-200 text-slate-900'
-                        : 'bg-slate-50 border-slate-200 text-slate-700'
+                        ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-slate-900 dark:text-slate-100'
+                        : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[11px] sm:text-xs font-extrabold text-slate-800">
+                      <span className="text-[11px] sm:text-xs font-extrabold text-slate-800 dark:text-slate-100">
                         {ELEMENT_LABELS[item.element]}
                       </span>
                       <span className="hidden sm:inline text-[10px] text-slate-400 font-medium">
                         {loc === 'uk' ? 'кг/га' : 'kg/ha'}
                       </span>
                     </div>
-                    <div className="text-sm sm:text-base font-bold leading-tight mt-0.5 text-slate-900">
+                    <div className="text-sm sm:text-base font-bold leading-tight mt-0.5 text-slate-900 dark:text-slate-100">
                       {item.ready && item.total !== null ? item.total : '—'}
                     </div>
-                    <div className="hidden sm:block text-[10px] text-slate-500 mt-0.5 truncate">
+                    <div className="hidden sm:block text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                       {item.element === 'N'
                         ? item.fert !== null
-                          ? `${loc === 'uk' ? 'Ферт:' : 'Fert:'} ${item.fert}`
+                          ? item.basic !== null && item.basic > 0
+                            ? `${loc === 'uk' ? 'Осн:' : 'Bas:'} ${item.basic} · ${
+                                loc === 'uk' ? 'Підж:' : 'Top:'
+                              } ${item.fert}`
+                            : `${loc === 'uk' ? 'Ферт:' : 'Fert:'} ${item.fert}`
                           : loc === 'uk'
                             ? 'Вкажіть культуру й врожай'
                             : 'Select crop & yield'

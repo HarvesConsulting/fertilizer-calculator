@@ -41,10 +41,10 @@ export class FirebaseErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4 text-center">
-            <h2 className="text-lg font-bold text-slate-900">Виникла помилка під час роботи</h2>
-            <p className="text-sm text-slate-600 break-words">{this.state.message}</p>
+        <div className="min-h-screen bg-slate-50 dark:bg-slate-800/60 flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4 text-center">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Виникла помилка під час роботи</h2>
+            <p className="text-sm text-slate-600 dark:text-slate-300 break-words">{this.state.message}</p>
             <button
               type="button"
               onClick={() => {

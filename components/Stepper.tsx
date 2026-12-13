@@ -32,8 +32,8 @@ export const Stepper: React.FC<StepperProps> = ({
                                     : isCompleted
                                     ? 'bg-emerald-500 text-white'
                                     : isClickable
-                                    ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
-                                    : 'bg-slate-200 text-slate-500'
+                                    ? 'bg-emerald-100 dark:bg-emerald-900/45 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-200 dark:hover:bg-emerald-800/60'
+                                    : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
                             }`}
                         >
                             {isCompleted ? '✓' : stepNumber}
@@ -41,10 +41,10 @@ export const Stepper: React.FC<StepperProps> = ({
                         <p
                             className={`mt-2 text-sm text-center hidden md:block ${
                                 isActive
-                                    ? 'text-emerald-700 font-semibold'
+                                    ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
                                     : isClickable
-                                    ? 'text-slate-700 group-hover:text-emerald-700'
-                                    : 'text-slate-500'
+                                    ? 'text-slate-700 dark:text-slate-200 group-hover:text-emerald-700 dark:group-hover:text-emerald-300'
+                                    : 'text-slate-500 dark:text-slate-400'
                             }`}
                         >
                             {step}
@@ -68,7 +68,7 @@ export const Stepper: React.FC<StepperProps> = ({
                             </div>
                         )}
                         {stepNumber < steps.length && (
-                             <div className={`flex-1 h-1 mx-2 md:mx-4 transition-colors duration-300 ${isCompleted ? 'bg-emerald-500' : 'bg-slate-200'}`}></div>
+                             <div className={`flex-1 h-1 mx-2 md:mx-4 transition-colors duration-300 ${isCompleted ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-700'}`}></div>
                         )}
                     </React.Fragment>
                 );

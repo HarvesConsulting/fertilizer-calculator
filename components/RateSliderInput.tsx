@@ -71,11 +71,11 @@ export const RateSliderInput: React.FC<RateSliderInputProps> = ({
     const inputBorderClass =
         accent === 'amber'
             ? highlightInput
-                ? 'border-amber-500 bg-amber-50/40 text-amber-950 focus:ring-amber-500'
-                : 'border-amber-300 bg-white text-slate-900 focus:ring-amber-500'
+                ? 'border-amber-500 bg-amber-50/40 dark:bg-amber-950/40 text-amber-950 dark:text-amber-200 focus:ring-amber-500'
+                : 'border-amber-300 dark:border-amber-700/80 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:ring-amber-500'
             : highlightInput
-              ? 'border-emerald-300 bg-emerald-50/50 text-slate-900 focus:ring-emerald-500'
-              : 'border-slate-300 bg-white text-slate-900 focus:ring-emerald-500';
+              ? 'border-emerald-300 dark:border-emerald-700/80 bg-emerald-50/50 dark:bg-emerald-950/40 text-slate-900 dark:text-slate-100 focus:ring-emerald-500'
+              : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:ring-emerald-500';
 
     const formatBound = (n: number) =>
         Number.isInteger(n) ? String(n) : n.toFixed(1);
@@ -93,7 +93,7 @@ export const RateSliderInput: React.FC<RateSliderInputProps> = ({
                         value={sliderValue}
                         onChange={(e) => onChange(e.target.value)}
                         aria-label={ariaLabel}
-                        className={`w-full h-2 rounded-lg bg-slate-200 cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 focus:outline-none focus:ring-2 ${accentRangeClass}`}
+                        className={`w-full h-2 rounded-lg bg-slate-200 dark:bg-slate-700 cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 focus:outline-none focus:ring-2 ${accentRangeClass}`}
                     />
                     <div className="flex items-center justify-between text-[10px] text-slate-400 tabular-nums mt-0.5 select-none">
                         <span>{formatBound(min)}</span>
@@ -116,10 +116,10 @@ export const RateSliderInput: React.FC<RateSliderInputProps> = ({
                             onBlur={onBlur}
                             placeholder={placeholder}
                             aria-label={ariaLabel}
-                            className={`w-28 ${unit ? 'pl-2.5 pr-11' : 'px-2.5'} py-1.5 text-sm font-bold text-right border rounded-lg tabular-nums focus:outline-none focus:ring-2 disabled:bg-slate-100 disabled:border-slate-200 disabled:text-slate-400 ${inputBorderClass}`}
+                            className={`w-28 ${unit ? 'pl-2.5 pr-11' : 'px-2.5'} py-1.5 text-sm font-bold text-right border rounded-lg tabular-nums focus:outline-none focus:ring-2 disabled:bg-slate-100 dark:disabled:bg-slate-800/60 disabled:border-slate-200 dark:disabled:border-slate-800 disabled:text-slate-400 ${inputBorderClass}`}
                         />
                         {unit && (
-                            <span className="pointer-events-none absolute right-2.5 text-[11px] font-medium text-slate-500">
+                            <span className="pointer-events-none absolute right-2.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                                 {unit}
                             </span>
                         )}
@@ -146,10 +146,10 @@ export const RateSliderInput: React.FC<RateSliderInputProps> = ({
                         onBlur={onBlur}
                         placeholder={placeholder}
                         aria-label={ariaLabel}
-                        className={`w-24 ${unit ? 'pl-2 pr-9' : 'px-2.5'} py-1 text-sm font-bold text-right border rounded-lg tabular-nums focus:outline-none focus:ring-2 disabled:bg-slate-100 disabled:border-slate-200 disabled:text-slate-400 ${inputBorderClass}`}
+                        className={`w-24 ${unit ? 'pl-2 pr-9' : 'px-2.5'} py-1 text-sm font-bold text-right border rounded-lg tabular-nums focus:outline-none focus:ring-2 disabled:bg-slate-100 dark:disabled:bg-slate-800/60 disabled:border-slate-200 dark:disabled:border-slate-800 disabled:text-slate-400 ${inputBorderClass}`}
                     />
                     {unit && (
-                        <span className="pointer-events-none absolute right-2 text-[10px] font-medium text-slate-500">
+                        <span className="pointer-events-none absolute right-2 text-[10px] font-medium text-slate-500 dark:text-slate-400">
                             {unit}
                         </span>
                     )}
@@ -165,7 +165,7 @@ export const RateSliderInput: React.FC<RateSliderInputProps> = ({
                     value={sliderValue}
                     onChange={(e) => onChange(e.target.value)}
                     aria-label={ariaLabel}
-                    className={`w-full h-1.5 rounded-lg bg-slate-200 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus:ring-2 ${accentRangeClass}`}
+                    className={`w-full h-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus:ring-2 ${accentRangeClass}`}
                 />
                 <div className="flex items-center justify-between text-[10px] text-slate-400 tabular-nums leading-none mt-0.5 select-none">
                     <span>{formatBound(min)}</span>

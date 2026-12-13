@@ -60,9 +60,9 @@ export function assessCoverageStatus(
           : loc === 'es'
             ? 'Déficit significativo'
             : 'Major deficit',
-      cellClass: 'bg-rose-100 text-rose-950',
-      subtextClass: 'text-rose-800',
-      swatchClass: 'bg-rose-200 border-rose-400',
+      cellClass: 'bg-rose-100 dark:bg-rose-900/45 text-rose-950 dark:text-rose-200',
+      subtextClass: 'text-rose-800 dark:text-rose-300',
+      swatchClass: 'bg-rose-200 dark:bg-rose-900/60 border-rose-400',
     };
   }
 
@@ -77,9 +77,9 @@ export function assessCoverageStatus(
           : loc === 'es'
             ? 'Déficit leve'
             : 'Minor deficit',
-      cellClass: 'bg-amber-100 text-amber-950',
-      subtextClass: 'text-amber-800',
-      swatchClass: 'bg-amber-200 border-amber-400',
+      cellClass: 'bg-amber-100 dark:bg-amber-900/45 text-amber-950 dark:text-amber-200',
+      subtextClass: 'text-amber-800 dark:text-amber-300',
+      swatchClass: 'bg-amber-200 dark:bg-amber-900/60 border-amber-400',
     };
   }
 
@@ -94,9 +94,9 @@ export function assessCoverageStatus(
           : loc === 'es'
             ? 'Exceso significativo'
             : 'Major surplus',
-      cellClass: 'bg-sky-100 text-sky-950',
-      subtextClass: 'text-sky-800',
-      swatchClass: 'bg-sky-200 border-sky-400',
+      cellClass: 'bg-sky-100 dark:bg-sky-900/45 text-sky-950 dark:text-sky-200',
+      subtextClass: 'text-sky-800 dark:text-sky-300',
+      swatchClass: 'bg-sky-200 dark:bg-sky-900/60 border-sky-400',
     };
   }
 
@@ -116,16 +116,16 @@ export function assessCoverageStatus(
           : loc === 'es'
             ? 'Déficit cubierto'
             : 'Covered',
-    cellClass: 'bg-emerald-100 text-emerald-950',
-    subtextClass: 'text-emerald-800',
-    swatchClass: 'bg-emerald-200 border-emerald-400',
+    cellClass: 'bg-emerald-100 dark:bg-emerald-900/45 text-emerald-950 dark:text-emerald-200',
+    subtextClass: 'text-emerald-800 dark:text-emerald-300',
+    swatchClass: 'bg-emerald-200 dark:bg-emerald-900/60 border-emerald-400',
   };
 }
 
 export const CoverageLegend: React.FC<{ loc: 'uk' | 'en' | 'es' }> = ({ loc }) => {
   const items = [
     {
-      swatch: 'bg-rose-200 border-rose-400',
+      swatch: 'bg-rose-200 dark:bg-rose-900/60 border-rose-400',
       text:
         loc === 'uk'
           ? 'Червоний — значний дефіцит (<80%)'
@@ -134,7 +134,7 @@ export const CoverageLegend: React.FC<{ loc: 'uk' | 'en' | 'es' }> = ({ loc }) =
             : 'Red — major deficit (<80%)',
     },
     {
-      swatch: 'bg-amber-200 border-amber-400',
+      swatch: 'bg-amber-200 dark:bg-amber-900/60 border-amber-400',
       text:
         loc === 'uk'
           ? 'Жовтий — незначний дефіцит (80–94%)'
@@ -143,7 +143,7 @@ export const CoverageLegend: React.FC<{ loc: 'uk' | 'en' | 'es' }> = ({ loc }) =
             : 'Yellow — minor deficit (80–94%)',
     },
     {
-      swatch: 'bg-emerald-200 border-emerald-400',
+      swatch: 'bg-emerald-200 dark:bg-emerald-900/60 border-emerald-400',
       text:
         loc === 'uk'
           ? 'Зелений — дефіцит покрито (95–115%)'
@@ -152,7 +152,7 @@ export const CoverageLegend: React.FC<{ loc: 'uk' | 'en' | 'es' }> = ({ loc }) =
             : 'Green — covered (95–115%)',
     },
     {
-      swatch: 'bg-sky-200 border-sky-400',
+      swatch: 'bg-sky-200 dark:bg-sky-900/60 border-sky-400',
       text:
         loc === 'uk'
           ? 'Синій — значний профіцит (>115%)'
@@ -163,7 +163,7 @@ export const CoverageLegend: React.FC<{ loc: 'uk' | 'en' | 'es' }> = ({ loc }) =
   ];
 
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600 dark:text-slate-300">
       {items.map((item) => (
         <span key={item.text} className="inline-flex items-center gap-1.5">
           <span className={`inline-block w-3.5 h-3.5 rounded border ${item.swatch} shrink-0`} />
@@ -478,32 +478,32 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
   };
 
   return (
-    <main className="bg-white rounded-2xl border border-slate-200 p-5 md:p-8 space-y-7">
+    <main className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 md:p-8 space-y-7">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 hover:underline"
             >
               ← {loc === 'uk' ? 'Назад до аналізу' : loc === 'es' ? 'Volver al análisis' : 'Back to Analysis'}
             </button>
           </div>
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+          <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
             {loc === 'uk'
               ? 'Зведена таблиця по всіх полях'
               : loc === 'es'
                 ? 'Tabla resumen de todos los campos'
                 : 'Consolidated Field Comparison Table'}
             {farmName && (
-              <span className="text-base font-semibold text-emerald-700 ml-2">
+              <span className="text-base font-semibold text-emerald-700 dark:text-emerald-400 ml-2">
                 · {farmName}
               </span>
             )}
           </h2>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
             {loc === 'uk'
               ? `Порівняння норм розрахованих добрив та балансу елементів (дефіцити й профіцити) по ${fields.length} полях (${Number(totalArea.toFixed(2))} га).`
               : `Comparison of calculated fertilizer rates and nutrient balance (deficits & surpluses) across ${fields.length} fields (${Number(totalArea.toFixed(2))} ha).`}
@@ -514,14 +514,14 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
           <button
             type="button"
             onClick={handleExportSummaryXlsx}
-            className="px-4 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap"
+            className="px-4 py-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/70 rounded-lg transition-colors whitespace-nowrap"
           >
             {loc === 'uk' ? 'Експорт зведеної XLSX' : 'Export Summary XLSX'}
           </button>
           <button
             type="button"
             onClick={onBack}
-            className="px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
+            className="px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap"
           >
             {loc === 'uk' ? 'Закрити зведену' : 'Close Summary'}
           </button>
@@ -530,50 +530,50 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
 
       {/* Quick KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 tabular-nums">
-        <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70">
-          <div className="text-xs text-slate-500">
+        <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45">
+          <div className="text-xs text-slate-500 dark:text-slate-400">
             {loc === 'uk' ? 'Полів у порівнянні' : 'Fields Compared'}
           </div>
-          <div className="text-xl font-bold text-slate-900 mt-0.5">
+          <div className="text-xl font-bold text-slate-900 dark:text-slate-100 mt-0.5">
             {fields.length}{' '}
-            <span className="text-xs font-medium text-slate-500">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               · {Number(totalArea.toFixed(2))} га
             </span>
           </div>
         </div>
-        <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70">
-          <div className="text-xs text-slate-500">
+        <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45">
+          <div className="text-xs text-slate-500 dark:text-slate-400">
             {loc === 'uk' ? 'Загальний обсяг добрив' : 'Total Fertilizer Volume'}
           </div>
-          <div className="text-xl font-bold text-slate-900 mt-0.5">
+          <div className="text-xl font-bold text-slate-900 dark:text-slate-100 mt-0.5">
             {grandTotalKg >= 1000
               ? `${(grandTotalKg / 1000).toFixed(2)} т`
               : `${grandTotalKg.toFixed(0)} кг`}
-            <span className="text-xs font-medium text-slate-500 ml-1.5">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400 ml-1.5">
               ({totalArea > 0 ? Math.round(grandTotalKg / totalArea) : 0} кг/га)
             </span>
           </div>
         </div>
-        <div className="p-3.5 rounded-xl border border-rose-200 bg-rose-50/60">
-          <div className="text-xs text-rose-800 font-medium">
+        <div className="p-3.5 rounded-xl border border-rose-200 dark:border-rose-800/70 bg-rose-50/60 dark:bg-rose-950/40">
+          <div className="text-xs text-rose-800 dark:text-rose-300 font-medium">
             {loc === 'uk' ? 'Комірки з дефіцитом' : 'Deficit Cells'}
           </div>
-          <div className="text-xl font-bold text-rose-900 mt-0.5">
+          <div className="text-xl font-bold text-rose-900 dark:text-rose-200 mt-0.5">
             {statusCounters.significant_deficit + statusCounters.minor_deficit}
-            <span className="text-xs font-normal text-rose-700 ml-1.5">
+            <span className="text-xs font-normal text-rose-700 dark:text-rose-400 ml-1.5">
               ({statusCounters.significant_deficit} {loc === 'uk' ? 'знач.' : 'major'}, {statusCounters.minor_deficit}{' '}
               {loc === 'uk' ? 'незнач.' : 'minor'})
             </span>
           </div>
         </div>
-        <div className="p-3.5 rounded-xl border border-sky-200 bg-sky-50/60">
-          <div className="text-xs text-sky-800 font-medium">
+        <div className="p-3.5 rounded-xl border border-sky-200 dark:border-sky-800/70 bg-sky-50/60 dark:bg-sky-950/40">
+          <div className="text-xs text-sky-800 dark:text-sky-300 font-medium">
             {loc === 'uk' ? 'Покрито / Значний профіцит' : 'Covered / Major Surplus'}
           </div>
-          <div className="text-xl font-bold text-sky-900 mt-0.5">
-            <span className="text-emerald-700">{statusCounters.covered}</span>
+          <div className="text-xl font-bold text-sky-900 dark:text-sky-200 mt-0.5">
+            <span className="text-emerald-700 dark:text-emerald-400">{statusCounters.covered}</span>
             <span className="text-slate-400 mx-1">/</span>
-            <span className="text-sky-700">{statusCounters.surplus}</span>
+            <span className="text-sky-700 dark:text-sky-400">{statusCounters.surplus}</span>
           </div>
         </div>
       </div>
@@ -582,12 +582,12 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
       <section className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <div>
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
               {loc === 'uk'
                 ? '1. Порівняння балансу елементів (дефіцити та профіцити, кг/га д.р.)'
                 : '1. Nutrient Balance Comparison (Deficits & Surpluses, kg/ha active)'}
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {loc === 'uk'
                 ? 'У кожній комірці: покрито / потреба (кг/га д.р.) та різниця (дефіцит «−» або профіцит «+»).'
                 : 'Each cell shows supplied / demand (kg/ha) and balance delta (deficit "−" or surplus "+").'}
@@ -597,25 +597,25 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
 
         <CoverageLegend loc={loc} />
 
-        <div className="overflow-x-auto border border-slate-200 rounded-xl">
+        <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
           <table className="min-w-full text-xs sm:text-sm border-collapse">
-            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-xs">
+            <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800 text-xs">
               <tr>
-                <th className="py-3 px-4 text-left font-semibold sticky left-0 bg-slate-50 z-10 border-r border-slate-200 min-w-[200px]">
+                <th className="py-3 px-4 text-left font-semibold sticky left-0 bg-slate-50 dark:bg-slate-800/60 z-10 border-r border-slate-200 dark:border-slate-800 min-w-[200px]">
                   {loc === 'uk' ? 'Поле / Культура' : 'Field / Crop'}
                 </th>
                 <th className="py-3 px-2.5 text-right font-semibold whitespace-nowrap">
                   {loc === 'uk' ? 'Площа' : 'Area'}
                 </th>
                 {ELEMENTS.map((el) => (
-                  <th key={el} className="py-3 px-3 text-center font-semibold border-l border-slate-200 min-w-[125px]">
+                  <th key={el} className="py-3 px-3 text-center font-semibold border-l border-slate-200 dark:border-slate-800 min-w-[125px]">
                     {ELEMENT_DISPLAY[el]}
                     <div className="text-[10px] font-normal text-slate-400">
                       {loc === 'uk' ? 'покрито / потреба' : 'supplied / need'}
                     </div>
                   </th>
                 ))}
-                <th className="py-3 px-3 text-right font-semibold border-l border-slate-200 whitespace-nowrap">
+                <th className="py-3 px-3 text-right font-semibold border-l border-slate-200 dark:border-slate-800 whitespace-nowrap">
                   {loc === 'uk' ? 'Добрива (фіз.)' : 'Fertilizers'}
                 </th>
                 <th className="py-3 px-3 text-right font-semibold whitespace-nowrap">
@@ -623,21 +623,21 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 tabular-nums">
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
               {fields.map((field) => {
                 const cropName = getCultureDisplayName(field.cultureKey, lang);
                 return (
-                  <tr key={field.option.id} className="hover:bg-slate-50/40">
-                    <td className="py-2.5 px-4 sticky left-0 bg-white z-10 border-r border-slate-200">
-                      <div className="font-bold text-slate-900">
+                  <tr key={field.option.id} className="hover:bg-slate-50/40 dark:hover:bg-slate-800/70">
+                    <td className="py-2.5 px-4 sticky left-0 bg-white dark:bg-slate-900 z-10 border-r border-slate-200 dark:border-slate-800">
+                      <div className="font-bold text-slate-900 dark:text-slate-100">
                         {field.fieldName ? `${field.fieldName} (${cropName})` : cropName}
                       </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                         {field.hybridName ? `${field.hybridName} · ` : ''}
                         {field.yieldVal} т/га · {field.option.dateStr}
                       </div>
                     </td>
-                    <td className="py-2.5 px-2.5 text-right font-semibold text-slate-700 whitespace-nowrap">
+                    <td className="py-2.5 px-2.5 text-right font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                       {field.area} га
                     </td>
                     {ELEMENTS.map((el) => {
@@ -665,11 +665,11 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
                         </td>
                       );
                     })}
-                    <td className="py-2.5 px-3 text-right border-l border-slate-200 whitespace-nowrap">
-                      <div className="font-bold text-slate-900">
+                    <td className="py-2.5 px-3 text-right border-l border-slate-200 dark:border-slate-800 whitespace-nowrap">
+                      <div className="font-bold text-slate-900 dark:text-slate-100">
                         {Math.round(field.totalPhysicalKg / field.area)} кг/га
                       </div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
                         {field.totalPhysicalKg >= 1000
                           ? `${(field.totalPhysicalKg / 1000).toFixed(2)} т`
                           : `${field.totalPhysicalKg.toFixed(0)} кг`}
@@ -680,7 +680,7 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
                         <button
                           type="button"
                           onClick={() => onSelectField(field.option.id)}
-                          className="px-2 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors"
+                          className="px-2 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/70 rounded-md transition-colors"
                         >
                           {loc === 'uk' ? 'Аналіз' : 'Inspect'}
                         </button>
@@ -688,7 +688,7 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
                           <button
                             type="button"
                             onClick={() => onEditReport(field.option.report)}
-                            className="px-2 py-1 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-md transition-colors"
+                            className="px-2 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-md transition-colors"
                           >
                             {loc === 'uk' ? 'Ред.' : 'Edit'}
                           </button>
@@ -699,12 +699,12 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
                 );
               })}
             </tbody>
-            <tfoot className="bg-slate-50 border-t-2 border-slate-300 tabular-nums">
+            <tfoot className="bg-slate-50 dark:bg-slate-800/60 border-t-2 border-slate-300 dark:border-slate-700 tabular-nums">
               <tr>
-                <td className="py-3 px-4 font-bold text-slate-900 sticky left-0 bg-slate-50 z-10 border-r border-slate-200">
+                <td className="py-3 px-4 font-bold text-slate-900 dark:text-slate-100 sticky left-0 bg-slate-50 dark:bg-slate-800/60 z-10 border-r border-slate-200 dark:border-slate-800">
                   {loc === 'uk' ? 'Середньозважено по площі' : 'Area-Weighted Average'}
                 </td>
-                <td className="py-3 px-2.5 text-right font-bold text-slate-900 whitespace-nowrap">
+                <td className="py-3 px-2.5 text-right font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                   {Number(totalArea.toFixed(1))} га
                 </td>
                 {weightedElementAverages.map((avg) => (
@@ -722,13 +722,13 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
                     </div>
                   </td>
                 ))}
-                <td className="py-3 px-3 text-right font-bold text-slate-900 border-l border-slate-200 whitespace-nowrap">
+                <td className="py-3 px-3 text-right font-bold text-slate-900 dark:text-slate-100 border-l border-slate-200 dark:border-slate-800 whitespace-nowrap">
                   <div>{totalArea > 0 ? Math.round(grandTotalKg / totalArea) : 0} кг/га</div>
-                  <div className="text-[11px] font-semibold text-slate-500">
+                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                     {(grandTotalKg / 1000).toFixed(2)} т
                   </div>
                 </td>
-                <td className="py-3 px-3 text-right text-xs text-slate-500">
+                <td className="py-3 px-3 text-right text-xs text-slate-500 dark:text-slate-400">
                   {grandTotalCostUah > 0 ? `${Math.round(grandTotalCostUah).toLocaleString('uk-UA')} ₴` : '—'}
                 </td>
               </tr>
@@ -741,12 +741,12 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
       <section className="space-y-3">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
               {loc === 'uk'
                 ? `2. Порівняння норм розрахованих добрив по полях (${fertilizerMatrix.length} поз.)`
                 : `2. Calculated Fertilizer Rates by Field (${fertilizerMatrix.length} items)`}
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {loc === 'uk'
                 ? 'Порівнюйте норму внесення (кг/га) та загальну потребу кожного добрива по кожному полю.'
                 : 'Compare application rate (kg/ha) and total field volume for every fertilizer across fields.'}
@@ -754,7 +754,7 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg text-xs">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg text-xs">
               {(
                 [
                   { id: 'all', label: loc === 'uk' ? 'Усі етапи' : 'All Stages' },
@@ -770,8 +770,8 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
                   onClick={() => setStageFilter(tab.id)}
                   className={`px-2.5 py-1 font-semibold rounded-md transition-colors whitespace-nowrap ${
                     stageFilter === tab.id
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   {tab.label}
@@ -779,14 +779,14 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
               ))}
             </div>
 
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg text-xs">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg text-xs">
               <button
                 type="button"
                 onClick={() => setRateDisplayMode('perHa')}
                 className={`px-2.5 py-1 font-semibold rounded-md transition-colors whitespace-nowrap ${
                   rateDisplayMode === 'perHa'
-                    ? 'bg-white text-emerald-700 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 {loc === 'uk' ? 'кг/га' : 'kg/ha'}
@@ -796,8 +796,8 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
                 onClick={() => setRateDisplayMode('total')}
                 className={`px-2.5 py-1 font-semibold rounded-md transition-colors whitespace-nowrap ${
                   rateDisplayMode === 'total'
-                    ? 'bg-white text-emerald-700 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 {loc === 'uk' ? 'На площу (кг)' : 'Total (kg)'}
@@ -806,11 +806,11 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
           </div>
         </div>
 
-        <div className="overflow-x-auto border border-slate-200 rounded-xl">
+        <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
           <table className="min-w-full text-xs sm:text-sm border-collapse">
-            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-xs">
+            <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800 text-xs">
               <tr>
-                <th className="py-3 px-4 text-left font-semibold sticky left-0 bg-slate-50 z-10 border-r border-slate-200 min-w-[220px]">
+                <th className="py-3 px-4 text-left font-semibold sticky left-0 bg-slate-50 dark:bg-slate-800/60 z-10 border-r border-slate-200 dark:border-slate-800 min-w-[220px]">
                   {loc === 'uk' ? 'Добриво / Етап' : 'Fertilizer / Stage'}
                 </th>
                 {fields.map((field) => {
@@ -818,17 +818,17 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
                   return (
                     <th
                       key={field.option.id}
-                      className="py-2.5 px-3 text-right font-semibold border-l border-slate-200 min-w-[130px]"
+                      className="py-2.5 px-3 text-right font-semibold border-l border-slate-200 dark:border-slate-800 min-w-[130px]"
                     >
                       <button
                         type="button"
                         onClick={() => onSelectField(field.option.id)}
-                        className="text-right hover:text-emerald-700 transition-colors block w-full"
+                        className="text-right hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors block w-full"
                       >
-                        <div className="font-bold text-slate-900 truncate max-w-[160px] ml-auto">
+                        <div className="font-bold text-slate-900 dark:text-slate-100 truncate max-w-[160px] ml-auto">
                           {getFieldShortTitle(field)}
                         </div>
-                        <div className="text-[10px] font-normal text-slate-500 truncate max-w-[160px] ml-auto">
+                        <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400 truncate max-w-[160px] ml-auto">
                           {field.fieldName ? `${cropName} · ` : ''}
                           {field.area} га
                         </div>
@@ -836,15 +836,15 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
                     </th>
                   );
                 })}
-                <th className="py-3 px-4 text-right font-semibold border-l-2 border-slate-300 bg-emerald-50/60 text-emerald-900 whitespace-nowrap min-w-[130px]">
+                <th className="py-3 px-4 text-right font-semibold border-l-2 border-slate-300 dark:border-slate-700 bg-emerald-50/60 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 whitespace-nowrap min-w-[130px]">
                   {loc === 'uk' ? 'Разом (всі поля)' : 'All Fields Total'}
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 tabular-nums">
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
               {fertilizerMatrix.length === 0 ? (
                 <tr>
-                  <td colSpan={fields.length + 2} className="py-8 text-center text-slate-500">
+                  <td colSpan={fields.length + 2} className="py-8 text-center text-slate-500 dark:text-slate-400">
                     {loc === 'uk'
                       ? 'Для обраного етапу добрив у розрахунках немає.'
                       : 'No fertilizers found for the selected stage.'}
@@ -854,10 +854,10 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
                 fertilizerMatrix.map((row) => {
                   const avgRateAll = totalArea > 0 ? Math.round((row.totalKg / totalArea) * 10) / 10 : 0;
                   return (
-                    <tr key={row.groupKey} className="hover:bg-slate-50/70">
-                      <td className="py-2.5 px-4 sticky left-0 bg-white z-10 border-r border-slate-200">
-                        <div className="font-semibold text-slate-900">{row.name}</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
+                    <tr key={row.groupKey} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/70">
+                      <td className="py-2.5 px-4 sticky left-0 bg-white dark:bg-slate-900 z-10 border-r border-slate-200 dark:border-slate-800">
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">{row.name}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                           {Array.from(row.stageLabels).join(' + ')}
                         </div>
                       </td>
@@ -866,41 +866,41 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
                         return (
                           <td
                             key={field.option.id}
-                            className="py-2.5 px-3 text-right border-l border-slate-100 whitespace-nowrap"
+                            className="py-2.5 px-3 text-right border-l border-slate-100 dark:border-slate-800/80 whitespace-nowrap"
                           >
                             {cell ? (
                               rateDisplayMode === 'perHa' ? (
                                 <div>
-                                  <div className="font-bold text-slate-900">
+                                  <div className="font-bold text-slate-900 dark:text-slate-100">
                                     {cell.rateKgPerHa.toLocaleString('uk-UA')} кг/га
                                   </div>
-                                  <div className="text-[11px] text-slate-500">
+                                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
                                     {cell.totalKg.toLocaleString('uk-UA')} кг
                                   </div>
                                 </div>
                               ) : (
                                 <div>
-                                  <div className="font-bold text-slate-900">
+                                  <div className="font-bold text-slate-900 dark:text-slate-100">
                                     {cell.totalKg.toLocaleString('uk-UA')} кг
                                   </div>
-                                  <div className="text-[11px] text-slate-500">
+                                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
                                     {cell.rateKgPerHa.toLocaleString('uk-UA')} кг/га
                                   </div>
                                 </div>
                               )
                             ) : (
-                              <span className="text-slate-300">—</span>
+                              <span className="text-slate-300 dark:text-slate-600">—</span>
                             )}
                           </td>
                         );
                       })}
-                      <td className="py-2.5 px-4 text-right border-l-2 border-slate-300 bg-emerald-50/30 whitespace-nowrap">
-                        <div className="font-bold text-emerald-900">
+                      <td className="py-2.5 px-4 text-right border-l-2 border-slate-300 dark:border-slate-700 bg-emerald-50/30 dark:bg-emerald-950/40 whitespace-nowrap">
+                        <div className="font-bold text-emerald-900 dark:text-emerald-200">
                           {row.totalKg >= 1000
                             ? `${(row.totalKg / 1000).toFixed(2)} т`
                             : `${row.totalKg.toLocaleString('uk-UA')} кг`}
                         </div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
                           {loc === 'uk' ? 'сер.' : 'avg'} {avgRateAll} кг/га
                         </div>
                       </td>
@@ -910,9 +910,9 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
               )}
             </tbody>
             {fertilizerMatrix.length > 0 && (
-              <tfoot className="bg-slate-50 border-t-2 border-slate-300 font-bold text-slate-900 tabular-nums">
+              <tfoot className="bg-slate-50 dark:bg-slate-800/60 border-t-2 border-slate-300 dark:border-slate-700 font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                 <tr>
-                  <td className="py-3 px-4 sticky left-0 bg-slate-50 z-10 border-r border-slate-200">
+                  <td className="py-3 px-4 sticky left-0 bg-slate-50 dark:bg-slate-800/60 z-10 border-r border-slate-200 dark:border-slate-800">
                     {loc === 'uk' ? 'Разом по полю (фіз. вага)' : 'Field Total (Physical)'}
                   </td>
                   {fields.map((field) => {
@@ -920,10 +920,10 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
                     return (
                       <td
                         key={field.option.id}
-                        className="py-3 px-3 text-right border-l border-slate-200 whitespace-nowrap"
+                        className="py-3 px-3 text-right border-l border-slate-200 dark:border-slate-800 whitespace-nowrap"
                       >
                         <div>{tot.rateKgPerHa.toLocaleString('uk-UA')} кг/га</div>
-                        <div className="text-[11px] font-semibold text-slate-500">
+                        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                           {tot.totalKg >= 1000
                             ? `${(tot.totalKg / 1000).toFixed(2)} т`
                             : `${tot.totalKg.toLocaleString('uk-UA')} кг`}
@@ -931,13 +931,13 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
                       </td>
                     );
                   })}
-                  <td className="py-3 px-4 text-right border-l-2 border-slate-300 bg-emerald-50 text-emerald-900 whitespace-nowrap">
+                  <td className="py-3 px-4 text-right border-l-2 border-slate-300 dark:border-slate-700 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 whitespace-nowrap">
                     <div>
                       {filteredGrandTotalKg >= 1000
                         ? `${(filteredGrandTotalKg / 1000).toFixed(2)} т`
                         : `${filteredGrandTotalKg.toLocaleString('uk-UA')} кг`}
                     </div>
-                    <div className="text-[11px] font-semibold text-emerald-800">
+                    <div className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
                       {totalArea > 0 ? Math.round(filteredGrandTotalKg / totalArea) : 0} кг/га
                     </div>
                   </td>

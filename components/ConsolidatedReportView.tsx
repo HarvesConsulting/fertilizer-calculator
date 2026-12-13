@@ -207,13 +207,13 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Control Toolbar (hidden when printing) */}
-      <div className="bg-white p-5 md:p-6 rounded-2xl border border-slate-200 space-y-5 print:hidden">
-        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border-b border-slate-200 pb-4">
+      <div className="bg-white dark:bg-slate-900 p-5 md:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-5 print:hidden">
+        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={onBack}
-              className="bg-slate-100 text-slate-700 font-semibold py-2 px-3.5 rounded-lg hover:bg-slate-200 transition-colors flex items-center gap-1.5 text-sm whitespace-nowrap"
+              className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold py-2 px-3.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5 text-sm whitespace-nowrap"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -228,10 +228,10 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
               <span>{t('consolidatedBackToReports', lang)}</span>
             </button>
             <div>
-              <h2 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
+              <h2 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
                 {t('consolidatedDocTitle', lang)}
               </h2>
-              <p className="text-xs text-slate-500 tabular-nums mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
                 {t('consolidatedSelectedCount', lang, {
                   count: selectedReports.length,
                   total: reports.length,
@@ -245,11 +245,11 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
               type="button"
               onClick={() => setShowPriceEditor((v) => !v)}
               disabled={selectedReports.length === 0}
-              className="bg-white text-slate-700 border border-slate-300 font-semibold py-2 px-3.5 rounded-lg hover:bg-slate-50 transition-colors text-sm flex items-center gap-1.5 disabled:opacity-50"
+              className="bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-semibold py-2 px-3.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-sm flex items-center gap-1.5 disabled:opacity-50"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
-                className="h-4 w-4 text-emerald-600"
+                className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -272,7 +272,7 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
               type="button"
               onClick={handleExportXlsx}
               disabled={selectedReports.length === 0}
-              className="bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold py-2 px-3.5 rounded-lg hover:bg-emerald-100 transition-colors text-sm flex items-center gap-1.5 disabled:opacity-50"
+              className="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/70 font-semibold py-2 px-3.5 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors text-sm flex items-center gap-1.5 disabled:opacity-50"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -295,11 +295,11 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
               type="button"
               onClick={() => window.print()}
               disabled={selectedReports.length === 0}
-              className="bg-white text-slate-700 border border-slate-300 font-semibold py-2 px-3.5 rounded-lg hover:bg-slate-50 transition-colors text-sm flex items-center gap-1.5 disabled:opacity-50"
+              className="bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-semibold py-2 px-3.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-sm flex items-center gap-1.5 disabled:opacity-50"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
-                className="h-4 w-4 text-slate-500"
+                className="h-4 w-4 text-slate-500 dark:text-slate-400"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -346,22 +346,22 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
         {/* Report Selection + Options */}
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               {t('consolidatedIncludedReportsTitle', lang)}
             </span>
             <div className="flex items-center gap-3 text-xs font-semibold">
               <button
                 type="button"
                 onClick={selectAllReports}
-                className="text-emerald-700 hover:underline"
+                className="text-emerald-700 dark:text-emerald-400 hover:underline"
               >
                 {t('consolidatedSelectAll', lang)}
               </button>
-              <span className="text-slate-300">|</span>
+              <span className="text-slate-300 dark:text-slate-600">|</span>
               <button
                 type="button"
                 onClick={clearAllReports}
-                className="text-slate-600 hover:underline"
+                className="text-slate-600 dark:text-slate-300 hover:underline"
               >
                 {t('consolidatedDeselectAll', lang)}
               </button>
@@ -380,21 +380,21 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
                   key={rep.id}
                   className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition-colors ${
                     checked
-                      ? 'bg-emerald-50/50 border-emerald-300'
-                      : 'bg-slate-50/60 border-slate-200 hover:bg-slate-50'
+                      ? 'bg-emerald-50/50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700/80'
+                      : 'bg-slate-50/60 dark:bg-slate-800/45 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70'
                   }`}
                 >
                   <input
                     type="checkbox"
                     checked={checked}
                     onChange={() => toggleReport(rep.id)}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 focus:ring-emerald-500"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-slate-900 truncate">
+                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                       {fieldLabel} ({cultureLabel})
                     </p>
-                    <p className="text-xs text-slate-500 tabular-nums">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                       {rep.formData.fieldArea || 1} {loc === 'uk' ? 'га' : 'ha'} ·{' '}
                       {rep.formData.plannedYield} t/ha
                     </p>
@@ -404,24 +404,24 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-6 pt-2 border-t border-slate-100">
-            <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+          <div className="flex flex-wrap items-center gap-6 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+            <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200 cursor-pointer">
               <input
                 type="checkbox"
                 checked={deductStock}
                 onChange={(e) => setDeductStock(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                className="h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 focus:ring-emerald-500"
               />
               <span className="font-medium">{t('consolidatedDeductStockToggle', lang)}</span>
             </label>
 
             {deductStock && (
-              <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+              <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={showCoveredByStock}
                   onChange={(e) => setShowCoveredByStock(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  className="h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 focus:ring-emerald-500"
                 />
                 <span className="font-medium">{t('consolidatedShowCoveredToggle', lang)}</span>
               </label>
@@ -431,19 +431,19 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
 
         {/* Inline Price Editor Drawer */}
         {showPriceEditor && selectedReports.length > 0 && (
-          <div className="border border-slate-200 rounded-xl bg-slate-50/70 p-4 space-y-3">
+          <div className="border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/70 dark:bg-slate-800/45 p-4 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   {t('consolidatedEditPrices', lang)}
                 </h3>
-                <p className="text-xs text-slate-600 mt-0.5">
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
                   {t('consolidatedPriceEditorHint', lang)}
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {pricesSavedNotice && (
-                  <span className="text-xs font-semibold text-emerald-700">
+                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                     ✓ {t('consolidatedPricesSaved', lang)}
                   </span>
                 )}
@@ -458,9 +458,9 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
               </div>
             </div>
 
-            <div className="overflow-x-auto bg-white border border-slate-200 rounded-lg">
+            <div className="overflow-x-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50 text-xs text-slate-600 border-b border-slate-200">
+                <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                   <tr>
                     <th className="py-2 px-3 text-left font-semibold">
                       {t('fertilizerNameHeader', lang)}
@@ -479,7 +479,7 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                   {docData.allProcurementItems.map((item) => {
                     const ov = priceOverrides[item.groupKey];
                     const inputVal =
@@ -492,15 +492,15 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
                           : '';
                     return (
                       <tr key={item.groupKey}>
-                        <td className="py-2 px-3 font-medium text-slate-900">
+                        <td className="py-2 px-3 font-medium text-slate-900 dark:text-slate-100">
                           {item.name}
                           {item.compositionLabel && (
-                            <span className="block text-xs text-slate-500 font-normal">
+                            <span className="block text-xs text-slate-500 dark:text-slate-400 font-normal">
                               {item.compositionLabel}
                             </span>
                           )}
                         </td>
-                        <td className="py-2 px-3 text-right tabular-nums text-slate-700 whitespace-nowrap">
+                        <td className="py-2 px-3 text-right tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
                           {formatKgValue(item.toBuyKg, loc)}
                         </td>
                         <td className="py-2 px-3 text-right">
@@ -517,7 +517,7 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
                                 item.currency
                               )
                             }
-                            className="w-28 text-right px-2.5 py-1 border border-slate-300 rounded-md text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                            className="w-28 text-right px-2.5 py-1 border border-slate-300 dark:border-slate-700 rounded-md text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                           />
                         </td>
                         <td className="py-2 px-3">
@@ -530,14 +530,14 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
                                 item.pricePerTon
                               )
                             }
-                            className="px-2 py-1 border border-slate-300 rounded-md text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                            className="px-2 py-1 border border-slate-300 dark:border-slate-700 rounded-md text-xs bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                           >
                             <option value="UAH">UAH (₴)</option>
                             <option value="USD">USD ($)</option>
                             <option value="EUR">EUR (€)</option>
                           </select>
                         </td>
-                        <td className="py-2 px-3 text-right tabular-nums font-semibold text-slate-900 whitespace-nowrap">
+                        <td className="py-2 px-3 text-right tabular-nums font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                           {item.toBuyCost !== null
                             ? formatMoneyValue(item.toBuyCost, item.currency, loc)
                             : '—'}
@@ -554,7 +554,7 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
 
       {/* Empty selection guard */}
       {selectedReports.length === 0 ? (
-        <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center text-slate-600 text-sm">
+        <div className="bg-white dark:bg-slate-900 p-10 rounded-2xl border border-slate-200 dark:border-slate-800 text-center text-slate-600 dark:text-slate-300 text-sm">
           {t('consolidatedNoReportsSelected', lang)}
         </div>
       ) : (
@@ -562,7 +562,7 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
         <div
           ref={documentRef}
           id="consolidated-document-sheet"
-          className="bg-white border border-slate-200 rounded-xl overflow-hidden print:border-0 print:rounded-none text-slate-900"
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden print:border-0 print:rounded-none text-slate-900 dark:text-slate-100"
         >
           {/* Corporate Green Header Banner matching PDF reference */}
           <div className="bg-emerald-700 text-white px-6 py-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
@@ -581,32 +581,32 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
           </div>
 
           <div className="p-6 md:p-8 space-y-8">
-            <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
+            <h1 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
               {t('consolidatedDocTitle', lang)}
             </h1>
 
             {/* Section 1: Objects & Areas */}
             <section className="space-y-2.5">
-              <h2 className="text-base font-bold text-emerald-800">
+              <h2 className="text-base font-bold text-emerald-800 dark:text-emerald-300">
                 {t('consolidatedSec1Title', lang)}
               </h2>
-              <div className="overflow-x-auto border border-slate-300 rounded-sm">
+              <div className="overflow-x-auto border border-slate-300 dark:border-slate-700 rounded-sm">
                 <table className="w-full text-xs md:text-sm border-collapse">
-                  <thead className="bg-slate-50 text-slate-700 border-b border-slate-300">
+                  <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 border-b border-slate-300 dark:border-slate-700">
                     <tr>
-                      <th className="py-2 px-3 text-left font-semibold border-r border-slate-200">
+                      <th className="py-2 px-3 text-left font-semibold border-r border-slate-200 dark:border-slate-800">
                         {t('cultureLabel', lang)}
                       </th>
-                      <th className="py-2 px-3 text-left font-semibold border-r border-slate-200">
+                      <th className="py-2 px-3 text-left font-semibold border-r border-slate-200 dark:border-slate-800">
                         {t('fieldNameLabel', lang)}
                       </th>
-                      <th className="py-2 px-3 text-left font-semibold border-r border-slate-200">
+                      <th className="py-2 px-3 text-left font-semibold border-r border-slate-200 dark:border-slate-800">
                         {t('plannedYieldLabel', lang)}
                       </th>
-                      <th className="py-2 px-3 text-left font-semibold border-r border-slate-200">
+                      <th className="py-2 px-3 text-left font-semibold border-r border-slate-200 dark:border-slate-800">
                         {t('sowingDateLabel', lang)}
                       </th>
-                      <th className="py-2 px-3 text-right font-semibold border-r border-slate-200">
+                      <th className="py-2 px-3 text-right font-semibold border-r border-slate-200 dark:border-slate-800">
                         {t('fieldAreaLabel', lang)}
                       </th>
                       <th className="py-2 px-3 text-right font-semibold">
@@ -614,41 +614,41 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200">
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                     {docData.objects.map((obj) => (
                       <tr key={obj.reportId}>
-                        <td className="py-2 px-3 text-slate-900 border-r border-slate-200">
+                        <td className="py-2 px-3 text-slate-900 dark:text-slate-100 border-r border-slate-200 dark:border-slate-800">
                           {obj.cultureName}
                         </td>
-                        <td className="py-2 px-3 text-slate-800 border-r border-slate-200">
+                        <td className="py-2 px-3 text-slate-800 dark:text-slate-100 border-r border-slate-200 dark:border-slate-800">
                           {obj.fieldName}
                         </td>
-                        <td className="py-2 px-3 text-slate-700 tabular-nums border-r border-slate-200">
+                        <td className="py-2 px-3 text-slate-700 dark:text-slate-200 tabular-nums border-r border-slate-200 dark:border-slate-800">
                           {obj.plannedYield} t/ha
                         </td>
-                        <td className="py-2 px-3 text-slate-700 tabular-nums border-r border-slate-200">
+                        <td className="py-2 px-3 text-slate-700 dark:text-slate-200 tabular-nums border-r border-slate-200 dark:border-slate-800">
                           {obj.sowingDateLabel}
                         </td>
-                        <td className="py-2 px-3 text-right text-slate-900 font-medium tabular-nums border-r border-slate-200 whitespace-nowrap">
+                        <td className="py-2 px-3 text-right text-slate-900 dark:text-slate-100 font-medium tabular-nums border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
                           {obj.areaHa} {loc === 'uk' ? 'га' : 'ha'}
                         </td>
-                        <td className="py-2 px-3 text-right text-slate-900 font-medium tabular-nums whitespace-nowrap">
+                        <td className="py-2 px-3 text-right text-slate-900 dark:text-slate-100 font-medium tabular-nums whitespace-nowrap">
                           {formatCurrencyMapSummary(obj.demandCostByCurrency, loc)}
                         </td>
                       </tr>
                     ))}
                     {docData.objects.length > 1 && (
-                      <tr className="bg-slate-50 font-bold border-t border-slate-300">
+                      <tr className="bg-slate-50 dark:bg-slate-800/60 font-bold border-t border-slate-300 dark:border-slate-700">
                         <td
                           colSpan={4}
-                          className="py-2 px-3 text-slate-900 border-r border-slate-200"
+                          className="py-2 px-3 text-slate-900 dark:text-slate-100 border-r border-slate-200 dark:border-slate-800"
                         >
                           {t('consolidatedTotalRow', lang)} ({docData.objects.length})
                         </td>
-                        <td className="py-2 px-3 text-right text-slate-900 tabular-nums border-r border-slate-200 whitespace-nowrap">
+                        <td className="py-2 px-3 text-right text-slate-900 dark:text-slate-100 tabular-nums border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
                           {docData.totalAreaHa} {loc === 'uk' ? 'га' : 'ha'}
                         </td>
-                        <td className="py-2 px-3 text-right text-emerald-800 tabular-nums whitespace-nowrap">
+                        <td className="py-2 px-3 text-right text-emerald-800 dark:text-emerald-300 tabular-nums whitespace-nowrap">
                           {formatCurrencyMapSummary(
                             docData.totals.demandCostByCurrency,
                             loc
@@ -663,7 +663,7 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
 
             {/* Section 2: Consolidated Fertilizers, Stock, Prices & Sums */}
             <section className="space-y-2.5">
-              <h2 className="text-base font-bold text-emerald-800">
+              <h2 className="text-base font-bold text-emerald-800 dark:text-emerald-300">
                 {t('consolidatedSec2Title', lang)}{' '}
                 <span className="font-bold">
                   {deductStock
@@ -672,23 +672,23 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
                 </span>
               </h2>
 
-              <div className="overflow-x-auto border border-slate-300 rounded-sm">
+              <div className="overflow-x-auto border border-slate-300 dark:border-slate-700 rounded-sm">
                 <table className="w-full text-xs md:text-sm border-collapse">
-                  <thead className="bg-emerald-50 text-emerald-950 border-b border-emerald-200">
+                  <thead className="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-200 border-b border-emerald-200 dark:border-emerald-800/70">
                     <tr>
-                      <th className="py-2.5 px-3 text-left font-semibold border-r border-emerald-100">
+                      <th className="py-2.5 px-3 text-left font-semibold border-r border-emerald-100 dark:border-emerald-800/70">
                         {t('consolidatedFertilizersCol', lang)}
                       </th>
-                      <th className="py-2.5 px-3 text-right font-semibold border-r border-emerald-100 whitespace-nowrap">
+                      <th className="py-2.5 px-3 text-right font-semibold border-r border-emerald-100 dark:border-emerald-800/70 whitespace-nowrap">
                         {t('consolidatedTotalNeedCol', lang)}
                       </th>
-                      <th className="py-2.5 px-3 text-right font-semibold border-r border-emerald-100 whitespace-nowrap">
+                      <th className="py-2.5 px-3 text-right font-semibold border-r border-emerald-100 dark:border-emerald-800/70 whitespace-nowrap">
                         {t('consolidatedInStockCol', lang)}
                       </th>
-                      <th className="py-2.5 px-3 text-right font-semibold border-r border-emerald-100 whitespace-nowrap">
+                      <th className="py-2.5 px-3 text-right font-semibold border-r border-emerald-100 dark:border-emerald-800/70 whitespace-nowrap">
                         {t('consolidatedToBuyCol', lang)}
                       </th>
-                      <th className="py-2.5 px-3 text-right font-semibold border-r border-emerald-100 whitespace-nowrap">
+                      <th className="py-2.5 px-3 text-right font-semibold border-r border-emerald-100 dark:border-emerald-800/70 whitespace-nowrap">
                         {t('consolidatedPricePerTonCol', lang)}
                       </th>
                       <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">
@@ -696,35 +696,35 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200">
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                     {visibleProcurementGroups.map((group) => (
                       <React.Fragment key={group.categoryKey}>
-                        <tr className="bg-slate-100/80 pdf-avoid-break">
+                        <tr className="bg-slate-100/80 dark:bg-slate-800 pdf-avoid-break">
                           <td
                             colSpan={6}
-                            className="py-1.5 px-3 text-xs font-bold tracking-wide text-sky-900 uppercase"
+                            className="py-1.5 px-3 text-xs font-bold tracking-wide text-sky-900 dark:text-sky-200 uppercase"
                           >
                             {group.categoryLabel}
                           </td>
                         </tr>
                         {group.items.map((item) => (
                           <tr key={item.groupKey} className="pdf-avoid-break">
-                            <td className="py-2.5 px-3 border-r border-slate-200 align-top">
-                              <div className="font-semibold text-slate-900">
+                            <td className="py-2.5 px-3 border-r border-slate-200 dark:border-slate-800 align-top">
+                              <div className="font-semibold text-slate-900 dark:text-slate-100">
                                 {item.name}
                               </div>
                               {(item.compositionLabel || item.manufacturer) && (
-                                <div className="text-xs text-slate-500 mt-0.5">
+                                <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                   ({[item.compositionLabel, item.manufacturer]
                                     .filter(Boolean)
                                     .join(' • ')})
                                 </div>
                               )}
                             </td>
-                            <td className="py-2.5 px-3 text-right tabular-nums text-slate-800 border-r border-slate-200 whitespace-nowrap align-top">
+                            <td className="py-2.5 px-3 text-right tabular-nums text-slate-800 dark:text-slate-100 border-r border-slate-200 dark:border-slate-800 whitespace-nowrap align-top">
                               {formatKgValue(item.totalNeedKg, loc)}
                             </td>
-                            <td className="py-2.5 px-3 text-right tabular-nums text-slate-600 border-r border-slate-200 whitespace-nowrap align-top">
+                            <td className="py-2.5 px-3 text-right tabular-nums text-slate-600 dark:text-slate-300 border-r border-slate-200 dark:border-slate-800 whitespace-nowrap align-top">
                               {!deductStock ? (
                                 <span className="text-slate-400">
                                   {t('consolidatedStockIgnored', lang)}
@@ -738,13 +738,13 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
                               )}
                             </td>
                             <td
-                              className={`py-2.5 px-3 text-right tabular-nums font-semibold border-r border-slate-200 whitespace-nowrap align-top ${
-                                item.toBuyKg > 0 ? 'text-emerald-700' : 'text-slate-400'
+                              className={`py-2.5 px-3 text-right tabular-nums font-semibold border-r border-slate-200 dark:border-slate-800 whitespace-nowrap align-top ${
+                                item.toBuyKg > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400'
                               }`}
                             >
                               {formatKgValue(item.toBuyKg, loc)}
                             </td>
-                            <td className="py-2.5 px-3 text-right tabular-nums text-slate-700 border-r border-slate-200 whitespace-nowrap align-top">
+                            <td className="py-2.5 px-3 text-right tabular-nums text-slate-700 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800 whitespace-nowrap align-top">
                               {item.pricePerTon !== null ? (
                                 <div>
                                   <div>
@@ -769,7 +769,7 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
                             <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap align-top">
                               {item.toBuyCost !== null ? (
                                 <div>
-                                  <div className="font-semibold text-slate-900">
+                                  <div className="font-semibold text-slate-900 dark:text-slate-100">
                                     ~ {formatMoneyValue(item.toBuyCost, item.currency, loc)}
                                   </div>
                                   {hasStockSavings &&
@@ -800,9 +800,9 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
               <div className="flex flex-col items-end gap-1 pt-1 text-right">
                 {hasStockSavings &&
                   Object.keys(docData.totals.demandCostByCurrency).length > 0 && (
-                    <div className="text-xs text-slate-500 tabular-nums">
+                    <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                       {t('consolidatedTotalDemandSum', lang)}:{' '}
-                      <span className="font-medium text-slate-700">
+                      <span className="font-medium text-slate-700 dark:text-slate-200">
                         {formatCurrencyMapSummary(
                           docData.totals.demandCostByCurrency,
                           loc
@@ -810,9 +810,9 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
                       </span>
                     </div>
                   )}
-                <div className="text-sm md:text-base font-bold text-slate-900 tabular-nums">
+                <div className="text-sm md:text-base font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                   {t('consolidatedEstimatedSum', lang)}:{' '}
-                  <span className="text-emerald-800">
+                  <span className="text-emerald-800 dark:text-emerald-300">
                     {formatCurrencyMapSummary(docData.totals.toBuyCostByCurrency, loc)}
                   </span>
                 </div>
@@ -822,7 +822,7 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
             {/* Section 3: Monthly Procurement Schedule */}
             {docData.monthlyRows.length > 0 && docData.monthlyColumns.length > 0 && (
               <section className="space-y-2.5 pt-2">
-                <h2 className="text-base font-bold text-emerald-800">
+                <h2 className="text-base font-bold text-emerald-800 dark:text-emerald-300">
                   {t('consolidatedSec3Title', lang)}{' '}
                   <span>
                     {deductStock
@@ -830,17 +830,17 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
                       : t('consolidatedSec3WithoutStock', lang)}
                   </span>
                 </h2>
-                <div className="overflow-x-auto border border-slate-300 rounded-sm">
+                <div className="overflow-x-auto border border-slate-300 dark:border-slate-700 rounded-sm">
                   <table className="w-full text-xs md:text-sm border-collapse">
-                    <thead className="bg-amber-50/90 text-slate-900 border-b border-amber-200">
+                    <thead className="bg-amber-50/90 dark:bg-amber-950/40 text-slate-900 dark:text-slate-100 border-b border-amber-200 dark:border-amber-800/70">
                       <tr>
-                        <th className="py-2 px-3 text-left font-semibold border-r border-amber-100">
+                        <th className="py-2 px-3 text-left font-semibold border-r border-amber-100 dark:border-amber-800/70">
                           {t('consolidatedFertilizersCol', lang)}
                         </th>
                         {docData.monthlyColumns.map((col) => (
                           <th
                             key={col.key}
-                            className="py-2 px-3 text-right font-semibold border-r border-amber-100 whitespace-nowrap"
+                            className="py-2 px-3 text-right font-semibold border-r border-amber-100 dark:border-amber-800/70 whitespace-nowrap"
                           >
                             {col.label}
                           </th>
@@ -850,10 +850,10 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                       {docData.monthlyRows.map((row) => (
                         <tr key={row.groupKey} className="pdf-avoid-break">
-                          <td className="py-2 px-3 font-medium text-slate-900 border-r border-slate-200">
+                          <td className="py-2 px-3 font-medium text-slate-900 dark:text-slate-100 border-r border-slate-200 dark:border-slate-800">
                             {row.name}
                           </td>
                           {docData.monthlyColumns.map((col) => {
@@ -861,13 +861,13 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
                             return (
                               <td
                                 key={col.key}
-                                className="py-2 px-3 text-right tabular-nums text-slate-700 border-r border-slate-200 whitespace-nowrap"
+                                className="py-2 px-3 text-right tabular-nums text-slate-700 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800 whitespace-nowrap"
                               >
                                 {val > 0.05 ? formatKgValue(val, loc) : '—'}
                               </td>
                             );
                           })}
-                          <td className="py-2 px-3 text-right tabular-nums font-semibold text-emerald-800 whitespace-nowrap">
+                          <td className="py-2 px-3 text-right tabular-nums font-semibold text-emerald-800 dark:text-emerald-300 whitespace-nowrap">
                             {formatKgValue(row.rowTotalKg, loc)}
                           </td>
                         </tr>
@@ -881,43 +881,43 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
             {/* Section 4: Detailed Field Programs */}
             {docData.detailedPrograms.length > 0 && (
               <section className="space-y-6 pt-2">
-                <h2 className="text-base font-bold text-emerald-800">
+                <h2 className="text-base font-bold text-emerald-800 dark:text-emerald-300">
                   {t('consolidatedSec4Title', lang)}
                 </h2>
 
                 {docData.detailedPrograms.map((prog) => (
                   <div key={prog.reportId} className="space-y-2">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <h3 className="text-sm md:text-base font-bold text-slate-900">
+                      <h3 className="text-sm md:text-base font-bold text-slate-900 dark:text-slate-100">
                         {prog.title}
                       </h3>
                       {Object.keys(prog.totalCostByCurrency).length > 0 && (
-                        <span className="text-xs font-semibold text-slate-600 tabular-nums">
+                        <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
                           {t('consolidatedCostCol', lang)}:{' '}
-                          <span className="text-emerald-800">
+                          <span className="text-emerald-800 dark:text-emerald-300">
                             {formatCurrencyMapSummary(prog.totalCostByCurrency, loc)}
                           </span>
                         </span>
                       )}
                     </div>
 
-                    <div className="overflow-x-auto border border-slate-300 rounded-sm">
+                    <div className="overflow-x-auto border border-slate-300 dark:border-slate-700 rounded-sm">
                       <table className="w-full text-xs md:text-sm border-collapse">
-                        <thead className="bg-slate-50 text-slate-700 border-b border-slate-300">
+                        <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 border-b border-slate-300 dark:border-slate-700">
                           <tr>
-                            <th className="py-2 px-3 text-left font-semibold border-r border-slate-200">
+                            <th className="py-2 px-3 text-left font-semibold border-r border-slate-200 dark:border-slate-800">
                               {t('consolidatedStageCol', lang)}
                             </th>
-                            <th className="py-2 px-3 text-left font-semibold border-r border-slate-200 whitespace-nowrap">
+                            <th className="py-2 px-3 text-left font-semibold border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
                               {t('consolidatedDateCol', lang)}
                             </th>
-                            <th className="py-2 px-3 text-left font-semibold border-r border-slate-200">
+                            <th className="py-2 px-3 text-left font-semibold border-r border-slate-200 dark:border-slate-800">
                               {t('consolidatedFertilizersCol', lang)}
                             </th>
-                            <th className="py-2 px-3 text-right font-semibold border-r border-slate-200 whitespace-nowrap">
+                            <th className="py-2 px-3 text-right font-semibold border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
                               {t('consolidatedRateCol', lang)}
                             </th>
-                            <th className="py-2 px-3 text-right font-semibold border-r border-slate-200 whitespace-nowrap">
+                            <th className="py-2 px-3 text-right font-semibold border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
                               {t('consolidatedFieldQtyCol', lang)}
                             </th>
                             <th className="py-2 px-3 text-right font-semibold whitespace-nowrap">
@@ -925,7 +925,7 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
                             </th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-200">
+                        <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                           {prog.stages.map((st, sIdx) =>
                             st.fertilizers.map((fert, fIdx) => (
                               <tr
@@ -936,37 +936,37 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
                                   <>
                                     <td
                                       rowSpan={st.fertilizers.length}
-                                      className="py-2 px-3 text-slate-700 font-medium border-r border-slate-200 align-top"
+                                      className="py-2 px-3 text-slate-700 dark:text-slate-200 font-medium border-r border-slate-200 dark:border-slate-800 align-top"
                                     >
                                       {st.stageNo}
                                     </td>
                                     <td
                                       rowSpan={st.fertilizers.length}
-                                      className="py-2 px-3 text-slate-700 tabular-nums border-r border-slate-200 align-top whitespace-nowrap"
+                                      className="py-2 px-3 text-slate-700 dark:text-slate-200 tabular-nums border-r border-slate-200 dark:border-slate-800 align-top whitespace-nowrap"
                                     >
                                       {st.dateLabel}
                                     </td>
                                   </>
                                 )}
-                                <td className="py-2 px-3 border-r border-slate-200 align-top">
-                                  <div className="font-medium text-slate-900">
+                                <td className="py-2 px-3 border-r border-slate-200 dark:border-slate-800 align-top">
+                                  <div className="font-medium text-slate-900 dark:text-slate-100">
                                     {fert.name}
                                   </div>
                                   {(fert.compositionLabel || fert.manufacturer) && (
-                                    <div className="text-[11px] text-slate-500">
+                                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
                                       ({[fert.compositionLabel, fert.manufacturer]
                                         .filter(Boolean)
                                         .join(' • ')})
                                     </div>
                                   )}
                                 </td>
-                                <td className="py-2 px-3 text-right tabular-nums text-slate-800 border-r border-slate-200 whitespace-nowrap align-top">
+                                <td className="py-2 px-3 text-right tabular-nums text-slate-800 dark:text-slate-100 border-r border-slate-200 dark:border-slate-800 whitespace-nowrap align-top">
                                   {fert.rateKgPerHa} {loc === 'uk' ? 'кг/га' : 'kg/ha'}
                                 </td>
-                                <td className="py-2 px-3 text-right tabular-nums font-semibold text-emerald-700 border-r border-slate-200 whitespace-nowrap align-top">
+                                <td className="py-2 px-3 text-right tabular-nums font-semibold text-emerald-700 dark:text-emerald-400 border-r border-slate-200 dark:border-slate-800 whitespace-nowrap align-top">
                                   {formatKgValue(fert.totalKg, loc)}
                                 </td>
-                                <td className="py-2 px-3 text-right tabular-nums text-slate-800 whitespace-nowrap align-top">
+                                <td className="py-2 px-3 text-right tabular-nums text-slate-800 dark:text-slate-100 whitespace-nowrap align-top">
                                   {fert.cost !== null
                                     ? formatMoneyValue(fert.cost, fert.currency, loc)
                                     : '—'}

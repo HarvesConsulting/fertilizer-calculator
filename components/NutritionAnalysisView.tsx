@@ -116,6 +116,7 @@ export interface NomenclatureLine {
 }
 
 const DEFAULT_SIMPLE_FERTILIZERS: Record<string, string> = {
+  N: '34.4',
   P2O5: '19',
   K2O: '60',
   CaO: '35',
@@ -129,6 +130,12 @@ export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
 };
 
 function mapSimpleFertilizerId(element: string, pctVal: string): string | null {
+  if (element === 'N') {
+    if (pctVal === '34.4') return 'ammonium-nitrate';
+    if (pctVal === '46') return 'urea';
+    if (pctVal === '32') return 'kas-32';
+    if (pctVal === '21') return 'ammonium-sulfate';
+  }
   if (element === 'P2O5') {
     if (pctVal === '19') return 'superphosphate';
     if (pctVal === '46') return 'double-superphosphate';
@@ -416,6 +423,7 @@ export function extractSystemBreakdown(
       basicSuppliedActive.MgO += supMg;
 
       finalNeeds = displayNeeds.map((need) => {
+        if (need.element === 'N') return { ...need, norm: Math.round(Math.max(0, need.norm - supN)) };
         if (need.element === 'P2O5') return { ...need, norm: Math.round(Math.max(0, need.norm - supP)) };
         if (need.element === 'K2O') return { ...need, norm: Math.round(Math.max(0, need.norm - supK)) };
         if (need.element === 'CaO') return { ...need, norm: Math.round(Math.max(0, need.norm - supCa)) };
@@ -424,7 +432,7 @@ export function extractSystemBreakdown(
       });
     }
 
-    const simpleElements: ('P2O5' | 'K2O' | 'CaO' | 'MgO')[] = ['P2O5', 'K2O', 'CaO', 'MgO'];
+    const simpleElements: ('P2O5' | 'K2O' | 'CaO' | 'MgO' | 'N')[] = ['P2O5', 'K2O', 'CaO', 'MgO', 'N'];
     simpleElements.forEach((element) => {
       const needObj = finalNeeds.find((n) => n.element === element);
       const needNorm = needObj?.norm ?? 0;
@@ -482,6 +490,10 @@ export function extractSystemBreakdown(
           ? `${element} · автовибір за замовчуванням`
           : `${element} (${Math.round(targetSupplied * 10) / 10} кг д.р./га)`,
       });
+      if (element === 'N') {
+        suppliedActive.N += targetSupplied;
+        basicSuppliedActive.N += targetSupplied;
+      }
       if (element === 'P2O5') {
         suppliedActive.P2O5 += targetSupplied;
         basicSuppliedActive.P2O5 += targetSupplied;
@@ -499,13 +511,15 @@ export function extractSystemBreakdown(
         basicSuppliedActive.MgO += targetSupplied;
       }
 
+      let sideAddedN = 0;
       if (selectionObj?.catalogId) {
         const catItem = loadCatalogFromStorage().find((c) => c.id === selectionObj.catalogId);
         if (catItem) {
-          if (catItem.composition.n > 0) {
+          if (element !== 'N' && catItem.composition.n > 0) {
             const addN = fertRate * (catItem.composition.n / 100);
             suppliedActive.N += addN;
             basicSuppliedActive.N += addN;
+            sideAddedN += addN;
           }
           if (element !== 'P2O5' && catItem.composition.p2o5 > 0) {
             const addP = fertRate * (catItem.composition.p2o5 / 100);
@@ -532,6 +546,7 @@ export function extractSystemBreakdown(
         const addN = fertRate * 0.12;
         suppliedActive.N += addN;
         basicSuppliedActive.N += addN;
+        sideAddedN += addN;
       } else if (element === 'P2O5' && selectedPct === '19') {
         const addCa = fertRate * 0.12;
         suppliedActive.CaO += addCa;
@@ -544,6 +559,15 @@ export function extractSystemBreakdown(
         const addN = fertRate * 0.155;
         suppliedActive.N += addN;
         basicSuppliedActive.N += addN;
+        sideAddedN += addN;
+      }
+
+      if (!isManualMode && sideAddedN > 0) {
+        finalNeeds = finalNeeds.map((need) =>
+          need.element === 'N'
+            ? { ...need, norm: Math.round(Math.max(0, need.norm - sideAddedN)) }
+            : need
+        );
       }
     });
   }
@@ -1453,9 +1477,9 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
 
   if (!activeTotals) {
     return (
-      <main className="bg-white rounded-2xl border border-slate-200 p-8 md:p-12 text-center space-y-4">
-        <h2 className="text-2xl font-bold text-slate-900">{t('analysisTitle', lang)}</h2>
-        <p className="text-sm text-slate-600 max-w-xl mx-auto">
+      <main className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 md:p-12 text-center space-y-4">
+        <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">{t('analysisTitle', lang)}</h2>
+        <p className="text-sm text-slate-600 dark:text-slate-300 max-w-xl mx-auto">
           {loc === 'uk'
             ? 'Немає збережених систем живлення для аналізу. Виконайте розрахунок у Конструкторі та натисніть «Зберегти в історію» або завантажте збережений звіт.'
             : 'No saved nutrition systems yet. Run a calculation in the Builder and click "Save to History", or load a saved report.'}
@@ -1529,25 +1553,25 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
   }
 
   return (
-    <main className="bg-white rounded-2xl border border-slate-200 p-5 md:p-8 space-y-8">
+    <main className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 md:p-8 space-y-8">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
         <div className="space-y-1 max-w-3xl">
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+          <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
             {t('analysisTitle', lang)}
             {farmName && (
-              <span className="text-base font-semibold text-emerald-700 ml-2">
+              <span className="text-base font-semibold text-emerald-700 dark:text-emerald-400 ml-2">
                 · {farmName}
               </span>
             )}
           </h2>
-          <p className="text-sm text-slate-600">{t('analysisSubtitle', lang)}</p>
+          <p className="text-sm text-slate-600 dark:text-slate-300">{t('analysisSubtitle', lang)}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setShowSummaryTable(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800/70 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M3 14h18M10 3v18M4 5a1 1 0 011-1h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V5z" />
@@ -1563,7 +1587,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
           <button
             type="button"
             onClick={handleExportXlsx}
-            className="px-4 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="px-4 py-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/70 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             {loc === 'uk' ? 'Експорт аналізу XLSX' : 'Export Analysis XLSX'}
           </button>
@@ -1592,13 +1616,13 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
       {/* All Saved Calculations Selector Strip */}
       <section className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             {loc === 'uk'
               ? `Збережені розрахунки для аналізу (${allSystemAnalyses.length})`
               : `Saved Calculations for Analysis (${allSystemAnalyses.length})`}
           </div>
           {allSystemAnalyses.length > 1 && (
-            <div className="text-xs text-slate-500 tabular-nums">
+            <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
               {loc === 'uk'
                 ? `Загальна площа: ${Number((combinedAnalysis?.totalArea || 0).toFixed(2))} га`
                 : `Total area: ${Number((combinedAnalysis?.totalArea || 0).toFixed(2))} ha`}
@@ -1613,16 +1637,16 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
               onClick={() => setSelectedSourceId('all')}
               className={`text-left p-3.5 rounded-xl border transition-all flex flex-col justify-between gap-2 ${
                 isAllMode
-                  ? 'border-emerald-600 bg-emerald-50/70 ring-2 ring-emerald-200'
-                  : 'border-slate-200 bg-slate-50/50 hover:border-emerald-300 hover:bg-white'
+                  ? 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/40 ring-2 ring-emerald-200 dark:ring-emerald-800'
+                  : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/45 hover:border-emerald-300 dark:hover:border-emerald-700/80 hover:bg-white dark:hover:bg-slate-800'
               }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-emerald-700 uppercase tracking-wide">
+                  <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wide">
                     {loc === 'uk' ? 'Зведений аналіз' : 'Combined Overview'}
                   </div>
-                  <div className="font-bold text-sm text-slate-900 mt-0.5">
+                  <div className="font-bold text-sm text-slate-900 dark:text-slate-100 mt-0.5">
                     {loc === 'uk'
                       ? `Усі збережені розрахунки (${allSystemAnalyses.length})`
                       : `All Saved Calculations (${allSystemAnalyses.length})`}
@@ -1632,13 +1656,13 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                   {Number(combinedAnalysis.totalArea.toFixed(1))} га
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-2 text-xs text-slate-600 tabular-nums pt-1 border-t border-slate-200/70">
+              <div className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 tabular-nums pt-1 border-t border-slate-200/70 dark:border-slate-800">
                 <span>
                   {combinedAnalysis.totalPhysicalKg >= 1000
                     ? `${(combinedAnalysis.totalPhysicalKg / 1000).toFixed(2)} т`
                     : `${combinedAnalysis.totalPhysicalKg.toFixed(0)} кг`}
                 </span>
-                <span className="font-bold text-emerald-700">
+                <span className="font-bold text-emerald-700 dark:text-emerald-400">
                   {combinedAnalysis.pricedCount > 0
                     ? `${Math.round(combinedAnalysis.totalCostUah).toLocaleString('uk-UA')} ₴`
                     : '—'}
@@ -1657,34 +1681,34 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                 onClick={() => setSelectedSourceId(item.option.id)}
                 className={`text-left p-3.5 rounded-xl border transition-all flex flex-col justify-between gap-2 ${
                   isSelected
-                    ? 'border-emerald-600 bg-emerald-50/70 ring-2 ring-emerald-200'
-                    : 'border-slate-200 bg-white hover:border-emerald-300 hover:bg-slate-50/50'
+                    ? 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/40 ring-2 ring-emerald-200 dark:ring-emerald-800'
+                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-300 dark:hover:border-emerald-700/80 hover:bg-slate-50/50 dark:hover:bg-slate-800/70'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="font-bold text-sm text-slate-900 truncate">
+                    <div className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate">
                       {item.system.formData.fieldName
                         ? `${item.system.formData.fieldName} (${cropLabel})`
                         : cropLabel}
                     </div>
-                    <div className="text-xs text-slate-500 truncate mt-0.5 tabular-nums">
+                    <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5 tabular-nums">
                       {item.system.formData.hybridName ? `${item.system.formData.hybridName} · ` : ''}
                       {item.yieldVal} т/га · {item.option.dateStr}
                     </div>
                   </div>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 shrink-0 tabular-nums">
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 shrink-0 tabular-nums">
                     {item.area} га
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2 text-xs text-slate-600 tabular-nums pt-1 border-t border-slate-100">
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 tabular-nums pt-1 border-t border-slate-100 dark:border-slate-800/80">
                   <span>
                     {item.totalPhysicalKg >= 1000
                       ? `${(item.totalPhysicalKg / 1000).toFixed(2)} т`
                       : `${item.totalPhysicalKg.toFixed(0)} кг`}{' '}
                     · {item.consolidatedLines.length} поз.
                   </span>
-                  <span className="font-bold text-emerald-700">
+                  <span className="font-bold text-emerald-700 dark:text-emerald-400">
                     {item.pricedCount > 0
                       ? `${Math.round(item.totalCostUah).toLocaleString('uk-UA')} ₴`
                       : '—'}
@@ -1698,18 +1722,18 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
 
       {/* Active Context Summary Bar */}
       {!isAllMode && singleAnalysis && (
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 tabular-nums">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <strong className="text-slate-900 text-sm">{singleAnalysis.option.shortLabel}</strong>
+            <strong className="text-slate-900 dark:text-slate-100 text-sm">{singleAnalysis.option.shortLabel}</strong>
             <span aria-hidden="true">·</span>
             <span>
               {loc === 'uk' ? 'Врожайність:' : 'Yield:'}{' '}
-              <strong className="text-slate-900">{singleAnalysis.yieldVal} т/га</strong>
+              <strong className="text-slate-900 dark:text-slate-100">{singleAnalysis.yieldVal} т/га</strong>
             </span>
             <span aria-hidden="true">·</span>
             <span>
               {loc === 'uk' ? 'Площа:' : 'Area:'}{' '}
-              <strong className="text-slate-900">{singleAnalysis.area} га</strong>
+              <strong className="text-slate-900 dark:text-slate-100">{singleAnalysis.area} га</strong>
             </span>
             <span aria-hidden="true">·</span>
             <span>
@@ -1724,7 +1748,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
             <button
               type="button"
               onClick={() => setSelectedSourceId('all')}
-              className="text-emerald-700 hover:underline font-semibold whitespace-nowrap"
+              className="text-emerald-700 dark:text-emerald-400 hover:underline font-semibold whitespace-nowrap"
             >
               ← {loc === 'uk' ? `Показати всі (${allSystemAnalyses.length})` : `Show all (${allSystemAnalyses.length})`}
             </button>
@@ -1734,15 +1758,15 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
-        <div className="p-4 rounded-xl border border-slate-200 bg-white">
-          <div className="text-xs text-slate-500">
+        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <div className="text-xs text-slate-500 dark:text-slate-400">
             {loc === 'uk' ? 'Номенклатура добрив' : 'Nomenclature Items'}
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">
+          <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">
             {activeTotals.consolidatedLines.length}{' '}
-            <span className="text-sm font-medium text-slate-500">поз.</span>
+            <span className="text-sm font-medium text-slate-500 dark:text-slate-400">поз.</span>
           </div>
-          <div className="text-xs text-slate-500 mt-1">
+          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             {isAllMode
               ? loc === 'uk'
                 ? `${allSystemAnalyses.length} розрахунків · ${Number(activeArea.toFixed(1))} га`
@@ -1753,31 +1777,31 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
           </div>
         </div>
 
-        <div className="p-4 rounded-xl border border-slate-200 bg-white">
-          <div className="text-xs text-slate-500">
+        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <div className="text-xs text-slate-500 dark:text-slate-400">
             {loc === 'uk' ? 'Загальна кількість (фіз. вага)' : 'Total Fertilizer Mass'}
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">
+          <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">
             {activeTotals.totalPhysicalKg >= 1000
               ? `${(activeTotals.totalPhysicalKg / 1000).toFixed(2)} т`
               : `${activeTotals.totalPhysicalKg.toFixed(1)} кг`}
           </div>
-          <div className="text-xs text-slate-500 mt-1">
+          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             {(activeTotals.totalPhysicalKg / activeArea).toFixed(1)} кг/га (
             {activeTotals.totalPhysicalKg.toFixed(0)} кг всього)
           </div>
         </div>
 
-        <div className="p-4 rounded-xl border border-slate-200 bg-white">
-          <div className="text-xs text-slate-500">
+        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <div className="text-xs text-slate-500 dark:text-slate-400">
             {loc === 'uk' ? 'Загальна вартість (за реальними цінами)' : 'Total Estimated Cost'}
           </div>
-          <div className="text-2xl font-bold text-emerald-700 mt-1">
+          <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-400 mt-1">
             {activeTotals.pricedCount > 0
               ? `${Math.round(activeTotals.totalCostUah).toLocaleString('uk-UA')} ₴`
               : '—'}
           </div>
-          <div className="text-xs text-slate-500 mt-1 flex items-center justify-between gap-2">
+          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center justify-between gap-2">
             <span>
               {activeTotals.pricedCount > 0
                 ? `${Math.round(activeTotals.totalCostUah / activeArea).toLocaleString('uk-UA')} ₴/га`
@@ -1799,7 +1823,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                       : `Missing price items (${activeTotals.missingPriceLines.length})`
                   )
                 }
-                className="text-emerald-700 hover:underline font-semibold"
+                className="text-emerald-700 dark:text-emerald-400 hover:underline font-semibold"
               >
                 {loc === 'uk'
                   ? `Без ціни: ${activeTotals.missingPriceLines.length}`
@@ -1809,19 +1833,19 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
           </div>
         </div>
 
-        <div className="p-4 rounded-xl border border-slate-200 bg-white">
-          <div className="text-xs text-slate-500">
+        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <div className="text-xs text-slate-500 dark:text-slate-400">
             {loc === 'uk' ? 'Забезпеченість зі складу' : 'Warehouse Coverage'}
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-1">
+          <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">
             {activeTotals.coveredByStockCount} / {activeTotals.consolidatedLines.length}
           </div>
           <div className="text-xs mt-1 flex items-center justify-between gap-2">
             <span
               className={
                 activeTotals.totalDeficitKg > 0
-                  ? 'text-amber-700 font-semibold'
-                  : 'text-emerald-700 font-semibold'
+                  ? 'text-amber-700 dark:text-amber-400 font-semibold'
+                  : 'text-emerald-700 dark:text-emerald-400 font-semibold'
               }
             >
               {activeTotals.totalDeficitKg > 0
@@ -1835,7 +1859,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
             <button
               type="button"
               onClick={onOpenStockDb}
-              className="text-slate-500 hover:text-slate-900 underline"
+              className="text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white underline"
             >
               {loc === 'uk' ? 'Склад' : 'Stock'}
             </button>
@@ -1847,21 +1871,21 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
       {isAllMode ? (
         <section className="space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
               {loc === 'uk'
                 ? `1. Порівняльна таблиця всіх збережених розрахунків (${allSystemAnalyses.length})`
                 : `1. All Saved Nutrition Systems Comparison (${allSystemAnalyses.length})`}
             </h3>
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-slate-500 dark:text-slate-400">
               {loc === 'uk'
                 ? 'Натисніть «Детально» для перегляду аналізу ґрунту та балансу NPK по конкретному полю'
                 : 'Click "Details" to inspect soil evaluation & NPK balance for any field'}
             </span>
           </div>
 
-          <div className="overflow-x-auto border border-slate-200 rounded-xl">
+          <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
             <table className="min-w-full text-sm">
-              <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-xs">
+              <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800 text-xs">
                 <tr>
                   <th className="py-2.5 px-4 text-left font-semibold">
                     {loc === 'uk' ? 'Поле / Культура / Гібрид' : 'Field / Crop / Hybrid'}
@@ -1883,18 +1907,18 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 tabular-nums">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
                 {allSystemAnalyses.map((item) => {
                   const cropName = getCultureDisplayName(item.system.formData.culture, lang);
                   return (
-                    <tr key={item.option.id} className="hover:bg-slate-50/70">
+                    <tr key={item.option.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/70">
                       <td className="py-3 px-4">
-                        <div className="font-bold text-slate-900">
+                        <div className="font-bold text-slate-900 dark:text-slate-100">
                           {item.system.formData.fieldName
                             ? `${item.system.formData.fieldName} (${cropName})`
                             : cropName}
                         </div>
-                        <div className="text-xs text-slate-500 mt-0.5">
+                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                           {item.system.formData.hybridName
                             ? `${t('hybridNameLabel', lang)}: ${item.system.formData.hybridName} · `
                             : ''}
@@ -1906,29 +1930,29 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                           · {item.option.dateStr}
                         </div>
                       </td>
-                      <td className="py-3 px-3 text-right font-semibold text-slate-800 whitespace-nowrap">
+                      <td className="py-3 px-3 text-right font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
                         {item.area} га
                       </td>
-                      <td className="py-3 px-3 text-right text-slate-700 whitespace-nowrap">
+                      <td className="py-3 px-3 text-right text-slate-700 dark:text-slate-200 whitespace-nowrap">
                         {item.yieldVal} т/га
                       </td>
                       <td className="py-3 px-3 text-right whitespace-nowrap">
-                        <div className="font-semibold text-slate-900">
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">
                           {item.totalPhysicalKg >= 1000
                             ? `${(item.totalPhysicalKg / 1000).toFixed(2)} т`
                             : `${item.totalPhysicalKg.toFixed(0)} кг`}
                         </div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
                           {item.consolidatedLines.length} поз. · {(item.totalPhysicalKg / item.area).toFixed(0)} кг/га
                         </div>
                       </td>
                       <td className="py-3 px-3 text-right whitespace-nowrap">
                         {item.pricedCount > 0 ? (
                           <div>
-                            <div className="font-bold text-emerald-700">
+                            <div className="font-bold text-emerald-700 dark:text-emerald-400">
                               {Math.round(item.totalCostUah).toLocaleString('uk-UA')} ₴
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
                               {Math.round(item.totalCostUah / item.area).toLocaleString('uk-UA')} ₴/га
                               {item.missingPriceLines.length > 0
                                 ? ` · без ціни: ${item.missingPriceLines.length}`
@@ -1946,7 +1970,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                           <button
                             type="button"
                             onClick={() => setSelectedSourceId(item.option.id)}
-                            className="px-2.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
+                            className="px-2.5 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/70 rounded-lg transition-colors"
                           >
                             {loc === 'uk' ? 'Детально' : 'Details'}
                           </button>
@@ -1954,7 +1978,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                             <button
                               type="button"
                               onClick={() => onEditReport(item.option.report)}
-                              className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors"
+                              className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg transition-colors"
                             >
                               {t('editButton', lang)}
                             </button>
@@ -1971,28 +1995,28 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
       ) : singleAnalysis ? (
         <section className="space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
               {loc === 'uk'
                 ? '1. Оцінка аналізу ґрунту та баланс елементів живлення'
                 : '1. Soil Analysis & Nutrient Balance'}
             </h3>
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-slate-500 dark:text-slate-400">
               {loc === 'uk' ? 'Розрахунок на 1 га (діюча речовина)' : 'Per 1 ha (active ingredient)'}
             </span>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 tabular-nums">
             {soilCards.map((sc) => (
-              <div key={sc.label} className="p-3 rounded-xl border border-slate-200 bg-slate-50/70">
-                <div className="text-xs text-slate-500">{sc.label}</div>
-                <div className="text-base font-bold text-slate-900 mt-0.5">{sc.val}</div>
+              <div key={sc.label} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45">
+                <div className="text-xs text-slate-500 dark:text-slate-400">{sc.label}</div>
+                <div className="text-base font-bold text-slate-900 dark:text-slate-100 mt-0.5">{sc.val}</div>
                 <div
                   className={`text-[11px] font-medium mt-1 ${
                     sc.assess.level === 'low'
-                      ? 'text-rose-700'
+                      ? 'text-rose-700 dark:text-rose-400'
                       : sc.assess.level === 'medium'
-                        ? 'text-amber-700'
-                        : 'text-emerald-700'
+                        ? 'text-amber-700 dark:text-amber-400'
+                        : 'text-emerald-700 dark:text-emerald-400'
                   }`}
                 >
                   {sc.assess.label}
@@ -2001,9 +2025,9 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
             ))}
           </div>
 
-          <div className="overflow-x-auto border border-slate-200 rounded-xl">
+          <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
             <table className="min-w-full text-sm">
-              <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-xs">
+              <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800 text-xs">
                 <tr>
                   <th className="py-2.5 px-4 text-left font-semibold">{loc === 'uk' ? 'Елемент' : 'Element'}</th>
                   <th className="py-2.5 px-3 text-right font-semibold">{loc === 'uk' ? 'У ґрунті (мг/кг)' : 'Soil (mg/kg)'}</th>
@@ -2013,7 +2037,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                   <th className="py-2.5 px-4 text-right font-semibold">{loc === 'uk' ? 'Покрито добривами (кг/га)' : 'Supplied'}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 tabular-nums">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
                 {singleAnalysis.elementMatrix.map((row) => {
                   const cov = assessCoverageStatus(row.totalDemand, row.supplied, loc);
                   const signedDiff =
@@ -2023,12 +2047,12 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                         ? `+${cov.diff}`
                         : `${cov.diff}`;
                   return (
-                    <tr key={row.element} className="hover:bg-slate-50/60">
-                      <td className="py-2.5 px-4 font-bold text-slate-900">{row.element}</td>
-                      <td className="py-2.5 px-3 text-right text-slate-600">{row.soilValue}</td>
-                      <td className="py-2.5 px-3 text-right text-slate-700">{row.basicNeed}</td>
-                      <td className="py-2.5 px-3 text-right text-slate-700">{row.fertNeed}</td>
-                      <td className="py-2.5 px-3 text-right font-semibold text-slate-900">{row.totalDemand}</td>
+                    <tr key={row.element} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/70">
+                      <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-slate-100">{row.element}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-600 dark:text-slate-300">{row.soilValue}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-700 dark:text-slate-200">{row.basicNeed}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-700 dark:text-slate-200">{row.fertNeed}</td>
+                      <td className="py-2.5 px-3 text-right font-semibold text-slate-900 dark:text-slate-100">{row.totalDemand}</td>
                       <td
                         className={`py-2 px-4 text-right border-l border-white/80 ${cov.cellClass}`}
                         title={`${row.element}: ${cov.label} (${row.supplied} / ${row.totalDemand} кг/га)`}
@@ -2054,7 +2078,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
       <section className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
               {isAllMode
                 ? loc === 'uk'
                   ? `2. Зведена номенклатура, кількість добрив та ціни по всіх розрахунках (${allSystemAnalyses.length})`
@@ -2063,7 +2087,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                   ? '2. Аналіз номенклатури, кількості добрив та ціни'
                   : '2. Nomenclature, Quantity & Cost Analysis'}
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {loc === 'uk'
                 ? 'Ціни беруться безпосередньо з «Бази цін та моніторингу», а наявність — із «Бази залишків».'
                 : 'Linked directly to your real Price Monitoring and Warehouse Stock databases.'}
@@ -2096,12 +2120,12 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                 </span>
               </button>
             )}
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit shrink-0">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg w-fit shrink-0">
               <button
                 type="button"
                 onClick={() => setViewMode('consolidated')}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                  viewMode === 'consolidated' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                  viewMode === 'consolidated' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 {loc === 'uk' ? 'Зведена закупівля' : 'Consolidated'}
@@ -2110,7 +2134,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                 type="button"
                 onClick={() => setViewMode('stages')}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                  viewMode === 'stages' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                  viewMode === 'stages' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 {isAllMode
@@ -2125,9 +2149,9 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
           </div>
         </div>
 
-        <div className="overflow-x-auto border border-slate-200 rounded-xl">
+        <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
           <table className="min-w-full text-sm">
-            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-xs">
+            <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800 text-xs">
               <tr>
                 <th className="py-3 px-4 text-left font-semibold">{loc === 'uk' ? 'Номенклатура (Добриво)' : 'Fertilizer'}</th>
                 <th className="py-3 px-3 text-left font-semibold">
@@ -2158,10 +2182,10 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                 <th className="py-3 px-4 text-right font-semibold">{loc === 'uk' ? 'Вартість' : 'Cost'}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 tabular-nums">
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
               {displayedLines.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-500">
+                  <td colSpan={7} className="py-10 text-center text-slate-500 dark:text-slate-400">
                     {loc === 'uk'
                       ? 'За поточними даними аналізу ґрунту добрива не потрібні.'
                       : 'No fertilizers required for these soil parameters.'}
@@ -2174,43 +2198,43 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                       ? (line.costTotal / activeTotals.totalCostUah) * 100
                       : null;
                   return (
-                    <tr key={line.key} className="hover:bg-slate-50/70">
+                    <tr key={line.key} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/70">
                       <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-900">{line.name}</div>
-                        {line.note && <div className="text-xs text-slate-500 mt-0.5">{line.note}</div>}
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">{line.name}</div>
+                        {line.note && <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{line.note}</div>}
                       </td>
-                      <td className="py-3 px-3 text-xs text-slate-600">
+                      <td className="py-3 px-3 text-xs text-slate-600 dark:text-slate-300">
                         {isAllMode && viewMode === 'stages' && line.sourceLabel && (
-                          <div className="font-semibold text-slate-800">{line.sourceLabel}</div>
+                          <div className="font-semibold text-slate-800 dark:text-slate-100">{line.sourceLabel}</div>
                         )}
                         <div>{line.stageLabel}</div>
                       </td>
-                      <td className="py-3 px-3 text-right font-medium text-slate-800 whitespace-nowrap">
+                      <td className="py-3 px-3 text-right font-medium text-slate-800 dark:text-slate-100 whitespace-nowrap">
                         {line.rateKgPerHa.toFixed(1)} кг
                       </td>
                       <td className="py-3 px-3 text-right whitespace-nowrap">
-                        <div className="font-bold text-slate-900">{line.totalKg.toLocaleString('uk-UA')} кг</div>
-                        <div className="text-[11px] text-slate-500">{line.totalTons.toFixed(2)} т</div>
+                        <div className="font-bold text-slate-900 dark:text-slate-100">{line.totalKg.toLocaleString('uk-UA')} кг</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">{line.totalTons.toFixed(2)} т</div>
                       </td>
                       <td className="py-3 px-3 text-right whitespace-nowrap">
-                        <div className="text-xs text-slate-600">
+                        <div className="text-xs text-slate-600 dark:text-slate-300">
                           {loc === 'uk' ? 'Склад:' : 'Stock:'} {line.stockAvailableKg.toLocaleString('uk-UA')} кг
                         </div>
                         {line.deficitKg > 0 ? (
-                          <div className="text-xs font-semibold text-amber-700">
+                          <div className="text-xs font-semibold text-amber-700 dark:text-amber-400">
                             +{line.deficitKg.toLocaleString('uk-UA')} кг докупити
                           </div>
                         ) : (
-                          <div className="text-xs font-semibold text-emerald-700">✓ Достатньо</div>
+                          <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">✓ Достатньо</div>
                         )}
                       </td>
                       <td className="py-3 px-3 text-right whitespace-nowrap">
                         {line.bestPrice ? (
                           <div>
-                            <div className="font-semibold text-slate-900">
+                            <div className="font-semibold text-slate-900 dark:text-slate-100">
                               {line.bestPrice.currentPricePerTon.toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[line.currency]}
                             </div>
-                            <div className="text-[11px] text-slate-500 flex items-center justify-end gap-1.5">
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-end gap-1.5">
                               <span>{line.bestPrice.sourceType === 'web_parsed' ? 'Веб' : 'Вручну'} · {line.bestPrice.supplier}</span>
                               <button
                                 type="button"
@@ -2221,7 +2245,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                                   )
                                 }
                                 title={loc === 'uk' ? 'Спарсити актуальну ціну для цього добрива' : 'Re-parse price'}
-                                className="text-emerald-700 hover:underline font-semibold"
+                                className="text-emerald-700 dark:text-emerald-400 hover:underline font-semibold"
                               >
                                 ↻
                               </button>
@@ -2236,7 +2260,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                                 line.name
                               )
                             }
-                            className="text-xs font-semibold text-emerald-700 hover:underline"
+                            className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
                           >
                             {loc === 'uk' ? '+ Вказати ціну' : '+ Set price'}
                           </button>
@@ -2245,10 +2269,10 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         {line.costTotal !== null ? (
                           <div>
-                            <div className="font-bold text-slate-900">
+                            <div className="font-bold text-slate-900 dark:text-slate-100">
                               {Math.round(line.costTotal).toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[line.currency]}
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
                               {Math.round(line.costPerHa || 0).toLocaleString('uk-UA')} {CURRENCY_SYMBOLS[line.currency]}/га
                               {sharePct !== null ? ` (${sharePct.toFixed(0)}%)` : ''}
                             </div>
@@ -2263,7 +2287,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
               )}
             </tbody>
             {displayedLines.length > 0 && (
-              <tfoot className="bg-slate-50 border-t-2 border-slate-200 font-bold text-slate-900 tabular-nums">
+              <tfoot className="bg-slate-50 dark:bg-slate-800/60 border-t-2 border-slate-200 dark:border-slate-800 font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                 <tr>
                   <td colSpan={3} className="py-3 px-4 text-right">
                     {isAllMode
@@ -2277,15 +2301,15 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                   <td className="py-3 px-3 text-right whitespace-nowrap">
                     {activeTotals.totalPhysicalKg.toLocaleString('uk-UA')} кг ({(activeTotals.totalPhysicalKg / 1000).toFixed(2)} т)
                   </td>
-                  <td className="py-3 px-3 text-right whitespace-nowrap text-amber-700">
+                  <td className="py-3 px-3 text-right whitespace-nowrap text-amber-700 dark:text-amber-400">
                     {activeTotals.totalDeficitKg > 0
                       ? `+${activeTotals.totalDeficitKg.toLocaleString('uk-UA')} кг`
                       : '0 кг'}
                   </td>
-                  <td className="py-3 px-3 text-right text-xs font-normal text-slate-500">
+                  <td className="py-3 px-3 text-right text-xs font-normal text-slate-500 dark:text-slate-400">
                     {activeTotals.pricedCount}/{activeTotals.consolidatedLines.length} з ціною
                   </td>
-                  <td className="py-3 px-4 text-right text-emerald-700 whitespace-nowrap">
+                  <td className="py-3 px-4 text-right text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                     {activeTotals.pricedCount > 0
                       ? `${Math.round(activeTotals.totalCostUah).toLocaleString('uk-UA')} ₴`
                       : '—'}
@@ -2300,8 +2324,8 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
       {/* Section 3: Stage Budget, Compatibility & Agronomic Findings */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Cost Breakdown by Stage */}
-        <div className="p-5 rounded-xl border border-slate-200 bg-slate-50/60 space-y-4">
-          <h3 className="text-base font-bold text-slate-900">
+        <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/45 space-y-4">
+          <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
             {loc === 'uk' ? '3. Структура витрат і цінові драйвери' : '3. Budget Breakdown & Cost Drivers'}
           </h3>
           <div className="space-y-2.5 tabular-nums text-sm">
@@ -2340,12 +2364,12 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
               return (
                 <div key={st.label} className="space-y-1">
                   <div className="flex justify-between text-xs">
-                    <span className="font-medium text-slate-700">{st.label}</span>
-                    <span className="font-semibold text-slate-900">
+                    <span className="font-medium text-slate-700 dark:text-slate-200">{st.label}</span>
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
                       {Math.round(st.val).toLocaleString('uk-UA')} ₴ ({pct.toFixed(0)}%)
                     </span>
                   </div>
-                  <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
+                  <div className="h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
                     <div
                       className="h-full bg-emerald-600 rounded-full"
                       style={{ width: `${Math.min(100, pct)}%` }}
@@ -2357,10 +2381,10 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
           </div>
 
           {topCostDriver && activeTotals.totalCostUah > 0 && (
-            <div className="p-3 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 leading-relaxed">
-              <strong className="text-slate-900">{loc === 'uk' ? 'Основна стаття витрат:' : 'Top cost driver:'}</strong>{' '}
+            <div className="p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+              <strong className="text-slate-900 dark:text-slate-100">{loc === 'uk' ? 'Основна стаття витрат:' : 'Top cost driver:'}</strong>{' '}
               {topCostDriver.name} —{' '}
-              <strong className="text-emerald-700">
+              <strong className="text-emerald-700 dark:text-emerald-400">
                 {Math.round(topCostDriver.costTotal || 0).toLocaleString('uk-UA')} ₴
               </strong>{' '}
               ({(((topCostDriver.costTotal || 0) / activeTotals.totalCostUah) * 100).toFixed(1)}% бюджету добрив).
@@ -2368,7 +2392,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
           )}
 
           {activeTotals.missingPriceLines.length > 0 && (
-            <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 flex items-center justify-between gap-3">
+            <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 rounded-lg text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-3">
               <span>
                 {loc === 'uk'
                   ? `Для ${activeTotals.missingPriceLines.length} позицій немає реальної ціни в Базі цін — загальний бюджет пораховано частково.`
@@ -2387,7 +2411,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                       : `Missing price items (${activeTotals.missingPriceLines.length})`
                   )
                 }
-                className="px-3 py-1.5 font-semibold text-amber-950 bg-white border border-amber-300 rounded-md hover:bg-amber-100 whitespace-nowrap shrink-0"
+                className="px-3 py-1.5 font-semibold text-amber-950 dark:text-amber-200 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700/80 rounded-md hover:bg-amber-100 dark:hover:bg-amber-900/60 whitespace-nowrap shrink-0"
               >
                 {loc === 'uk' ? 'Спарсити / заповнити' : 'Parse / Add Prices'}
               </button>
@@ -2396,15 +2420,15 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
         </div>
 
         {/* Compatibility & Agronomic Diagnostics */}
-        <div className="p-5 rounded-xl border border-slate-200 bg-slate-50/60 space-y-4">
-          <h3 className="text-base font-bold text-slate-900">
+        <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/45 space-y-4">
+          <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
             {loc === 'uk' ? '4. Агрохімічний контроль і сумісність' : '4. Agronomic & Compatibility Audit'}
           </h3>
 
           <div className="space-y-2.5 text-xs">
             {isAllMode && combinedAnalysis
               ? combinedAnalysis.phWarnings.map((w) => (
-                  <div key={w.id} className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+                  <div key={w.id} className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-200">
                     <strong>{loc === 'uk' ? `Рекомендація по pH (${w.label}):` : `pH Warning (${w.label}):`}</strong>{' '}
                     {loc === 'uk'
                       ? `Кислотність ґрунту pH ${w.phVal.toFixed(1)} (≤ 6.8), але меліорант у розрахунку не обрано.`
@@ -2414,7 +2438,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
               : singleAnalysis &&
                 singleAnalysis.needsAmendment &&
                 !singleAnalysis.effectiveAmendmentKey && (
-                  <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+                  <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-200">
                     <strong>{loc === 'uk' ? 'Рекомендація по pH:' : 'pH Warning:'}</strong>{' '}
                     {loc === 'uk'
                       ? `Кислотність ґрунту pH ${singleAnalysis.phVal.toFixed(1)} (≤ 6.8), але меліорант у розрахунку не обрано. Розкислення підвищить доступність фосфору та кальцію.`
@@ -2424,7 +2448,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
 
             {activeTotals.compatConflicts.length > 0 ? (
               <div className="space-y-2">
-                <div className="font-semibold text-slate-800">
+                <div className="font-semibold text-slate-800 dark:text-slate-100">
                   {loc === 'uk'
                     ? 'Перевірка бакових сумішей для фертигації:'
                     : 'Fertigation Tank-Mix Check:'}
@@ -2434,8 +2458,8 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                     key={idx}
                     className={`p-3 rounded-lg border ${
                       c.status === 'incompatible'
-                        ? 'bg-rose-50 border-rose-200 text-rose-900'
-                        : 'bg-amber-50 border-amber-200 text-amber-900'
+                        ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/70 text-rose-900 dark:text-rose-200'
+                        : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-200'
                     }`}
                   >
                     <div className="font-bold">
@@ -2450,7 +2474,7 @@ export const NutritionAnalysisView: React.FC<NutritionAnalysisViewProps> = ({
                 ))}
               </div>
             ) : (
-              <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900">
+              <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200">
                 ✓{' '}
                 {isAllMode
                   ? loc === 'uk'

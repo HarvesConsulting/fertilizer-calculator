@@ -588,6 +588,12 @@ export const FERTIGATION_CULTURES: Record<string, string> = {
 };
 
 export const SIMPLE_FERTILIZERS: Record<string, SimpleFertilizer[]> = {
+    'N': [
+        { label: { uk: 'Аміачна селітра', en: 'Ammonium nitrate', es: 'Nitrato de amonio', pt: 'Nitrato de amônio', fr: 'Nitrate d\'ammonium', kk: 'Аммиак селитрасы', sw: 'Nitrati ya Amonia' }, value: 34.4 },
+        { label: { uk: 'Карбамід (сечовина)', en: 'Urea', es: 'Urea', pt: 'Ureia', fr: 'Urée', kk: 'Карбамид', sw: 'Urea' }, value: 46 },
+        { label: { uk: 'КАС-32', en: 'UAN-32', es: 'UAN-32', pt: 'UAN-32', fr: 'UAN-32', kk: 'КАС-32', sw: 'UAN-32' }, value: 32 },
+        { label: { uk: 'Сульфат амонію', en: 'Ammonium sulfate', es: 'Sulfato de amonio', pt: 'Sulfato de amônio', fr: 'Sulfate d\'ammonium', kk: 'Аммоний сульфаты', sw: 'Sulfate ya Amonia' }, value: 21 },
+    ],
     'P2O5': [
         { label: { uk: 'Суперфосфат', en: 'Superphosphate', es: 'Superfosfato', pt: 'Superfosfato', fr: 'Superphosphate', kk: 'Суперфосфат', sw: 'Superfosfati' }, value: 19 },
         { label: { uk: 'Подвійний суперфосфат', en: 'Double superphosphate', es: 'Double superphosphate', pt: 'Superfosfato duplo', fr: 'Superphosphate double', kk: 'Қос суперфосфат', sw: 'Superfosfati maradufu' }, value: 46 },

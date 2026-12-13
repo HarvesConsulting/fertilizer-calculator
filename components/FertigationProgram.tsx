@@ -959,7 +959,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             key: 'nitrogen' as const,
             element: 'N' as const,
             elementLabel: 'N',
-            color: 'text-indigo-700',
+            color: 'text-indigo-700 dark:text-indigo-400',
             remaining: remFert.N,
             physRate: nRatePhys,
             inputValue: manualMode ? (effectiveFertRates.nitrogen ?? '') : (nRatePhys ? Math.round(nRatePhys * 10) / 10 : ''),
@@ -979,7 +979,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             key: 'phosphorus' as const,
             element: 'P2O5' as const,
             elementLabel: 'P₂O₅',
-            color: 'text-amber-700',
+            color: 'text-amber-700 dark:text-amber-400',
             remaining: remFert.P2O5,
             physRate: pRatePhys,
             inputValue: manualMode ? (effectiveFertRates.phosphorus ?? '') : (pRatePhys ? Math.round(pRatePhys * 10) / 10 : ''),
@@ -991,7 +991,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             key: 'potassium' as const,
             element: 'K2O' as const,
             elementLabel: 'K₂O',
-            color: 'text-purple-700',
+            color: 'text-purple-700 dark:text-purple-400',
             remaining: remFert.K2O,
             physRate: kRatePhys,
             inputValue: manualMode ? (effectiveFertRates.potassium ?? '') : (kRatePhys ? Math.round(kRatePhys * 10) / 10 : ''),
@@ -1003,7 +1003,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             key: 'calcium' as const,
             element: 'CaO' as const,
             elementLabel: 'CaO',
-            color: 'text-sky-700',
+            color: 'text-sky-700 dark:text-sky-400',
             remaining: remFert.CaO,
             physRate: caRatePhys,
             inputValue: manualMode ? (effectiveFertRates.calcium ?? '') : (caRatePhys ? Math.round(caRatePhys * 10) / 10 : ''),
@@ -1015,7 +1015,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             key: 'magnesium' as const,
             element: 'MgO' as const,
             elementLabel: 'MgO',
-            color: 'text-teal-700',
+            color: 'text-teal-700 dark:text-teal-400',
             remaining: remFert.MgO,
             physRate: mgRatePhys,
             inputValue: manualMode ? (effectiveFertRates.magnesium ?? '') : (mgRatePhys ? Math.round(mgRatePhys * 10) / 10 : ''),
@@ -1208,14 +1208,14 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                 <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
-                            <h3 className="text-lg font-bold text-slate-900">
+                            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                                 {loc === 'uk'
                                     ? 'Стартове (весняне) внесення'
                                     : loc === 'es'
                                       ? 'Fertilizante de arranque'
                                       : 'Starter (Spring) Application'}
                             </h3>
-                            <p className="text-xs text-slate-500 mt-0.5">
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                 {loc === 'uk'
                                     ? 'Оберіть стартове добриво — норма розрахується автоматично за потребою K₂O з можливістю зміни вручну (кг/га).'
                                     : 'Select a starter fertilizer — the rate auto-calculates by K₂O target with manual override (kg/ha).'}
@@ -1225,7 +1225,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                             <button
                                 type="button"
                                 onClick={handleClearStarter}
-                                className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-rose-700 hover:bg-rose-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                className="px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-slate-200 dark:border-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
                             >
                                 {loc === 'uk' ? 'Очистити етап' : 'Clear stage'}
                             </button>
@@ -1234,29 +1234,29 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
 
                     {/* Compact inline remaining need before starter */}
                     {remainingBeforeStarter && (
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs tabular-nums">
-                            <span className="font-semibold text-slate-600">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 text-xs tabular-nums">
+                            <span className="font-semibold text-slate-600 dark:text-slate-300">
                                 {loc === 'uk' ? 'Непокритий залишок перед стартовим (д.р.):' : 'Uncovered before starter (a.i.):'}
                             </span>
-                            <span>N: <strong className="text-slate-900">{formatNum(remainingBeforeStarter.N)}</strong></span>
-                            <span>P₂O₅: <strong className="text-slate-900">{formatNum(remainingBeforeStarter.P2O5)}</strong></span>
-                            <span>K₂O: <strong className="text-slate-900">{formatNum(remainingBeforeStarter.K2O)}</strong></span>
-                            <span>CaO: <strong className="text-slate-900">{formatNum(remainingBeforeStarter.CaO)}</strong></span>
-                            <span>MgO: <strong className="text-slate-900">{formatNum(remainingBeforeStarter.MgO)}</strong></span>
+                            <span>N: <strong className="text-slate-900 dark:text-slate-100">{formatNum(remainingBeforeStarter.N)}</strong></span>
+                            <span>P₂O₅: <strong className="text-slate-900 dark:text-slate-100">{formatNum(remainingBeforeStarter.P2O5)}</strong></span>
+                            <span>K₂O: <strong className="text-slate-900 dark:text-slate-100">{formatNum(remainingBeforeStarter.K2O)}</strong></span>
+                            <span>CaO: <strong className="text-slate-900 dark:text-slate-100">{formatNum(remainingBeforeStarter.CaO)}</strong></span>
+                            <span>MgO: <strong className="text-slate-900 dark:text-slate-100">{formatNum(remainingBeforeStarter.MgO)}</strong></span>
                         </div>
                     )}
 
-                    <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-                        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-slate-50/70 border-b border-slate-200">
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+                        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-slate-50/70 dark:bg-slate-800/45 border-b border-slate-200 dark:border-slate-800">
                             <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
                                 <input
                                     type="checkbox"
                                     checked={springFertilizer.enabled}
                                     onChange={(e) => handleStarterFieldChange('enabled', e.target.checked)}
                                     disabled={readOnly}
-                                    className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                    className="h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 focus:ring-emerald-500"
                                 />
-                                <span className="text-sm font-bold text-slate-900">
+                                <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
                                     {loc === 'uk'
                                         ? 'Застосувати стартове добриво'
                                         : loc === 'es'
@@ -1269,8 +1269,8 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                     <span
                                         className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-semibold ${
                                             isChlorideFertilizer(matchedStarterCatalog)
-                                                ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70'
+                                                : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/70'
                                         }`}
                                     >
                                         {isChlorideFertilizer(matchedStarterCatalog)
@@ -1283,7 +1283,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                     </span>
                                 )}
                                 {springFertilizer.enabled && starterRateNum > 0 && (
-                                    <span className="text-xs font-semibold text-emerald-700 tabular-nums">
+                                    <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
                                         {formatNum(starterRateNum, 0)} кг/га · {formatNum(starterRateNum * fieldArea, 0)} кг на поле
                                     </span>
                                 )}
@@ -1298,7 +1298,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                             <select
                                                 value={matchedStarterCatalog?.id || ''}
                                                 onChange={(e) => handleSelectStarterFromCatalog(e.target.value)}
-                                                className="flex-1 min-w-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                                className="flex-1 min-w-0 px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                                             >
                                                 <option value="">
                                                     {loc === 'uk'
@@ -1329,7 +1329,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                     setAddStarterModalReason(undefined);
                                                     setIsAddStarterModalOpen(true);
                                                 }}
-                                                className="px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                                className="px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/70 rounded-lg transition-colors whitespace-nowrap shrink-0"
                                             >
                                                 + {loc === 'uk' ? 'В базу' : 'Add'}
                                             </button>
@@ -1346,7 +1346,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                     key={p.id}
                                                     type="button"
                                                     onClick={() => applyStarterPreset(p)}
-                                                    className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0 tabular-nums"
+                                                    className="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0 tabular-nums"
                                                 >
                                                     {p.label}
                                                 </button>
@@ -1357,9 +1357,9 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
 
                                 {/* Starter K2O compensation control */}
                                 {!starterOnly && (
-                                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs tabular-nums">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 text-xs tabular-nums">
                                         <div className="flex flex-wrap items-center gap-2">
-                                            <span className="font-semibold text-slate-700">
+                                            <span className="font-semibold text-slate-700 dark:text-slate-200">
                                                 {loc === 'uk'
                                                     ? 'Компенсація K₂O з фертигації:'
                                                     : 'Fertigation K₂O compensation:'}
@@ -1379,9 +1379,9 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                         );
                                                         handleStarterFieldChange('kCompensation', num);
                                                     }}
-                                                    className="w-16 px-2 py-1 text-xs font-bold text-right bg-white border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100"
+                                                    className="w-16 px-2 py-1 text-xs font-bold text-right bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100 dark:disabled:bg-slate-800/60"
                                                 />
-                                                <span className="text-slate-500 font-semibold">%</span>
+                                                <span className="text-slate-500 dark:text-slate-400 font-semibold">%</span>
                                             </div>
                                             {!readOnly && (
                                                 <div className="inline-flex items-center gap-1">
@@ -1393,7 +1393,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                             className={`px-2 py-0.5 text-[11px] font-semibold rounded transition-colors ${
                                                                 (springFertilizer.kCompensation ?? 50) === pct
                                                                     ? 'bg-emerald-600 text-white'
-                                                                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                                                                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
                                                             }`}
                                                         >
                                                             {pct}%
@@ -1402,13 +1402,13 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                 </div>
                                             )}
                                         </div>
-                                        <div className="text-slate-600">
+                                        <div className="text-slate-600 dark:text-slate-300">
                                             {loc === 'uk' ? 'Ціль K₂O:' : 'Target K₂O:'}{' '}
-                                            <strong className="text-slate-900">
+                                            <strong className="text-slate-900 dark:text-slate-100">
                                                 {formatNum(starterAutoResult.targetK2O)} кг/га
                                             </strong>
                                             {starterAutoResult.carryoverK2O > 0 && (
-                                                <span className="text-slate-500">
+                                                <span className="text-slate-500 dark:text-slate-400">
                                                     {' '}
                                                     ({loc === 'uk' ? 'у т.ч. з осн.:' : 'incl. basic:'}{' '}
                                                     {formatNum(starterAutoResult.carryoverK2O)})
@@ -1430,7 +1430,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                         ] as const
                                     ).map(([field, label]) => (
                                         <div key={field}>
-                                            <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                                            <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
                                                 {label}
                                             </label>
                                             <input
@@ -1442,22 +1442,22 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                 onChange={(e) => handleStarterFieldChange(field, e.target.value)}
                                                 disabled={readOnly}
                                                 placeholder="0"
-                                                className="w-full px-2.5 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50"
+                                                className="w-full px-2.5 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50 dark:disabled:bg-slate-800/40"
                                             />
                                         </div>
                                     ))}
                                 </div>
 
                                 {/* Starter Rate Slider Row */}
-                                <div className="p-3 rounded-lg bg-emerald-50/40 border border-emerald-200/80 space-y-1.5">
+                                <div className="p-3 rounded-lg bg-emerald-50/40 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/70 space-y-1.5">
                                     <div className="flex items-center justify-between gap-2">
-                                        <label className="text-xs font-bold text-emerald-800">
+                                        <label className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
                                             {loc === 'uk' ? 'Норма стартового добрива (кг/га)' : 'Starter fertilizer rate (kg/ha)'}
                                         </label>
                                         {autoStarterRate !== null && autoStarterRate > 0 && (
-                                            <span className="text-[11px] text-slate-500 tabular-nums">
+                                            <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                                                 {loc === 'uk' ? 'Авторозрахунок:' : 'Auto:'}{' '}
-                                                <strong className="text-slate-700">{autoStarterRate} кг/га</strong>
+                                                <strong className="text-slate-700 dark:text-slate-200">{autoStarterRate} кг/га</strong>
                                             </span>
                                         )}
                                     </div>
@@ -1484,7 +1484,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                 <button
                                                     type="button"
                                                     onClick={handleResetStarterAutoRate}
-                                                    className="px-2.5 py-1.5 text-xs font-semibold text-emerald-800 bg-white hover:bg-emerald-100 border border-emerald-300 rounded-lg transition-colors whitespace-nowrap tabular-nums"
+                                                    className="px-2.5 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-white dark:bg-slate-900 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-300 dark:border-emerald-700/80 rounded-lg transition-colors whitespace-nowrap tabular-nums"
                                                     title={loc === 'uk' ? 'Повернути автоматичну норму' : 'Reset to auto rate'}
                                                 >
                                                     ↺ {loc === 'uk' ? 'Авто' : 'Auto'} ({autoStarterRate})
@@ -1495,7 +1495,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                 </div>
 
                                 {starterAutoResult.missingKInStarter && (
-                                    <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                                    <div className="px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-xs text-amber-900 dark:text-amber-200">
                                         {loc === 'uk'
                                             ? 'У вибраному стартовому добриві 0% K₂O — непокритий дефіцит калію буде перенесено на фертигацію.'
                                             : 'Selected starter has 0% K₂O — uncovered potassium deficit will transfer to fertigation.'}
@@ -1503,7 +1503,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                 )}
 
                                 {!readOnly && hasNonZeroStarterFormula && !matchedStarterCatalog && (
-                                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-xs text-amber-900 dark:text-amber-200">
                                         <span>
                                             {loc === 'uk'
                                                 ? 'Введеної формули немає в базі добрив — додайте її для обліку цін та складу.'
@@ -1519,7 +1519,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                 );
                                                 setIsAddStarterModalOpen(true);
                                             }}
-                                            className="px-2.5 py-1 text-xs font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+                                            className="px-2.5 py-1 text-xs font-semibold text-amber-900 dark:text-amber-200 bg-amber-100 dark:bg-amber-900/45 hover:bg-amber-200 dark:hover:bg-amber-800/60 rounded-md transition-colors whitespace-nowrap shrink-0"
                                         >
                                             + {loc === 'uk' ? 'Додати в базу' : 'Add to DB'}
                                         </button>
@@ -1527,25 +1527,25 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                 )}
 
                                 {/* Supplied summary */}
-                                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 text-xs tabular-nums text-slate-600">
+                                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800/80 text-xs tabular-nums text-slate-600 dark:text-slate-300">
                                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                                        <span className="font-bold text-slate-800">
+                                        <span className="font-bold text-slate-800 dark:text-slate-100">
                                             {loc === 'uk' ? 'Вносить стартове (д.р., кг/га):' : 'Starter supplies (a.i., kg/ha):'}
                                         </span>
-                                        <span>N: <strong className="text-slate-900">{formatNum(starterSupplied.N)}</strong></span>
-                                        <span>P₂O₅: <strong className="text-slate-900">{formatNum(starterSupplied.P2O5)}</strong></span>
-                                        <span>K₂O: <strong className="text-slate-900">{formatNum(starterSupplied.K2O)}</strong></span>
-                                        <span>CaO: <strong className="text-slate-900">{formatNum(starterSupplied.CaO)}</strong></span>
-                                        <span>MgO: <strong className="text-slate-900">{formatNum(starterSupplied.MgO)}</strong></span>
+                                        <span>N: <strong className="text-slate-900 dark:text-slate-100">{formatNum(starterSupplied.N)}</strong></span>
+                                        <span>P₂O₅: <strong className="text-slate-900 dark:text-slate-100">{formatNum(starterSupplied.P2O5)}</strong></span>
+                                        <span>K₂O: <strong className="text-slate-900 dark:text-slate-100">{formatNum(starterSupplied.K2O)}</strong></span>
+                                        <span>CaO: <strong className="text-slate-900 dark:text-slate-100">{formatNum(starterSupplied.CaO)}</strong></span>
+                                        <span>MgO: <strong className="text-slate-900 dark:text-slate-100">{formatNum(starterSupplied.MgO)}</strong></span>
                                     </div>
-                                    <span className="font-semibold text-slate-700">
+                                    <span className="font-semibold text-slate-700 dark:text-slate-200">
                                         {loc === 'uk' ? 'На поле:' : 'Field total:'}{' '}
-                                        <strong className="text-slate-900">{formatNum(starterRateNum * fieldArea, 0)} кг</strong>
+                                        <strong className="text-slate-900 dark:text-slate-100">{formatNum(starterRateNum * fieldArea, 0)} кг</strong>
                                     </span>
                                 </div>
                             </div>
                         ) : (
-                            <div className="px-4 py-6 text-center text-xs text-slate-500">
+                            <div className="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
                                 {loc === 'uk'
                                     ? 'Стартове внесення вимкнено. Поставте галочку вище, якщо плануєте вносити стартове добриво.'
                                     : 'Starter application is disabled. Enable the checkbox above to configure a starter fertilizer.'}
@@ -1556,7 +1556,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             )}
 
             {showStarterSection && showFertigationSection && (
-                <hr className="border-slate-200" />
+                <hr className="border-slate-200 dark:border-slate-800" />
             )}
 
             {/* ==================== STAGE 3: FERTIGATION / TOPDRESSING ==================== */}
@@ -1564,7 +1564,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                 <div className="space-y-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
-                            <h3 className="text-lg font-bold text-slate-900">
+                            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                                 {isNonIrrigated
                                     ? loc === 'uk'
                                         ? 'Підживлення (без поливу)'
@@ -1577,7 +1577,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                         ? 'Programa de fertirrigación'
                                         : 'Fertigation Program'}
                             </h3>
-                            <p className="text-xs text-slate-500 mt-0.5">
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                 {isNonIrrigated
                                     ? loc === 'uk'
                                         ? 'Оберіть добрива для підживлення з бази даних (аміачна селітра, карбамід, нітрат кальцію, КАС-32 та інші) та вкажіть норми внесення вручну.'
@@ -1595,7 +1595,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                 <button
                                     type="button"
                                     onClick={clearFertRates}
-                                    className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-rose-700 hover:bg-rose-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                    className="px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-slate-200 dark:border-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
                                 >
                                     {loc === 'uk' ? 'Очистити етап' : 'Clear stage'}
                                 </button>
@@ -1605,7 +1605,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                 <button
                                     type="button"
                                     onClick={() => setIsCompatibilityModalOpen(true)}
-                                    className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                    className="px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
                                 >
                                     {t('compatibilityTableButton', lang)}
                                 </button>
@@ -1613,7 +1613,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                     <button
                                         type="button"
                                         onClick={onOpenSettings}
-                                        className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                        className="px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-lg transition-colors whitespace-nowrap shrink-0"
                                     >
                                         {loc === 'uk' ? 'Засвоєння з ґрунту' : 'Soil uptake'}
                                     </button>
@@ -1624,7 +1624,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                         <button
                                             type="button"
                                             onClick={clearFertRates}
-                                            className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-rose-700 hover:bg-rose-50 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                                            className="px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-slate-200 dark:border-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
                                         >
                                             {loc === 'uk' ? 'Очистити етап' : 'Clear stage'}
                                         </button>
@@ -1637,8 +1637,8 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                         /* Non-irrigated Manual Topdressing Workbench */
                         <div className="space-y-4">
                             {/* Remaining Nutrient Reference Bar */}
-                            <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                                <span className="text-xs font-semibold text-amber-900">
+                            <div className="rounded-xl border border-amber-200/80 dark:border-amber-800/70 bg-amber-50/40 dark:bg-amber-950/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                                <span className="text-xs font-semibold text-amber-900 dark:text-amber-200">
                                     {loc === 'uk'
                                         ? 'Залишкова потреба до підживлення (кг/га д.р.):'
                                         : 'Remaining nutrient need for topdressing (kg/ha a.i.):'}
@@ -1653,11 +1653,11 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                             { label: 'MgO', rem: remFert.MgO, sup: fertSupplied.MgO },
                                         ] as const
                                     ).map((el) => (
-                                        <span key={el.label} className="inline-flex items-center gap-1 text-slate-700">
-                                            <strong className="text-slate-900">{el.label}:</strong>
+                                        <span key={el.label} className="inline-flex items-center gap-1 text-slate-700 dark:text-slate-200">
+                                            <strong className="text-slate-900 dark:text-slate-100">{el.label}:</strong>
                                             <span>{formatNum(el.rem)}</span>
                                             {el.sup > 0.05 && (
-                                                <span className="text-emerald-700 font-semibold">
+                                                <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
                                                     (+{formatNum(el.sup)})
                                                 </span>
                                             )}
@@ -1668,9 +1668,9 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
 
                             {/* Quick Add & Database Selector */}
                             {!readOnly && (
-                                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
+                                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/45 p-4 space-y-3">
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <span className="text-xs font-semibold text-slate-600 mr-1">
+                                        <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 mr-1">
                                             {loc === 'uk' ? 'Швидко додати:' : 'Quick add:'}
                                         </span>
                                         {featuredTopdressingCatalog.map((item) => (
@@ -1678,19 +1678,19 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                 key={item.id}
                                                 type="button"
                                                 onClick={() => addTopdressingItemFromCatalog(item.id)}
-                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white border border-slate-300 hover:border-emerald-500 hover:bg-emerald-50 text-slate-800 hover:text-emerald-800 rounded-lg transition-colors cursor-pointer"
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 text-slate-800 dark:text-slate-100 hover:text-emerald-800 dark:hover:text-emerald-300 rounded-lg transition-colors cursor-pointer"
                                             >
-                                                <span className="text-emerald-600 font-bold">+</span>
+                                                <span className="text-emerald-600 dark:text-emerald-400 font-bold">+</span>
                                                 <span>{item.name}</span>
-                                                <span className="text-[11px] font-normal text-slate-500">
+                                                <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
                                                     ({formatCatalogShortComposition(item.composition)})
                                                 </span>
                                             </button>
                                         ))}
                                     </div>
 
-                                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2 border-t border-slate-200/80">
-                                        <label className="text-xs font-semibold text-slate-600 whitespace-nowrap">
+                                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800">
+                                        <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
                                             {loc === 'uk'
                                                 ? 'Або оберіть будь-яке добриво з бази:'
                                                 : 'Or choose any fertilizer from database:'}
@@ -1702,7 +1702,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                     addTopdressingItemFromCatalog(e.target.value);
                                                 }
                                             }}
-                                            className="w-full sm:max-w-md px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                            className="w-full sm:max-w-md px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                                         >
                                             <option value="">
                                                 {loc === 'uk'
@@ -1721,11 +1721,11 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
 
                             {/* Selected Topdressing Fertilizers Table */}
                             {topdressingItems.length > 0 ? (
-                                <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
                                     <div className="overflow-x-auto">
                                         <table className="w-full text-sm text-left border-collapse">
                                             <thead>
-                                                <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                                                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                                                     <th className="py-2.5 px-4">
                                                         {loc === 'uk' ? 'Добриво для підживлення' : 'Topdressing Fertilizer'}
                                                     </th>
@@ -1741,7 +1741,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                     {!readOnly && <th className="py-2.5 px-3 w-10"></th>}
                                                 </tr>
                                             </thead>
-                                            <tbody className="divide-y divide-slate-100 tabular-nums">
+                                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 tabular-nums">
                                                 {topdressingItems.map((row) => {
                                                     const rate = Math.max(0, Number(row.rateKgPerHa ?? 0) || 0);
                                                     const c = row.composition;
@@ -1754,14 +1754,14 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                     ].filter(Boolean);
 
                                                     return (
-                                                        <tr key={row.id} className="hover:bg-slate-50/60">
+                                                        <tr key={row.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/70">
                                                             <td className="py-3 px-4 min-w-[220px]">
                                                                 {readOnly ? (
                                                                     <div>
-                                                                        <div className="font-semibold text-slate-900">
+                                                                        <div className="font-semibold text-slate-900 dark:text-slate-100">
                                                                             {row.fertilizerName}
                                                                         </div>
-                                                                        <div className="text-[11px] text-slate-500 mt-0.5">
+                                                                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                                                                             {formatCatalogShortComposition(c)}
                                                                         </div>
                                                                     </div>
@@ -1781,7 +1781,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                                     e.target.value
                                                                                 )
                                                                             }
-                                                                            className="w-full px-2.5 py-1.5 text-sm font-medium bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                                                            className="w-full px-2.5 py-1.5 text-sm font-medium bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                                                                         >
                                                                             {!topdressingCatalogOptions.some(
                                                                                 (opt) => opt.id === row.catalogId
@@ -1796,7 +1796,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                                 </option>
                                                                             ))}
                                                                         </select>
-                                                                        <div className="text-[11px] text-slate-500 mt-1">
+                                                                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                                                                             {formatCatalogShortComposition(c)}
                                                                         </div>
                                                                     </div>
@@ -1820,16 +1820,16 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                     ariaLabel={`${row.fertilizerName} ${loc === 'uk' ? 'норма кг/га' : 'rate kg/ha'}`}
                                                                 />
                                                             </td>
-                                                            <td className="py-3 px-3 text-right text-xs text-slate-700 whitespace-nowrap">
+                                                            <td className="py-3 px-3 text-right text-xs text-slate-700 dark:text-slate-200 whitespace-nowrap">
                                                                 {rate > 0 && suppliedParts.length > 0 ? (
-                                                                    <span className="font-semibold text-emerald-800">
+                                                                    <span className="font-semibold text-emerald-800 dark:text-emerald-300">
                                                                         {suppliedParts.join(' · ')}
                                                                     </span>
                                                                 ) : (
                                                                     <span className="text-slate-400">—</span>
                                                                 )}
                                                             </td>
-                                                            <td className="py-3 px-4 text-right font-semibold text-slate-900 whitespace-nowrap">
+                                                            <td className="py-3 px-4 text-right font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                                                                 {rate > 0 ? `${formatNum(rate * fieldArea, 1)} кг` : '—'}
                                                             </td>
                                                             {!readOnly && (
@@ -1838,7 +1838,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                         type="button"
                                                                         onClick={() => removeTopdressingItem(row.id)}
                                                                         title={loc === 'uk' ? 'Видалити' : 'Remove'}
-                                                                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                                                                        className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded-lg transition-colors"
                                                                     >
                                                                         <svg
                                                                             xmlns="http://www.w3.org/2000/svg"
@@ -1861,7 +1861,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                     );
                                                 })}
                                             </tbody>
-                                            <tfoot className="bg-slate-50 border-t border-slate-200 tabular-nums text-xs font-bold text-slate-900">
+                                            <tfoot className="bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 tabular-nums text-xs font-bold text-slate-900 dark:text-slate-100">
                                                 <tr>
                                                     <td className="py-2.5 px-4">
                                                         {loc === 'uk' ? 'Разом за підживлення' : 'Total topdressing'}
@@ -1869,7 +1869,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                     <td className="py-2.5 px-3 text-right whitespace-nowrap">
                                                         {formatNum(topdressingTotalPhysicalKg, 1)} кг/га
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right text-emerald-800 whitespace-nowrap">
+                                                    <td className="py-2.5 px-3 text-right text-emerald-800 dark:text-emerald-300 whitespace-nowrap">
                                                         {[
                                                             fertSupplied.N > 0.05 ? `N ${formatNum(fertSupplied.N)}` : '',
                                                             fertSupplied.P2O5 > 0.05 ? `P₂O₅ ${formatNum(fertSupplied.P2O5)}` : '',
@@ -1883,7 +1883,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                     <td className="py-2.5 px-4 text-right whitespace-nowrap">
                                                         {formatNum(topdressingTotalPhysicalKg * fieldArea, 1)} кг
                                                         {topdressingTotalPhysicalKg * fieldArea >= 1000 && (
-                                                            <span className="text-slate-500 font-medium ml-1">
+                                                            <span className="text-slate-500 dark:text-slate-400 font-medium ml-1">
                                                                 ({formatNum((topdressingTotalPhysicalKg * fieldArea) / 1000, 2)} т)
                                                             </span>
                                                         )}
@@ -1895,7 +1895,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                     </div>
                                 </div>
                             ) : (
-                                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/50 px-4 py-6 text-center text-xs text-slate-500">
+                                <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/45 px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
                                     {loc === 'uk'
                                         ? 'Добрива для підживлення ще не додано. Натисніть швидку кнопку вище (Аміачна селітра, Карбамід, Нітрат кальцію, КАС-32) або оберіть будь-яке добриво з бази даних.'
                                         : 'No topdressing fertilizers added yet. Click a quick-add button above or select any fertilizer from the database.'}
@@ -1905,11 +1905,11 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                     ) : (
                         /* Irrigated Fertigation Manual Dosing Workbench */
                         <>
-                            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
                                 <div className="overflow-x-auto">
                                     <table className="w-full text-sm text-left border-collapse">
                                         <thead>
-                                            <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                                            <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/45 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                                                 <th className="py-2.5 px-4">{loc === 'uk' ? 'Елемент' : 'Element'}</th>
                                                 <th className="py-2.5 px-3 text-right whitespace-nowrap">
                                                     {loc === 'uk' ? 'Залишок до ферт.' : 'Remaining Need'}
@@ -1926,14 +1926,14 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                 </th>
                                             </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-slate-100 tabular-nums">
+                                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 tabular-nums">
                                             {fertRows.map((row) => {
                                                 const postDiff = row.totalActive - row.remaining;
                                                 const isCovered = row.remaining <= 0.5 || postDiff >= -Math.max(5, row.remaining * 0.05);
                                                 return (
                                                     <tr
                                                         key={row.key}
-                                                        className={row.physRate > 0 ? 'bg-emerald-50/20' : 'bg-white'}
+                                                        className={row.physRate > 0 ? 'bg-emerald-50/20 dark:bg-emerald-950/40' : 'bg-white dark:bg-slate-900'}
                                                     >
                                                         <td className="py-3 px-4 font-bold whitespace-nowrap">
                                                             <span className={row.color}>{row.elementLabel}</span>
@@ -1942,8 +1942,8 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                             <span
                                                                 className={`font-semibold ${
                                                                     row.remaining > 0.5 && !isCovered
-                                                                        ? 'text-rose-700'
-                                                                        : 'text-slate-700'
+                                                                        ? 'text-rose-700 dark:text-rose-400'
+                                                                        : 'text-slate-700 dark:text-slate-200'
                                                                 }`}
                                                             >
                                                                 {formatNum(row.remaining)}
@@ -1956,7 +1956,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                     value={nitrogenFertilizer}
                                                                     onChange={(e) => handleNitrogenFertilizerChange(e.target.value)}
                                                                     disabled={readOnly}
-                                                                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50"
+                                                                    className="w-full px-2.5 py-1.5 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50 dark:disabled:bg-slate-800/40"
                                                                 >
                                                                     <option value="">
                                                                         {loc === 'uk'
@@ -1975,7 +1975,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                     value={potassiumFertilizer}
                                                                     onChange={(e) => handlePotassiumFertilizerChange(e.target.value)}
                                                                     disabled={readOnly}
-                                                                    className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50"
+                                                                    className="w-full px-2.5 py-1.5 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50 dark:disabled:bg-slate-800/40"
                                                                 >
                                                                     <option value="">
                                                                         {loc === 'uk'
@@ -1990,17 +1990,17 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                     </option>
                                                                 </select>
                                                             ) : row.key === 'phosphorus' ? (
-                                                                <span className="text-sm font-medium text-slate-800">
+                                                                <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
                                                                     {t('phosphoricAcid', lang)}{' '}
                                                                     <span className="text-xs text-slate-400">(61.6% P₂O₅)</span>
                                                                 </span>
                                                             ) : row.key === 'calcium' ? (
-                                                                <span className="text-sm font-medium text-slate-800">
+                                                                <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
                                                                     {t('calciumNitrate', lang)}{' '}
                                                                     <span className="text-xs text-slate-400">(26.3% CaO · 15.5% N)</span>
                                                                 </span>
                                                             ) : (
-                                                                <span className="text-sm font-medium text-slate-800">
+                                                                <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
                                                                     {t('magnesiumSulfate', lang)}{' '}
                                                                     <span className="text-xs text-slate-400">(16% MgO)</span>
                                                                 </span>
@@ -2068,7 +2068,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                                     onClick={() =>
                                                                                         resetFertRateToAuto(row.key)
                                                                                     }
-                                                                                    className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline whitespace-nowrap tabular-nums"
+                                                                                    className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-200 hover:underline whitespace-nowrap tabular-nums"
                                                                                 >
                                                                                     ↺ {loc === 'uk' ? 'Авто' : 'Auto'} (
                                                                                     {formatNum(suggestedVal)})
@@ -2082,25 +2082,25 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                         <td className="py-3 px-3 text-right whitespace-nowrap">
                                                             {row.totalActive > 0.05 ? (
                                                                 <div>
-                                                                    <span className="font-bold text-emerald-700">
+                                                                    <span className="font-bold text-emerald-700 dark:text-emerald-400">
                                                                         {formatNum(row.totalActive)}
                                                                     </span>
                                                                     <span className="text-xs text-slate-400"> кг/га</span>
                                                                     {row.secondaryNote && (
-                                                                        <div className="text-[11px] text-slate-500">
+                                                                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
                                                                             {row.secondaryNote}
                                                                         </div>
                                                                     )}
                                                                 </div>
                                                             ) : (
-                                                                <span className="text-slate-300">—</span>
+                                                                <span className="text-slate-300 dark:text-slate-600">—</span>
                                                             )}
                                                         </td>
-                                                        <td className="py-3 px-4 text-right whitespace-nowrap font-semibold text-slate-800">
+                                                        <td className="py-3 px-4 text-right whitespace-nowrap font-semibold text-slate-800 dark:text-slate-100">
                                                             {row.physRate > 0 ? (
                                                                 formatNum(row.physRate * fieldArea, 0)
                                                             ) : (
-                                                                <span className="text-slate-300 font-normal">—</span>
+                                                                <span className="text-slate-300 dark:text-slate-600 font-normal">—</span>
                                                             )}
                                                         </td>
                                                     </tr>
@@ -2111,20 +2111,20 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                 </div>
 
                                 {/* Stage Summary Footer */}
-                                <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
-                                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-600">
-                                        <span className="font-bold text-slate-800">
+                                <div className="px-4 py-3 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-600 dark:text-slate-300">
+                                        <span className="font-bold text-slate-800 dark:text-slate-100">
                                             {loc === 'uk' ? 'Разом фертигація (д.р., кг/га):' : 'Fertigation total (a.i., kg/ha):'}
                                         </span>
-                                        <span>N: <strong className="text-slate-900">{formatNum(fertSupplied.N)}</strong></span>
-                                        <span>P₂O₅: <strong className="text-slate-900">{formatNum(fertSupplied.P2O5)}</strong></span>
-                                        <span>K₂O: <strong className="text-slate-900">{formatNum(fertSupplied.K2O)}</strong></span>
-                                        <span>CaO: <strong className="text-slate-900">{formatNum(fertSupplied.CaO)}</strong></span>
-                                        <span>MgO: <strong className="text-slate-900">{formatNum(fertSupplied.MgO)}</strong></span>
+                                        <span>N: <strong className="text-slate-900 dark:text-slate-100">{formatNum(fertSupplied.N)}</strong></span>
+                                        <span>P₂O₅: <strong className="text-slate-900 dark:text-slate-100">{formatNum(fertSupplied.P2O5)}</strong></span>
+                                        <span>K₂O: <strong className="text-slate-900 dark:text-slate-100">{formatNum(fertSupplied.K2O)}</strong></span>
+                                        <span>CaO: <strong className="text-slate-900 dark:text-slate-100">{formatNum(fertSupplied.CaO)}</strong></span>
+                                        <span>MgO: <strong className="text-slate-900 dark:text-slate-100">{formatNum(fertSupplied.MgO)}</strong></span>
                                     </div>
-                                    <div className="font-semibold text-slate-700">
+                                    <div className="font-semibold text-slate-700 dark:text-slate-200">
                                         {loc === 'uk' ? 'Фіз. вага:' : 'Physical:'}{' '}
-                                        <strong className="text-slate-900">
+                                        <strong className="text-slate-900 dark:text-slate-100">
                                             {formatNum(totalFertPhysicalKgPerHa, 0)} кг/га
                                         </strong>
                                     </div>
@@ -2136,20 +2136,20 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                 <div
                                     className={`rounded-xl border overflow-hidden ${
                                         tankAnalysis.needsTwoTanks
-                                            ? 'border-amber-200 bg-white'
-                                            : 'border-slate-200 bg-white'
+                                            ? 'border-amber-200 dark:border-amber-800/70 bg-white dark:bg-slate-900'
+                                            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
                                     }`}
                                 >
                                     <div
                                         className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2.5 ${
                                             tankAnalysis.needsTwoTanks
-                                                ? 'bg-amber-50/70 border-amber-200/80'
-                                                : 'bg-slate-50/70 border-slate-200'
+                                                ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-200/80 dark:border-amber-800/70'
+                                                : 'bg-slate-50/70 dark:bg-slate-800/45 border-slate-200 dark:border-slate-800'
                                         }`}
                                     >
                                         <div className="min-w-0">
                                             <div className="flex flex-wrap items-center gap-2">
-                                                <h4 className="text-sm font-bold text-slate-900">
+                                                <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                                                     {loc === 'uk'
                                                         ? 'Маточні баки (Бак A / Бак B) та контроль сумісності'
                                                         : loc === 'es'
@@ -2157,13 +2157,13 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                           : 'Stock Tanks (Tank A / Tank B) & Compatibility Guard'}
                                                 </h4>
                                                 {tankAnalysis.needsTwoTanks ? (
-                                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold">
+                                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-400 text-[11px] font-bold">
                                                         {loc === 'uk'
                                                             ? 'Обов’язкове розділення A / B'
                                                             : 'Split Tank A / B required'}
                                                     </span>
                                                 ) : (
-                                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold">
+                                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold">
                                                         ✓{' '}
                                                         {loc === 'uk'
                                                             ? 'Сумісні в одному баку'
@@ -2171,7 +2171,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                     </span>
                                                 )}
                                             </div>
-                                            <p className="text-[11px] text-slate-600 mt-0.5">
+                                            <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
                                                 {tankAnalysis.needsTwoTanks
                                                     ? loc === 'uk'
                                                         ? 'Кальцієві добрива (Бак A) не можна змішувати з фосфатами та сульфатами (Бак B) в одному концентрованому розчині — випадає нерозчинний осад.'
@@ -2185,7 +2185,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                         <button
                                             type="button"
                                             onClick={() => setIsCompatibilityModalOpen(true)}
-                                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                                         >
                                             {loc === 'uk' ? 'Матриця сумісності' : 'Compatibility matrix'}
                                         </button>
@@ -2195,26 +2195,26 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                         {tankAnalysis.needsTwoTanks ? (
                                             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 tabular-nums">
                                                 {/* Tank A */}
-                                                <div className="rounded-xl border border-sky-200 bg-sky-50/40 p-3.5">
-                                                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-sky-200/70">
+                                                <div className="rounded-xl border border-sky-200 dark:border-sky-800/70 bg-sky-50/40 dark:bg-sky-950/40 p-3.5">
+                                                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-sky-200/70 dark:border-sky-800/70">
                                                         <div className="flex items-center gap-2">
                                                             <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-sky-600 text-white text-xs font-extrabold">
                                                                 A
                                                             </span>
                                                             <div>
-                                                                <div className="text-xs font-bold text-slate-900">
+                                                                <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
                                                                     {loc === 'uk'
                                                                         ? 'Бак A · Кальцієво-нітратний'
                                                                         : 'Tank A · Calcium & Nitrates'}
                                                                 </div>
-                                                                <div className="text-[10px] text-slate-500">
+                                                                <div className="text-[10px] text-slate-500 dark:text-slate-400">
                                                                     {loc === 'uk'
                                                                         ? 'Без фосфатів та сульфатів'
                                                                         : 'No phosphates or sulfates'}
                                                                 </div>
                                                             </div>
                                                         </div>
-                                                        <span className="text-xs font-bold text-sky-800">
+                                                        <span className="text-xs font-bold text-sky-800 dark:text-sky-300">
                                                             {formatNum(
                                                                 tankAnalysis.tankA.reduce(
                                                                     (s, i) => s + i.rateKgPerHa,
@@ -2231,13 +2231,13 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                 key={item.id}
                                                                 className="flex items-center justify-between gap-2 text-xs"
                                                             >
-                                                                <span className="text-slate-800 font-medium truncate">
+                                                                <span className="text-slate-800 dark:text-slate-100 font-medium truncate">
                                                                     {item.name}{' '}
                                                                     <span className="text-slate-400">
                                                                         ({item.shortFormula})
                                                                     </span>
                                                                 </span>
-                                                                <span className="font-semibold text-slate-900 whitespace-nowrap">
+                                                                <span className="font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                                                                     {formatNum(item.rateKgPerHa)} кг/га
                                                                     <span className="text-slate-400 font-normal">
                                                                         {' '}
@@ -2250,26 +2250,26 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                 </div>
 
                                                 {/* Tank B */}
-                                                <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-3.5">
-                                                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-amber-200/70">
+                                                <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/40 dark:bg-amber-950/40 p-3.5">
+                                                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-amber-200/70 dark:border-amber-800/70">
                                                         <div className="flex items-center gap-2">
                                                             <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-amber-600 text-white text-xs font-extrabold">
                                                                 B
                                                             </span>
                                                             <div>
-                                                                <div className="text-xs font-bold text-slate-900">
+                                                                <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
                                                                     {loc === 'uk'
                                                                         ? 'Бак B · Фосфати + Сульфати'
                                                                         : 'Tank B · Phosphates + Sulfates'}
                                                                 </div>
-                                                                <div className="text-[10px] text-slate-500">
+                                                                <div className="text-[10px] text-slate-500 dark:text-slate-400">
                                                                     {loc === 'uk'
                                                                         ? 'Кислотний / сульфатний концентрат'
                                                                         : 'Acid / sulfate concentrate'}
                                                                 </div>
                                                             </div>
                                                         </div>
-                                                        <span className="text-xs font-bold text-amber-800">
+                                                        <span className="text-xs font-bold text-amber-800 dark:text-amber-300">
                                                             {formatNum(
                                                                 tankAnalysis.tankB.reduce(
                                                                     (s, i) => s + i.rateKgPerHa,
@@ -2286,13 +2286,13 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                 key={item.id}
                                                                 className="flex items-center justify-between gap-2 text-xs"
                                                             >
-                                                                <span className="text-slate-800 font-medium truncate">
+                                                                <span className="text-slate-800 dark:text-slate-100 font-medium truncate">
                                                                     {item.name}{' '}
                                                                     <span className="text-slate-400">
                                                                         ({item.shortFormula})
                                                                     </span>
                                                                 </span>
-                                                                <span className="font-semibold text-slate-900 whitespace-nowrap">
+                                                                <span className="font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                                                                     {formatNum(item.rateKgPerHa)} кг/га
                                                                     <span className="text-slate-400 font-normal">
                                                                         {' '}
@@ -2305,16 +2305,16 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                 </div>
                                             </div>
                                         ) : (
-                                            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700 tabular-nums">
+                                            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700 dark:text-slate-200 tabular-nums">
                                                 {tankAnalysis.activeItems.map((item) => (
                                                     <span
                                                         key={item.id}
-                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200"
+                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800"
                                                     >
-                                                        <span className="font-semibold text-slate-900">
+                                                        <span className="font-semibold text-slate-900 dark:text-slate-100">
                                                             {item.shortFormula}
                                                         </span>
-                                                        <span className="text-slate-500">
+                                                        <span className="text-slate-500 dark:text-slate-400">
                                                             {formatNum(item.rateKgPerHa)} кг/га
                                                         </span>
                                                     </span>
@@ -2324,19 +2324,19 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
 
                                         {/* Explicit Precipitation Warnings */}
                                         {tankAnalysis.incompatiblePairs.length > 0 && (
-                                            <div className="rounded-lg bg-rose-50/70 border border-rose-200 px-3.5 py-2.5 space-y-1">
-                                                <div className="text-[11px] font-bold uppercase tracking-wider text-rose-800">
+                                            <div className="rounded-lg bg-rose-50/70 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 px-3.5 py-2.5 space-y-1">
+                                                <div className="text-[11px] font-bold uppercase tracking-wider text-rose-800 dark:text-rose-300">
                                                     {loc === 'uk'
                                                         ? `Виявлено несумісні пари (${tankAnalysis.incompatiblePairs.length}) — не змішувати в одному баку:`
                                                         : `Incompatible pairs detected (${tankAnalysis.incompatiblePairs.length}) — do not mix:`}
                                                 </div>
-                                                <ul className="space-y-1 text-xs text-rose-900">
+                                                <ul className="space-y-1 text-xs text-rose-900 dark:text-rose-200">
                                                     {tankAnalysis.incompatiblePairs.map((pair, idx) => (
                                                         <li key={idx}>
                                                             <strong>
                                                                 {pair.aName} × {pair.bName}:
                                                             </strong>{' '}
-                                                            <span className="text-rose-800">{pair.reason}</span>
+                                                            <span className="text-rose-800 dark:text-rose-300">{pair.reason}</span>
                                                         </li>
                                                     ))}
                                                 </ul>
@@ -2344,8 +2344,8 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                         )}
 
                                         {tankAnalysis.cautionPairs.length > 0 && (
-                                            <div className="rounded-lg bg-amber-50/70 border border-amber-200 px-3.5 py-2 text-xs text-amber-900 space-y-1">
-                                                <div className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
+                                            <div className="rounded-lg bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 px-3.5 py-2 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+                                                <div className="text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
                                                     {loc === 'uk'
                                                         ? 'Обережно при змішуванні:'
                                                         : 'Mixing caution:'}
@@ -2366,11 +2366,11 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
 
                             {/* Weekly Schedule & Chart */}
                             {fertPlan.weeklyPlan.length > 0 ? (
-                                <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-                                    <div className="px-4 py-3 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+                                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+                                    <div className="px-4 py-3 bg-slate-50/70 dark:bg-slate-800/45 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
                                         <div className="min-w-0">
                                             <div className="flex flex-wrap items-center gap-2">
-                                                <h4 className="text-sm font-bold text-slate-900">
+                                                <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                                                     {loc === 'uk'
                                                         ? 'Тижневий розподіл фертигації (кг/га фіз. ваги)'
                                                         : loc === 'es'
@@ -2378,7 +2378,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                           : 'Weekly Fertigation Schedule (kg/ha physical)'}
                                                 </h4>
                                                 {isCustomWeekly && (
-                                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold">
+                                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold">
                                                         {loc === 'uk'
                                                             ? 'Ручний розподіл'
                                                             : loc === 'es'
@@ -2388,7 +2388,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                 )}
                                             </div>
                                             {canEditWeekly && scheduleTab === 'table' && (
-                                                <p className="text-[11px] text-slate-500 mt-0.5">
+                                                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                                                     {loc === 'uk'
                                                         ? 'Натисніть будь-яку клітинку, щоб скоригувати норму на тиждень — сезонні підсумки та баланс оновляться автоматично.'
                                                         : loc === 'es'
@@ -2404,7 +2404,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                     <button
                                                         type="button"
                                                         onClick={handleAddWeeklyRow}
-                                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70 hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                                                     >
                                                         <span>+</span>
                                                         <span>
@@ -2419,7 +2419,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                         <button
                                                             type="button"
                                                             onClick={handleResetWeeklyToTemplate}
-                                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-400 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                                                         >
                                                             <span>↺</span>
                                                             <span>
@@ -2434,14 +2434,14 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                 </>
                                             )}
 
-                                            <div className="inline-flex items-center p-0.5 bg-slate-200/70 rounded-lg text-xs font-semibold">
+                                            <div className="inline-flex items-center p-0.5 bg-slate-200/70 dark:bg-slate-700 rounded-lg text-xs font-semibold">
                                                 <button
                                                     type="button"
                                                     onClick={() => setScheduleTab('table')}
                                                     className={`px-3 py-1 rounded-md transition-colors cursor-pointer ${
                                                         scheduleTab === 'table'
-                                                            ? 'bg-white text-slate-900 shadow-xs'
-                                                            : 'text-slate-600 hover:text-slate-900'
+                                                            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                                                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                                                     }`}
                                                 >
                                                     {loc === 'uk' ? 'Таблиця' : loc === 'es' ? 'Tabla' : 'Table'}
@@ -2451,8 +2451,8 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                     onClick={() => setScheduleTab('chart')}
                                                     className={`px-3 py-1 rounded-md transition-colors cursor-pointer ${
                                                         scheduleTab === 'chart'
-                                                            ? 'bg-white text-slate-900 shadow-xs'
-                                                            : 'text-slate-600 hover:text-slate-900'
+                                                            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                                                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                                                     }`}
                                                 >
                                                     {loc === 'uk' ? 'Графік' : loc === 'es' ? 'Gráfico' : 'Chart'}
@@ -2465,7 +2465,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                         <div className="overflow-x-auto">
                                             <table className="w-full text-xs text-left border-collapse tabular-nums">
                                                 <thead>
-                                                    <tr className="border-b border-slate-200 bg-slate-50/40 text-slate-500 font-semibold">
+                                                    <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/45 text-slate-500 dark:text-slate-400 font-semibold">
                                                         <th className="py-2.5 px-4 whitespace-nowrap">
                                                             {loc === 'uk' ? 'Тиждень' : loc === 'es' ? 'Semana' : 'Week'}
                                                         </th>
@@ -2477,7 +2477,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                         <th className="py-2.5 px-2.5 text-right">
                                                             <span>{nFertName}</span>
                                                             {tankAnalysis.needsTwoTanks && (
-                                                                <span className="ml-1 inline-flex items-center px-1 rounded bg-sky-100 text-sky-800 text-[10px] font-bold">
+                                                                <span className="ml-1 inline-flex items-center px-1 rounded bg-sky-100 dark:bg-sky-900/45 text-sky-800 dark:text-sky-300 text-[10px] font-bold">
                                                                     A
                                                                 </span>
                                                             )}
@@ -2485,7 +2485,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                         <th className="py-2.5 px-2.5 text-right">
                                                             <span>{t('phosphoricAcid', lang)}</span>
                                                             {tankAnalysis.needsTwoTanks && (
-                                                                <span className="ml-1 inline-flex items-center px-1 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                                                <span className="ml-1 inline-flex items-center px-1 rounded bg-amber-100 dark:bg-amber-900/45 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
                                                                     B
                                                                 </span>
                                                             )}
@@ -2496,8 +2496,8 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                 <span
                                                                     className={`ml-1 inline-flex items-center px-1 rounded text-[10px] font-bold ${
                                                                         keyTankMap.potassium === 'A'
-                                                                            ? 'bg-sky-100 text-sky-800'
-                                                                            : 'bg-amber-100 text-amber-800'
+                                                                            ? 'bg-sky-100 dark:bg-sky-900/45 text-sky-800 dark:text-sky-300'
+                                                                            : 'bg-amber-100 dark:bg-amber-900/45 text-amber-800 dark:text-amber-300'
                                                                     }`}
                                                                 >
                                                                     {keyTankMap.potassium}
@@ -2507,7 +2507,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                         <th className="py-2.5 px-2.5 text-right">
                                                             <span>{t('calciumNitrate', lang)}</span>
                                                             {tankAnalysis.needsTwoTanks && (
-                                                                <span className="ml-1 inline-flex items-center px-1 rounded bg-sky-100 text-sky-800 text-[10px] font-bold">
+                                                                <span className="ml-1 inline-flex items-center px-1 rounded bg-sky-100 dark:bg-sky-900/45 text-sky-800 dark:text-sky-300 text-[10px] font-bold">
                                                                     A
                                                                 </span>
                                                             )}
@@ -2515,7 +2515,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                         <th className="py-2.5 px-3 text-right">
                                                             <span>{t('magnesiumSulfate', lang)}</span>
                                                             {tankAnalysis.needsTwoTanks && (
-                                                                <span className="ml-1 inline-flex items-center px-1 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                                                <span className="ml-1 inline-flex items-center px-1 rounded bg-amber-100 dark:bg-amber-900/45 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
                                                                     B
                                                                 </span>
                                                             )}
@@ -2525,7 +2525,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                         )}
                                                     </tr>
                                                 </thead>
-                                                <tbody className="divide-y divide-slate-100">
+                                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                                                     {fertPlan.weeklyPlan.map((w) => {
                                                         const weeklyCols: {
                                                             key: FertRateKey;
@@ -2574,8 +2574,8 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                             tankAnalysis.needsTwoTanks && weekHasCa && weekHasB;
 
                                                         return (
-                                                            <tr key={w.week} className="hover:bg-slate-50/70 transition-colors">
-                                                                <td className="py-1.5 px-4 font-bold text-slate-800 whitespace-nowrap">
+                                                            <tr key={w.week} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/70 transition-colors">
+                                                                <td className="py-1.5 px-4 font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
                                                                     <div className="inline-flex items-center gap-1.5">
                                                                         <span>
                                                                             {loc === 'uk'
@@ -2591,7 +2591,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                                         ? 'На цьому тижні є кальцій (Бак A) і фосфати/сульфати (Бак B) — подавайте через окремі баки або в різні поливи.'
                                                                                         : 'This week includes both Calcium (Tank A) and Phosphates/Sulfates (Tank B) — inject via separate tanks or separate irrigations.'
                                                                                 }
-                                                                                className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-800 text-[10px] font-extrabold"
+                                                                                className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/80 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold"
                                                                             >
                                                                                 A+B
                                                                             </span>
@@ -2599,7 +2599,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                     </div>
                                                                 </td>
                                                                 {formData.sowingDate && (
-                                                                    <td className="py-1.5 px-3 text-slate-500 whitespace-nowrap">
+                                                                    <td className="py-1.5 px-3 text-slate-500 dark:text-slate-400 whitespace-nowrap">
                                                                         {getWeekDateRange(formData.sowingDate, w.week, lang)}
                                                                     </td>
                                                                 )}
@@ -2617,7 +2617,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                         return (
                                                                             <td
                                                                                 key={col.key}
-                                                                                className={`py-2 ${colIdx === weeklyCols.length - 1 ? 'px-3' : 'px-2.5'} text-right text-slate-800`}
+                                                                                className={`py-2 ${colIdx === weeklyCols.length - 1 ? 'px-3' : 'px-2.5'} text-right text-slate-800 dark:text-slate-100`}
                                                                             >
                                                                                 {col.val > 0.05 ? formatNum(col.val) : '—'}
                                                                             </td>
@@ -2662,10 +2662,10 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                                 }}
                                                                                 className={`w-[4.75rem] text-right tabular-nums px-2 py-1 rounded-lg border text-xs transition-colors focus:outline-none ${
                                                                                     col.disabled
-                                                                                        ? 'border-transparent bg-slate-50/70 text-slate-300 cursor-not-allowed'
+                                                                                        ? 'border-transparent bg-slate-50/70 dark:bg-slate-800/45 text-slate-300 dark:text-slate-600 cursor-not-allowed'
                                                                                         : col.val > 0.05
-                                                                                          ? 'border-slate-200 bg-white font-semibold text-slate-900 hover:border-emerald-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20'
-                                                                                          : 'border-slate-200/70 bg-slate-50/40 text-slate-500 hover:border-slate-300 hover:bg-white focus:border-emerald-500 focus:bg-white focus:text-slate-900 focus:ring-2 focus:ring-emerald-500/20'
+                                                                                          ? 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 font-semibold text-slate-900 dark:text-slate-100 hover:border-emerald-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20'
+                                                                                          : 'border-slate-200/70 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/45 text-slate-500 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-white dark:hover:bg-slate-800 focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-900 focus:text-slate-900 dark:focus:text-slate-100 focus:ring-2 focus:ring-emerald-500/20'
                                                                                 }`}
                                                                             />
                                                                         </td>
@@ -2687,7 +2687,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                                         ? `Видалити тиждень ${w.week}`
                                                                                         : `Remove week ${w.week}`
                                                                                 }
-                                                                                className="w-6 h-6 inline-flex items-center justify-center rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                                                                className="w-6 h-6 inline-flex items-center justify-center rounded-md text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition-colors cursor-pointer"
                                                                             >
                                                                                 ×
                                                                             </button>
@@ -2699,7 +2699,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                     })}
                                                 </tbody>
                                                 <tfoot>
-                                                    <tr className="border-t border-slate-200 bg-slate-50 font-bold text-slate-900">
+                                                    <tr className="border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 font-bold text-slate-900 dark:text-slate-100">
                                                         <td className="py-2.5 px-4" colSpan={formData.sowingDate ? 2 : 1}>
                                                             {loc === 'uk'
                                                                 ? 'Всього (кг/га)'
@@ -2714,7 +2714,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                         <td className="py-2.5 px-3 text-right">{formatNum(mgRatePhys)}</td>
                                                         {canEditWeekly && <td className="pr-3" />}
                                                     </tr>
-                                                    <tr className="border-t border-slate-100 bg-emerald-50/40 text-emerald-800 font-semibold">
+                                                    <tr className="border-t border-slate-100 dark:border-slate-800/80 bg-emerald-50/40 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 font-semibold">
                                                         <td className="py-2 px-4 text-[11px]" colSpan={formData.sowingDate ? 2 : 1}>
                                                             {loc === 'uk'
                                                                 ? `На поле (${formatNum(fieldArea)} га), кг`
@@ -2755,7 +2755,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                     )}
                                 </div>
                             ) : (
-                                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/50 px-4 py-6 text-center text-xs text-slate-500 space-y-3">
+                                <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/45 px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400 space-y-3">
                                     <p>
                                         {!cultureKey
                                             ? loc === 'uk'
