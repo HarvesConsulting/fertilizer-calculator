@@ -321,6 +321,24 @@ export function upsertFarmSoilAnalysis(
     input.sowingDate !== undefined && String(input.sowingDate).trim() !== ''
       ? String(input.sowingDate).trim()
       : matched?.sowingDate || '';
+  const nextSoilType =
+    input.soilType !== undefined ? input.soilType : matched?.soilType;
+  const nextOrganicMatter =
+    input.organicMatter !== undefined && String(input.organicMatter).trim() !== ''
+      ? String(input.organicMatter).trim()
+      : matched?.organicMatter || '';
+  const nextWeatherLocation =
+    input.weatherLocation !== undefined && String(input.weatherLocation).trim() !== ''
+      ? String(input.weatherLocation).trim()
+      : matched?.weatherLocation || '';
+  const nextWeatherLat =
+    input.weatherLat !== undefined && String(input.weatherLat).trim() !== ''
+      ? String(input.weatherLat).trim()
+      : matched?.weatherLat || '';
+  const nextWeatherLon =
+    input.weatherLon !== undefined && String(input.weatherLon).trim() !== ''
+      ? String(input.weatherLon).trim()
+      : matched?.weatherLon || '';
 
   const baseSoilHistory = input.soilHistory ?? matched?.soilHistory;
   const mergedSoilHistory = mergeSoilHistory(baseSoilHistory, {
@@ -354,6 +372,11 @@ export function upsertFarmSoilAnalysis(
     currentCulture: nextCulture,
     hybridName: nextHybrid,
     sowingDate: nextSowingDate,
+    ...(nextSoilType ? { soilType: nextSoilType } : {}),
+    organicMatter: nextOrganicMatter,
+    weatherLocation: nextWeatherLocation,
+    weatherLat: nextWeatherLat,
+    weatherLon: nextWeatherLon,
     nitrogenAnalysis: String(input.nitrogenAnalysis ?? ''),
     phosphorus: String(input.phosphorus ?? ''),
     potassium: String(input.potassium ?? ''),
@@ -411,6 +434,16 @@ export function updateFarmSoilAnalysisById(
     input.hybridName !== undefined ? String(input.hybridName).trim() : found.hybridName || '';
   const nextSowingDate =
     input.sowingDate !== undefined ? String(input.sowingDate).trim() : found.sowingDate || '';
+  const nextSoilType =
+    input.soilType !== undefined ? input.soilType : found.soilType;
+  const nextOrganicMatter =
+    input.organicMatter !== undefined ? String(input.organicMatter).trim() : found.organicMatter || '';
+  const nextWeatherLocation =
+    input.weatherLocation !== undefined ? String(input.weatherLocation).trim() : found.weatherLocation || '';
+  const nextWeatherLat =
+    input.weatherLat !== undefined ? String(input.weatherLat).trim() : found.weatherLat || '';
+  const nextWeatherLon =
+    input.weatherLon !== undefined ? String(input.weatherLon).trim() : found.weatherLon || '';
 
   const soilHistory =
     input.soilHistory !== undefined
@@ -446,6 +479,11 @@ export function updateFarmSoilAnalysisById(
     currentCulture: nextCulture,
     hybridName: nextHybrid,
     sowingDate: nextSowingDate,
+    ...(nextSoilType ? { soilType: nextSoilType } : {}),
+    organicMatter: nextOrganicMatter,
+    weatherLocation: nextWeatherLocation,
+    weatherLat: nextWeatherLat,
+    weatherLon: nextWeatherLon,
     nitrogenAnalysis: String(input.nitrogenAnalysis ?? ''),
     phosphorus: String(input.phosphorus ?? ''),
     potassium: String(input.potassium ?? ''),

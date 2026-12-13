@@ -2,10 +2,12 @@ import { AMENDMENT_EFFECTS } from '../constants';
 import {
     DB_STORAGE_KEYS,
     INITIAL_PRICE_ITEMS,
+    isChlorideFertilizer,
     loadCatalogFromStorage,
     loadFromDbStorage,
 } from '../data/fertilizerDatabases';
 import type {
+    AutoCalculationMode,
     BasicFertilizerSelections,
     CalculationResults,
     ComplexFertilizer,
@@ -161,6 +163,7 @@ export interface StageCostLine {
     catalogId?: string;
     name: string;
     formula?: string;
+    containsChloride?: boolean;
     rateKgPerHa: number;
     pricePerTonUah: number;
     costPerHaUah: number;
@@ -386,6 +389,7 @@ export function estimateSystemCost({
             catalogId,
             name: cat?.name || fallbackName,
             formula: customFormula || formatCompositionFormula(cat?.composition),
+            containsChloride: cat ? isChlorideFertilizer(cat) : undefined,
             rateKgPerHa,
             pricePerTonUah: pInfo.pricePerTonUah,
             costPerHaUah,
@@ -716,6 +720,7 @@ export function optimizeNutritionSystem({
     ratioSettings,
     prioritizeStock = false,
     farmId = DEFAULT_FARM_ID,
+    autoCalcMode,
 }: {
     formData: FormData;
     results: CalculationResults;
@@ -723,7 +728,11 @@ export function optimizeNutritionSystem({
     ratioSettings?: FertigationRatioSettings;
     prioritizeStock?: boolean;
     farmId?: string;
+    autoCalcMode?: AutoCalculationMode;
 }): OptimizedNutritionPlan {
+    const effectiveAutoCalcMode: AutoCalculationMode =
+        autoCalcMode || formData.autoCalcMode || 'optimum';
+    const allowChlorideStarter = effectiveAutoCalcMode === 'budget';
     const catalog = loadCatalogFromStorage();
     const priceMap = buildPriceLookupMap();
     const stockMap = prioritizeStock ? buildStockLookupMap(farmId) : new Map<string, number>();
@@ -1018,7 +1027,8 @@ export function optimizeNutritionSystem({
             item.category === 'complex' &&
             item.id !== 'chicken-manure' &&
             item.composition.k2o > 0 &&
-            (item.composition.n > 0 || item.composition.p2o5 > 0)
+            (item.composition.n > 0 || item.composition.p2o5 > 0) &&
+            (allowChlorideStarter || !isChlorideFertilizer(item))
     );
 
     const evaluateStage3Irrigated = (
@@ -1293,12 +1303,33 @@ export function optimizeNutritionSystem({
                     MgO: Math.max(0, Math.round((remainingBeforeStarter.MgO - stSup.MgO) * 10) / 10),
                 };
 
-                // Also penalize any starter overshoot directly
+                // Penalize any starter macro overshoot directly; secondary CaO/MgO from complex starters has wider tolerance
                 let starterOvershootPenalty = 0;
                 ELEMENTS.forEach((el) => {
                     const over = stSup[el] - remainingBeforeStarter[el];
-                    if (over > 4) starterOvershootPenalty += (over - 4) * 240;
+                    const threshold = el === 'CaO' || el === 'MgO' ? 15 : 4;
+                    const weight = el === 'CaO' || el === 'MgO' ? 80 : 240;
+                    if (over > threshold) starterOvershootPenalty += (over - threshold) * weight;
                 });
+
+                const macroOvershoot = Math.max(
+                    0,
+                    stSup.N - remainingBeforeStarter.N,
+                    stSup.P2O5 - remainingBeforeStarter.P2O5,
+                    stSup.K2O - remainingBeforeStarter.K2O
+                );
+
+                // In 'optimum' mode, value chloride-free root-zone starter establishment
+                // when the crop genuinely needs starter P & K and there is no N/P/K overshoot.
+                const starterEstablishmentCredit =
+                    !allowChlorideStarter &&
+                    !isChlorideFertilizer(cand) &&
+                    macroOvershoot <= 4 &&
+                    remainingBeforeStarter.P2O5 > 8 &&
+                    remainingBeforeStarter.K2O > 15 &&
+                    rate >= 60
+                        ? 3800
+                        : 0;
 
                 if (isNonIrrigated) {
                     const s3 = evaluateStage3NonIrrigated(remAfterStarter);
@@ -1308,7 +1339,12 @@ export function optimizeNutritionSystem({
                         nFert: '',
                         kFert: '',
                         fertRates: { topdressingItems: s3.topdressingItems },
-                        objective: starterCost + s3.costUah + s3.balancePenalty + starterOvershootPenalty,
+                        objective:
+                            starterCost +
+                            s3.costUah +
+                            s3.balancePenalty +
+                            starterOvershootPenalty -
+                            starterEstablishmentCredit,
                     });
                 } else {
                     const s3 = evaluateStage3Irrigated(remAfterStarter);
@@ -1318,7 +1354,12 @@ export function optimizeNutritionSystem({
                         nFert: s3.nFert,
                         kFert: s3.kFert,
                         fertRates: s3.rates,
-                        objective: starterCost + s3.costUah + s3.balancePenalty + starterOvershootPenalty,
+                        objective:
+                            starterCost +
+                            s3.costUah +
+                            s3.balancePenalty +
+                            starterOvershootPenalty -
+                            starterEstablishmentCredit,
                     });
                 }
             });

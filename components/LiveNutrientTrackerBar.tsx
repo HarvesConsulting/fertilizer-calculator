@@ -17,6 +17,7 @@ import {
   DEFAULT_NITROGEN_MINERALIZATION,
   getCultureDisplayName,
 } from '../utils/cropReferenceStorage';
+import { calculateSoilNitrogenMineralization } from '../utils/soilMineralization';
 import { isNonIrrigatedTopdressingCrop } from '../utils/fertigationCalculator';
 import { loadCatalogFromStorage } from '../data/fertilizerDatabases';
 import {
@@ -171,7 +172,8 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
         fertMg = 0;
       } else if (yieldVal !== null && yieldVal > 0) {
         const util = getEffectiveSoilUtilization(ratioSettings);
-        const nMin = params.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION;
+        const baseMin = params.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION;
+        const nMin = calculateSoilNitrogenMineralization(formData, baseMin).nitrogenKgPerHa;
         fertN = Math.round(
           Math.max(0, params.nitrogenFactor * yieldVal - nSoil * 3 * util.N - nMin)
         );

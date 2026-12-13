@@ -134,8 +134,11 @@ const INITIAL_FORM_DATA: FormData = {
     hybridName: '',
     plannedYield: '',
     sowingDate: '',
+    vegetationDays: '',
     fieldArea: '1',
     fieldName: '',
+    soilType: 'sod_podzolic_drained_peat',
+    organicMatter: '6',
     nitrogenAnalysis: '5',
     ph: '7.0',
     phosphorus: '50',
@@ -145,6 +148,7 @@ const INITIAL_FORM_DATA: FormData = {
     cec: '15',
     amendment: '',
     irrigationMode: 'irrigated',
+    autoCalcMode: 'optimum',
 };
 
 interface AgroProject {
@@ -666,6 +670,9 @@ function App() {
             currentCulture: currentFormData.culture || undefined,
             hybridName: currentFormData.hybridName || undefined,
             sowingDate: currentFormData.sowingDate || undefined,
+            weatherLocation: currentFormData.weatherLocation || undefined,
+            weatherLat: currentFormData.weatherLat || undefined,
+            weatherLon: currentFormData.weatherLon || undefined,
         });
         if (cloudUser?.uid && activeFarm) {
             runCloudWrite(pushSoilAnalysisToCloud(cloudUser.uid, activeFarm, item));
@@ -702,6 +709,11 @@ function App() {
             currentCulture: fd.culture,
             hybridName: fd.hybridName,
             sowingDate: fd.sowingDate,
+            soilType: fd.soilType,
+            organicMatter: fd.organicMatter,
+            weatherLocation: fd.weatherLocation,
+            weatherLat: fd.weatherLat,
+            weatherLon: fd.weatherLon,
             nitrogenAnalysis: fd.nitrogenAnalysis,
             phosphorus: fd.phosphorus,
             potassium: fd.potassium,
@@ -732,6 +744,11 @@ function App() {
             ...(passport.currentCulture?.trim() ? { culture: passport.currentCulture.trim() } : {}),
             ...(passport.hybridName?.trim() ? { hybridName: passport.hybridName.trim() } : {}),
             ...(passport.sowingDate?.trim() ? { sowingDate: passport.sowingDate.trim() } : {}),
+            ...(passport.soilType ? { soilType: passport.soilType } : {}),
+            ...(passport.organicMatter !== undefined ? { organicMatter: passport.organicMatter } : {}),
+            ...(passport.weatherLocation?.trim() ? { weatherLocation: passport.weatherLocation.trim() } : {}),
+            ...(passport.weatherLat?.trim() ? { weatherLat: passport.weatherLat.trim() } : {}),
+            ...(passport.weatherLon?.trim() ? { weatherLon: passport.weatherLon.trim() } : {}),
             nitrogenAnalysis: passport.nitrogenAnalysis,
             phosphorus: passport.phosphorus,
             potassium: passport.potassium,
@@ -770,12 +787,12 @@ function App() {
     };
 
     const handleNext = () => {
-        if (currentStep === 1) {
-            if (analysisMode === 'group') {
-                analyses.forEach(item => persistFieldPassportSilently(item));
-            } else {
-                persistFieldPassportSilently(currentFormData);
-            }
+        if (currentStep === 1 && analysisMode === 'group') {
+            analyses.forEach((item, idx) => {
+                if (idx !== activeAnalysisIndex) {
+                    persistFieldPassportSilently(item);
+                }
+            });
         }
         const nextStep = currentStep + 1;
         setCurrentStep(nextStep);
@@ -805,6 +822,7 @@ function App() {
                     calculationType: 'full',
                     ratioSettings,
                     farmId: activeFarmId,
+                    autoCalcMode: currentFormData.autoCalcMode || 'optimum',
                 });
                 setSelectedAmendment(optimized.selectedAmendment);
                 setComplexFertilizer(optimized.complexFertilizer);
@@ -850,6 +868,7 @@ function App() {
                     calculationType: 'full',
                     ratioSettings,
                     farmId: activeFarmId,
+                    autoCalcMode: formItem.autoCalcMode || 'optimum',
                 });
                 return {
                     springFertilizer: optimized.springFertilizer,
@@ -1884,8 +1903,142 @@ function App() {
                 {/* Row 2: Desktop Primary Navigation Bar */}
                 <div className="hidden lg:block border-t border-slate-100 bg-slate-50/50">
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 h-10 flex items-center justify-between gap-4">
-                        <nav className="flex items-center gap-7 h-full">
-                            {navLinks.map(link => {
+                        <nav className="flex items-center gap-5 xl:gap-6 h-full">
+                            {/* Home Link */}
+                            <button
+                                type="button"
+                                onClick={() => navigateTo('landing')}
+                                className={`h-full inline-flex items-center text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                                    mainView === 'landing'
+                                        ? 'border-emerald-600 text-emerald-800'
+                                        : 'border-transparent text-slate-600 hover:text-slate-900'
+                                }`}
+                            >
+                                {t('navHome', language)}
+                            </button>
+
+                            {/* Active Farm Switcher Dropdown (placed right of Home) */}
+                            <div ref={farmMenuRef} className="relative h-full flex items-center shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsFarmMenuOpen(prev => !prev)}
+                                    aria-expanded={isFarmMenuOpen}
+                                    aria-haspopup="menu"
+                                    title={`${t('farmLabel', language)}: ${activeFarm?.name || ''}`}
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                                        isFarmMenuOpen
+                                            ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
+                                            : 'border-slate-200 bg-white text-slate-800 hover:border-emerald-300 hover:bg-emerald-50/40'
+                                    }`}
+                                >
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        className="h-3.5 w-3.5 text-emerald-600 shrink-0"
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                        stroke="currentColor"
+                                        strokeWidth={2}
+                                    >
+                                        <path
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"
+                                        />
+                                    </svg>
+                                    <span className="max-w-[140px] xl:max-w-[190px] truncate">
+                                        {activeFarm?.name}
+                                    </span>
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        className={`h-3.5 w-3.5 text-slate-400 transition-transform shrink-0 ${isFarmMenuOpen ? 'rotate-180' : ''}`}
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                        stroke="currentColor"
+                                        strokeWidth={2.2}
+                                    >
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                                    </svg>
+                                </button>
+
+                                {isFarmMenuOpen && (
+                                    <div
+                                        role="menu"
+                                        className="absolute left-0 top-full mt-1 w-72 max-w-[calc(100vw-2rem)] bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-50"
+                                    >
+                                        <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between">
+                                            <span className="text-xs font-bold text-slate-700">
+                                                {t('farmProfilesTitle', language)}
+                                            </span>
+                                            <span className="text-xs text-slate-400 tabular-nums">
+                                                {farmProfiles.length}
+                                            </span>
+                                        </div>
+                                        <div className="max-h-64 overflow-y-auto py-1">
+                                            {farmProfiles.map(profile => {
+                                                const isCurrent = profile.id === activeFarm?.id;
+                                                return (
+                                                    <button
+                                                        key={profile.id}
+                                                        type="button"
+                                                        role="menuitem"
+                                                        onClick={() => handleSelectFarm(profile.id)}
+                                                        className={`w-full text-left px-3.5 py-2 text-sm flex items-center justify-between gap-2 transition-colors ${
+                                                            isCurrent
+                                                                ? 'bg-emerald-50 text-emerald-800 font-semibold'
+                                                                : 'text-slate-700 hover:bg-slate-50 font-medium'
+                                                        }`}
+                                                    >
+                                                        <div className="min-w-0">
+                                                            <div className="truncate">{profile.name}</div>
+                                                            {profile.region && (
+                                                                <div className="text-xs text-slate-500 font-normal truncate">
+                                                                    {profile.region}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                        {isCurrent && (
+                                                            <svg
+                                                                xmlns="http://www.w3.org/2000/svg"
+                                                                className="h-4 w-4 text-emerald-600 shrink-0"
+                                                                fill="none"
+                                                                viewBox="0 0 24 24"
+                                                                stroke="currentColor"
+                                                                strokeWidth={2.4}
+                                                            >
+                                                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                                                            </svg>
+                                                        )}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        <div className="border-t border-slate-100 mt-1 pt-1 px-1.5 space-y-0.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => openFarmModal('create')}
+                                                className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors flex items-center gap-2"
+                                            >
+                                                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                                                </svg>
+                                                <span>{t('farmAddNewButton', language)}</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => openFarmModal('list')}
+                                                className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors flex items-center gap-2"
+                                            >
+                                                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+                                                </svg>
+                                                <span>{t('farmManageButton', language)}</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            {navLinks.filter(link => link.id !== 'landing').map(link => {
                                 const isActive = mainView === link.id;
                                 return (
                                     <button
@@ -1985,7 +2138,48 @@ function App() {
                 {/* Mobile Drawer */}
                 {isMobileMenuOpen && (
                     <div className="lg:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-1">
-                        {navLinks.map(link => (
+                        <button
+                            type="button"
+                            onClick={() => navigateTo('landing')}
+                            className={`w-full text-left px-3 py-2 rounded-lg text-sm font-semibold ${
+                                mainView === 'landing' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-700 hover:bg-slate-50'
+                            }`}
+                        >
+                            {t('navHome', language)}
+                        </button>
+                        <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                    {t('farmLabel', language)}
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setIsMobileMenuOpen(false);
+                                        openFarmModal('list');
+                                    }}
+                                    className="text-xs font-semibold text-emerald-700 hover:underline"
+                                >
+                                    {t('farmManageButton', language)}
+                                </button>
+                            </div>
+                            <select
+                                aria-label={t('farmLabel', language)}
+                                value={activeFarm?.id || ''}
+                                onChange={(e) => {
+                                    handleSelectFarm(e.target.value);
+                                    setIsMobileMenuOpen(false);
+                                }}
+                                className="w-full px-2.5 py-1.5 text-sm font-semibold text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                            >
+                                {farmProfiles.map(profile => (
+                                    <option key={profile.id} value={profile.id}>
+                                        {profile.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        {navLinks.filter(link => link.id !== 'landing').map(link => (
                             <button
                                 key={link.id}
                                 type="button"
@@ -2032,128 +2226,9 @@ function App() {
                 )}
             </header>
 
-            {/* Sub-header Workspace Bar: Farm Profile Switcher + Top Fertilizers Ticker */}
+            {/* Sub-header Workspace Bar: Top Fertilizers Ticker */}
             <div className="bg-white border-b border-slate-200 print:hidden">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 h-11 flex items-center gap-4">
-                    {/* Active Farm Switcher Dropdown */}
-                    <div ref={farmMenuRef} className="relative shrink-0 pr-4 border-r border-slate-200">
-                        <button
-                            type="button"
-                            onClick={() => setIsFarmMenuOpen(prev => !prev)}
-                            aria-expanded={isFarmMenuOpen}
-                            aria-haspopup="menu"
-                            className="inline-flex items-center gap-2 py-1 px-2 -ml-2 rounded-lg text-xs hover:bg-slate-50 transition-colors whitespace-nowrap"
-                        >
-                            <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                className="h-4 w-4 text-emerald-600 shrink-0"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                                strokeWidth={2}
-                            >
-                                <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"
-                                />
-                            </svg>
-                            <span className="text-slate-500 font-medium hidden sm:inline">
-                                {t('farmLabel', language)}:
-                            </span>
-                            <span className="font-bold text-slate-900 max-w-[150px] sm:max-w-[210px] truncate">
-                                {activeFarm?.name}
-                            </span>
-                            <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                className={`h-3.5 w-3.5 text-slate-400 transition-transform shrink-0 ${isFarmMenuOpen ? 'rotate-180' : ''}`}
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                                strokeWidth={2.2}
-                            >
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                            </svg>
-                        </button>
-
-                        {isFarmMenuOpen && (
-                            <div
-                                role="menu"
-                                className="absolute left-0 top-full mt-1.5 w-72 max-w-[calc(100vw-2rem)] bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-50"
-                            >
-                                <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between">
-                                    <span className="text-xs font-bold text-slate-700">
-                                        {t('farmProfilesTitle', language)}
-                                    </span>
-                                    <span className="text-xs text-slate-400 tabular-nums">
-                                        {farmProfiles.length}
-                                    </span>
-                                </div>
-                                <div className="max-h-64 overflow-y-auto py-1">
-                                    {farmProfiles.map(profile => {
-                                        const isCurrent = profile.id === activeFarm?.id;
-                                        return (
-                                            <button
-                                                key={profile.id}
-                                                type="button"
-                                                role="menuitem"
-                                                onClick={() => handleSelectFarm(profile.id)}
-                                                className={`w-full text-left px-3.5 py-2 text-sm flex items-center justify-between gap-2 transition-colors ${
-                                                    isCurrent
-                                                        ? 'bg-emerald-50 text-emerald-800 font-semibold'
-                                                        : 'text-slate-700 hover:bg-slate-50 font-medium'
-                                                }`}
-                                            >
-                                                <div className="min-w-0">
-                                                    <div className="truncate">{profile.name}</div>
-                                                    {profile.region && (
-                                                        <div className="text-xs text-slate-500 font-normal truncate">
-                                                            {profile.region}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                                {isCurrent && (
-                                                    <svg
-                                                        xmlns="http://www.w3.org/2000/svg"
-                                                        className="h-4 w-4 text-emerald-600 shrink-0"
-                                                        fill="none"
-                                                        viewBox="0 0 24 24"
-                                                        stroke="currentColor"
-                                                        strokeWidth={2.4}
-                                                    >
-                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                                                    </svg>
-                                                )}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                                <div className="border-t border-slate-100 mt-1 pt-1 px-1.5 space-y-0.5">
-                                    <button
-                                        type="button"
-                                        onClick={() => openFarmModal('create')}
-                                        className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors flex items-center gap-2"
-                                    >
-                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                                        </svg>
-                                        <span>{t('farmAddNewButton', language)}</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => openFarmModal('list')}
-                                        className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors flex items-center gap-2"
-                                    >
-                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
-                                        </svg>
-                                        <span>{t('farmManageButton', language)}</span>
-                                    </button>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 h-10 flex items-center gap-4">
                     <div className="hidden md:block text-xs font-semibold text-slate-500 border-r border-slate-200 pr-4 whitespace-nowrap shrink-0">
                         {loc === 'uk' ? 'ТОП добрива' : loc === 'es' ? 'TOP fertilizantes' : 'TOP Fertilizers'}
                     </div>
@@ -2549,7 +2624,13 @@ function App() {
                                     type="button"
                                     onClick={() => {
                                         handleSelectDefaultIrrigationMode('irrigated');
-                                        updateCurrentAnalysis({ irrigationMode: 'irrigated' });
+                                        updateCurrentAnalysis({
+                                            irrigationMode: 'irrigated',
+                                            irrigationType:
+                                                currentFormData.irrigationType === 'rainfed' || !currentFormData.irrigationType
+                                                    ? 'drip'
+                                                    : currentFormData.irrigationType,
+                                        });
                                     }}
                                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                         (currentFormData.irrigationMode || 'irrigated') === 'irrigated'
@@ -2563,7 +2644,10 @@ function App() {
                                     type="button"
                                     onClick={() => {
                                         handleSelectDefaultIrrigationMode('non-irrigated');
-                                        updateCurrentAnalysis({ irrigationMode: 'non-irrigated' });
+                                        updateCurrentAnalysis({
+                                            irrigationMode: 'non-irrigated',
+                                            irrigationType: 'rainfed',
+                                        });
                                     }}
                                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                         currentFormData.irrigationMode === 'non-irrigated'
@@ -2823,6 +2907,7 @@ function App() {
                                     activeAnalysisIndex={activeAnalysisIndex}
                                     ratioSettings={ratioSettings}
                                     farmId={activeFarmId}
+                                    isAdmin={cloudUser?.email?.trim().toLowerCase() === 'lashyn.aleksandr@gmail.com'}
                                 />
                             )}
                         </div>

@@ -73,6 +73,7 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
     mgo: 0,
     s: 0,
   });
+  const [containsChloride, setContainsChloride] = useState(false);
   const [solubility, setSolubility] = useState('');
   const [notes, setNotes] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -93,6 +94,7 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
     setCategory(inferFertilizerCategory(comp));
     setForm('granular');
     setApplicationMethod(role === 'basic' ? 'basic' : 'both');
+    setContainsChloride(false);
     setSolubility('');
     setNotes('');
     setErrorMsg(null);
@@ -159,6 +161,7 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
       form,
       applicationMethod,
       composition,
+      containsChloride,
       solubility: solubility.trim() || undefined,
       notes: notes.trim() || undefined,
       isCustom: true,
@@ -257,7 +260,7 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
             </label>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <label className="block text-xs font-semibold text-slate-700">
               <span className="block mb-1">
                 {loc === 'uk' ? 'Категорія' : loc === 'es' ? 'Categoría' : 'Category'} <span className="text-rose-600">*</span>
@@ -307,6 +310,21 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
                     {METHOD_LABELS[m][loc]}
                   </option>
                 ))}
+              </select>
+            </label>
+
+            <label className="block text-xs font-semibold text-slate-700">
+              <span className="block mb-1">
+                {loc === 'uk' ? 'Вміст хлору (Cl)' : loc === 'es' ? 'Cloro (Cl)' : 'Chloride (Cl)'}{' '}
+                <span className="text-rose-600">*</span>
+              </span>
+              <select
+                value={containsChloride ? 'yes' : 'no'}
+                onChange={(e) => setContainsChloride(e.target.value === 'yes')}
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
+              >
+                <option value="no">{loc === 'uk' ? 'Безхлорне (без Cl)' : loc === 'es' ? 'Sin cloro (Cl-free)' : 'Chloride-free (no Cl)'}</option>
+                <option value="yes">{loc === 'uk' ? 'Хлорвмісне (містить Cl)' : loc === 'es' ? 'Con cloro (Cl)' : 'Contains chloride (Cl)'}</option>
               </select>
             </label>
           </div>

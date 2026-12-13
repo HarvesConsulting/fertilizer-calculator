@@ -34,6 +34,7 @@ import { CompatibilityModal } from './CompatibilityModal';
 import {
     DB_STORAGE_KEYS,
     INITIAL_COMPATIBILITY_RULES,
+    isChlorideFertilizer,
     loadCatalogFromStorage,
     loadFromDbStorage,
 } from '../data/fertilizerDatabases';
@@ -1263,11 +1264,30 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                           : 'Enable starter fertilizer'}
                                 </span>
                             </label>
-                            {springFertilizer.enabled && starterRateNum > 0 && (
-                                <span className="text-xs font-semibold text-emerald-700 tabular-nums">
-                                    {formatNum(starterRateNum, 0)} кг/га · {formatNum(starterRateNum * fieldArea, 0)} кг на поле
-                                </span>
-                            )}
+                            <div className="flex flex-wrap items-center gap-2">
+                                {springFertilizer.enabled && matchedStarterCatalog && (
+                                    <span
+                                        className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-semibold ${
+                                            isChlorideFertilizer(matchedStarterCatalog)
+                                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        }`}
+                                    >
+                                        {isChlorideFertilizer(matchedStarterCatalog)
+                                            ? loc === 'uk'
+                                                ? 'Хлорвмісне (Cl)'
+                                                : 'Contains Cl'
+                                            : loc === 'uk'
+                                              ? 'Безхлорне'
+                                              : 'Chloride-free'}
+                                    </span>
+                                )}
+                                {springFertilizer.enabled && starterRateNum > 0 && (
+                                    <span className="text-xs font-semibold text-emerald-700 tabular-nums">
+                                        {formatNum(starterRateNum, 0)} кг/га · {formatNum(starterRateNum * fieldArea, 0)} кг на поле
+                                    </span>
+                                )}
+                            </div>
                         </div>
 
                         {springFertilizer.enabled ? (
@@ -1289,7 +1309,14 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                     <option key={item.id} value={item.id}>
                                                         {item.name} ({item.composition.n}-{item.composition.p2o5}-{item.composition.k2o}
                                                         {item.composition.cao ? ` +${item.composition.cao}Ca` : ''}
-                                                        {item.composition.mgo ? ` +${item.composition.mgo}Mg` : ''})
+                                                        {item.composition.mgo ? ` +${item.composition.mgo}Mg` : ''}) ·{' '}
+                                                        {isChlorideFertilizer(item)
+                                                            ? loc === 'uk'
+                                                                ? 'з Cl'
+                                                                : 'Cl'
+                                                            : loc === 'uk'
+                                                              ? 'без Cl'
+                                                              : 'Cl-free'}
                                                     </option>
                                                 ))}
                                                 <option value="__add_new__">

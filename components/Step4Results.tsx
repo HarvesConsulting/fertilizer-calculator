@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import type {
+    AutoCalculationMode,
     CalculationResults,
     FormData,
     CultureParams,
@@ -39,9 +40,11 @@ import {
     getEffectiveSoilUtilization,
     type FertigationRatioSettings,
 } from '../utils/fertigationSettings';
-import { getCultureDisplayName } from '../utils/cropReferenceStorage';
+import { DEFAULT_NITROGEN_MINERALIZATION, getCultureDisplayName } from '../utils/cropReferenceStorage';
+import { calculateSoilNitrogenMineralization } from '../utils/soilMineralization';
 import { FormulaAdvisorSection } from './FormulaAdvisorSection';
 import { assessCoverageStatus, type CoverageStatus } from './ConsolidatedComparisonTable';
+import { CalculationAuditView } from './CalculationAuditView';
 
 interface Step4ResultsProps {
     onBack: () => void;
@@ -82,6 +85,7 @@ interface Step4ResultsProps {
     activeAnalysisIndex?: number;
     ratioSettings?: FertigationRatioSettings;
     farmId?: string;
+    isAdmin?: boolean;
 }
 
 const ELEMENTS = ['N', 'P2O5', 'K2O', 'CaO', 'MgO'] as const;
@@ -411,6 +415,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
     activeAnalysisIndex = 0,
     ratioSettings,
     farmId = DEFAULT_FARM_ID,
+    isAdmin = false,
 }) => {
     const loc: 'uk' | 'en' | 'es' = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
     const showBasic = type === 'basic' || type === 'full';
@@ -418,6 +423,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
     const isLegacyRainfedCarrot = isNonIrrigatedTopdressingCrop(results.culture);
     const isNonIrrigated = isManualTopdressingMode(formData);
 
+    const [activeTab, setActiveTab] = useState<'builder' | 'audit'>('builder');
     const [showDetailedMatrix, setShowDetailedMatrix] = useState(false);
     const [showAdvisor, setShowAdvisor] = useState(false);
     const [showSelectedList, setShowSelectedList] = useState(true);
@@ -425,6 +431,12 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
     const [autoAppliedFlash, setAutoAppliedFlash] = useState(false);
     const [prioritizeStock, setPrioritizeStock] = useState(false);
     const [stockRevision, setStockRevision] = useState(0);
+
+    useEffect(() => {
+        if (!isAdmin && activeTab === 'audit') {
+            setActiveTab('builder');
+        }
+    }, [isAdmin, activeTab]);
 
     useEffect(() => {
         const bump = () => setStockRevision((r) => r + 1);
@@ -817,14 +829,18 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
         (fertigationRates.topdressingItems?.length ?? 0) > 0 ||
         (fertigationRates.customWeeklyPlan?.length ?? 0) > 0;
 
-    const runAutoOptimize = (useStockFirst: boolean) => {
+    const autoCalcMode: AutoCalculationMode = formData.autoCalcMode || 'optimum';
+
+    const runAutoOptimize = (useStockFirst: boolean, modeOverride?: AutoCalculationMode) => {
+        const effectiveMode = modeOverride ?? autoCalcMode;
         const optimized = optimizeNutritionSystem({
-            formData: { ...formData, amendmentRate: undefined },
+            formData: { ...formData, amendmentRate: undefined, autoCalcMode: effectiveMode },
             results,
             calculationType: type,
             ratioSettings,
             prioritizeStock: useStockFirst,
             farmId,
+            autoCalcMode: effectiveMode,
         });
         if (formData.amendmentRate !== undefined) {
             onFormDataChange({ amendmentRate: undefined });
@@ -842,6 +858,12 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
     };
 
     const handleAutoOptimize = () => runAutoOptimize(prioritizeStock);
+
+    const handleSelectAutoCalcMode = (nextMode: AutoCalculationMode) => {
+        if (nextMode === autoCalcMode) return;
+        onFormDataChange({ autoCalcMode: nextMode });
+        runAutoOptimize(prioritizeStock, nextMode);
+    };
 
     const handleToggleStockPriority = () => {
         const next = !prioritizeStock;
@@ -1083,6 +1105,42 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         <span>
                             pH <strong className="text-slate-700">{formData.ph || '7.0'}</strong>
                         </span>
+                        {(() => {
+                            const minInfo = calculateSoilNitrogenMineralization(
+                                formData,
+                                cultureParams.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION
+                            );
+                            if (!minInfo.soilTypeDef && minInfo.mode === 'missing_som') return null;
+                            return (
+                                <>
+                                    {minInfo.soilTypeDef && (
+                                        <>
+                                            <span aria-hidden="true">·</span>
+                                            <span className="text-slate-600">
+                                                {minInfo.soilTypeDef.shortLabel[loc]}
+                                                {minInfo.somPct !== null ? ` (SOM ${minInfo.somPct}%)` : ''}
+                                            </span>
+                                        </>
+                                    )}
+                                    <span aria-hidden="true">·</span>
+                                    <span
+                                        className={
+                                            minInfo.mode === 'practical_som'
+                                                ? 'font-semibold text-emerald-700'
+                                                : 'text-slate-600'
+                                        }
+                                        title={
+                                            minInfo.mode === 'practical_som' && minInfo.nMinRaw !== null
+                                                ? `N_min_adj = min(${minInfo.somPct}×22=${minInfo.nMinRaw}, ${minInfo.nCap}) × K_soil ${minInfo.kSoil.toFixed(2)} × K_irr ${minInfo.kIrr.toFixed(2)} × K_pH ${minInfo.kPh.toFixed(2)}`
+                                                : undefined
+                                        }
+                                    >
+                                        {loc === 'uk' ? 'Мінералізація N:' : 'N min.:'}{' '}
+                                        <strong>{minInfo.nitrogenKgPerHa} {loc === 'uk' ? 'кг/га' : 'kg/ha'}</strong>
+                                    </span>
+                                </>
+                            );
+                        })()}
                     </div>
                 </div>
 
@@ -1108,6 +1166,45 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                     >
                         ← {t('backButton', lang)}
                     </button>
+
+                    <div
+                        role="group"
+                        aria-label={loc === 'uk' ? 'Режим авторозрахунку' : 'Auto-calculation mode'}
+                        className="inline-flex items-center rounded-lg border border-slate-300 bg-slate-100/80 p-0.5 shrink-0"
+                    >
+                        <button
+                            type="button"
+                            onClick={() => handleSelectAutoCalcMode('optimum')}
+                            title={
+                                loc === 'uk'
+                                    ? 'Оптимум: лише безхлорні стартові комплексні добрива'
+                                    : 'Optimum: chloride-free starter fertilizers only'
+                            }
+                            className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                                autoCalcMode === 'optimum'
+                                    ? 'bg-emerald-600 text-white shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                        >
+                            {loc === 'uk' ? 'Оптимум' : loc === 'es' ? 'Óptimo' : 'Optimum'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => handleSelectAutoCalcMode('budget')}
+                            title={
+                                loc === 'uk'
+                                    ? 'Бюджет: допускає хлорвмісні комплексні добрива у старті'
+                                    : 'Budget: allows chloride-containing complex starter fertilizers'
+                            }
+                            className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                                autoCalcMode === 'budget'
+                                    ? 'bg-amber-500 text-white shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                        >
+                            {loc === 'uk' ? 'Бюджет' : loc === 'es' ? 'Económico' : 'Budget'}
+                        </button>
+                    </div>
 
                     <button
                         type="button"
@@ -1244,6 +1341,87 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                 </div>
             </div>
 
+            {isAdmin && (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+                    <div
+                        role="tablist"
+                        aria-label={loc === 'uk' ? 'Вкладки кроку 3' : 'Step 3 tabs'}
+                        className="inline-flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200"
+                    >
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTab === 'builder'}
+                            onClick={() => setActiveTab('builder')}
+                            className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                activeTab === 'builder'
+                                    ? 'bg-white text-slate-900 shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                        >
+                            {loc === 'uk'
+                                ? 'Система живлення'
+                                : loc === 'es'
+                                  ? 'Sistema de nutrición'
+                                  : 'Nutrition system'}
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTab === 'audit'}
+                            onClick={() => setActiveTab('audit')}
+                            className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                activeTab === 'audit'
+                                    ? 'bg-white text-emerald-800 shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                        >
+                            {loc === 'uk'
+                                ? 'Хід розрахунку'
+                                : loc === 'es'
+                                  ? 'Paso a paso del cálculo'
+                                  : 'Calculation breakdown'}
+                        </button>
+                    </div>
+                    <span className="text-[11px] font-mono text-slate-500 whitespace-nowrap">
+                        {loc === 'uk'
+                            ? 'Режим перевірки логіки (адміністратор)'
+                            : 'Admin calculation audit view'}
+                    </span>
+                </div>
+            )}
+
+            {isAdmin && activeTab === 'audit' ? (
+                <CalculationAuditView
+                    formData={formData}
+                    results={results}
+                    cultureParams={cultureParams}
+                    ratioSettings={ratioSettings}
+                    showBasic={showBasic}
+                    showFertigation={showFertigation}
+                    fieldArea={fieldArea}
+                    basicDemand={basicDemand}
+                    basicSupplied={basicSupplied}
+                    basicSurplus={basicSurplus}
+                    starterSupplied={starterSupplied}
+                    fertSupplied={fertSupplied}
+                    totalDemand={totalDemand}
+                    totalSupplied={totalSupplied}
+                    remainingBeforeStarter={remainingBeforeStarter}
+                    remainingBeforeFertigation={remainingBeforeFertigation}
+                    selectedAmendment={selectedAmendment}
+                    complexFertilizer={complexFertilizer}
+                    basicFertilizers={basicFertilizers}
+                    springFertilizer={springFertilizer}
+                    springFertilizerRate={springFertilizerRate}
+                    nitrogenFertilizer={nitrogenFertilizer}
+                    potassiumFertilizer={potassiumFertilizer}
+                    fertigationRates={fertigationRates}
+                    liveCost={liveCost}
+                    lang={lang}
+                />
+            ) : (
+                <>
             {/* 2. Dual-Principle Executive Overview: Soil Balance + Optimal Cost */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 {/* Principle 1: Optimal Soil & Crop Nutrient Balance */}
@@ -1781,7 +1959,19 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                                         </span>
                                                     </td>
                                                     <td className="py-2.5 px-3">
-                                                        <div className="font-semibold text-slate-900">{line.name}</div>
+                                                        <div className="flex flex-wrap items-center gap-1.5">
+                                                            <span className="font-semibold text-slate-900">{line.name}</span>
+                                                            {line.containsChloride === true && (
+                                                                <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-amber-200 bg-amber-50 text-[10px] font-semibold text-amber-800 whitespace-nowrap">
+                                                                    {loc === 'uk' ? 'з Cl' : 'Cl'}
+                                                                </span>
+                                                            )}
+                                                            {line.stage === 'starter' && line.containsChloride === false && (
+                                                                <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-[10px] font-semibold text-emerald-700 whitespace-nowrap">
+                                                                    {loc === 'uk' ? 'без Cl' : 'Cl-free'}
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                         {line.formula && (
                                                             <div className="text-[11px] text-slate-400 mt-0.5">
                                                                 {line.formula}
@@ -2376,6 +2566,8 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                     </section>
                 )}
             </div>
+                </>
+            )}
 
             {/* 5. Bottom Action Footer */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200">

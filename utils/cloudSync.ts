@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -34,6 +35,7 @@ import {
   loadFromDbStorage,
   saveToDbStorage,
 } from '../data/fertilizerDatabases';
+import { isValidSoilTypeId } from './soilMineralization';
 import {
   DEFAULT_FARM_ID,
   getFarmMovementsStorageKey,
@@ -151,6 +153,10 @@ function stripUndefinedDeep<T>(value: T): T {
       .map((item) => stripUndefinedDeep(item)) as unknown as T;
   }
   if (typeof value === 'object') {
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) {
+      return value;
+    }
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       if (v !== undefined) {
@@ -190,10 +196,26 @@ async function upsertDoc(
         return;
       } catch (err: any) {
         const code = String(err?.code || '');
-        if (code !== 'not-found') {
+        if (code === 'not-found') {
+          knownDocPaths.delete(fullPath);
+        } else if (code === 'permission-denied') {
+          // If the doc was deleted remotely while cached locally, updateDoc evaluates
+          // resource.data == null and returns permission-denied instead of not-found.
+          let stillExists = true;
+          try {
+            const snap = await getDoc(ref);
+            stillExists = snap.exists();
+          } catch {
+            stillExists = true;
+          }
+          if (!stillExists) {
+            knownDocPaths.delete(fullPath);
+          } else {
+            handleFirestoreError(err, OperationType.UPDATE, fullPath);
+          }
+        } else {
           handleFirestoreError(err, OperationType.UPDATE, fullPath);
         }
-        knownDocPaths.delete(fullPath);
       }
     }
 
@@ -431,67 +453,104 @@ function docToStockMovement(data: Record<string, any>, fallbackId: string): Stoc
 function buildSoilAnalysisPayloads(uid: string, farmIdRaw: string, item: SavedSoilAnalysis) {
   const farmId = sanitizeDocId(farmIdRaw, 'farm');
   const soilId = sanitizeDocId(item.id, 'soil');
+  const asCleanString = (val: unknown, maxLen: number, fallback = ''): string => {
+    if (typeof val === 'string') return val.trim().slice(0, maxLen);
+    if (typeof val === 'number' && Number.isFinite(val)) return String(val).slice(0, maxLen);
+    return fallback.slice(0, maxLen);
+  };
+
   const soilHistory = Array.isArray(item.soilHistory)
-    ? item.soilHistory.slice(0, 30).map((h, i) => ({
-        id: clampString(h.id || `sh-${i}`, 80, `sh-${i}`),
-        year: Math.max(1990, Math.min(2100, Math.round(Number(h.year) || new Date().getFullYear()))),
-        recordedAt: clampString(h.recordedAt, 40, new Date().toISOString()),
-        ph: clampString(h.ph, 24, ''),
-        cec: clampString(h.cec, 24, ''),
-        nitrogenAnalysis: clampString(h.nitrogenAnalysis, 24, ''),
-        phosphorus: clampString(h.phosphorus, 24, ''),
-        potassium: clampString(h.potassium, 24, ''),
-        calcium: clampString(h.calcium, 24, ''),
-        magnesium: clampString(h.magnesium, 24, ''),
-        ...(h.notes ? { notes: clampString(h.notes, 200, '') } : {}),
-      }))
+    ? item.soilHistory
+        .filter((h): h is NonNullable<typeof h> => Boolean(h && typeof h === 'object'))
+        .slice(0, 30)
+        .map((h, i) => ({
+          id: asCleanString(h.id || `sh-${i}`, 80, `sh-${i}`) || `sh-${i}`,
+          year: Math.max(1990, Math.min(2100, Math.round(Number(h.year) || new Date().getFullYear()))),
+          recordedAt: asCleanString(h.recordedAt, 40, new Date().toISOString()) || new Date().toISOString(),
+          ph: asCleanString(h.ph, 24, ''),
+          cec: asCleanString(h.cec, 24, ''),
+          nitrogenAnalysis: asCleanString(h.nitrogenAnalysis, 24, ''),
+          phosphorus: asCleanString(h.phosphorus, 24, ''),
+          potassium: asCleanString(h.potassium, 24, ''),
+          calcium: asCleanString(h.calcium, 24, ''),
+          magnesium: asCleanString(h.magnesium, 24, ''),
+          ...(h.notes ? { notes: asCleanString(h.notes, 200, '') } : {}),
+        }))
     : [];
   const cropHistory = Array.isArray(item.cropHistory)
-    ? item.cropHistory.slice(0, 50).map((c, i) => ({
-        id: clampString(c.id || `ch-${i}`, 80, `ch-${i}`),
-        year: Math.max(1990, Math.min(2100, Math.round(Number(c.year) || new Date().getFullYear()))),
-        culture: clampString(c.culture, 120, ''),
-        ...(c.hybridName ? { hybridName: clampString(c.hybridName, 120, '') } : {}),
-        ...(c.fieldArea ? { fieldArea: clampString(c.fieldArea, 24, '') } : {}),
-        ...(c.sowingDate ? { sowingDate: clampString(c.sowingDate, 40, '') } : {}),
-        ...(c.plannedYield ? { plannedYield: clampString(c.plannedYield, 24, '') } : {}),
-        recordedAt: clampString(c.recordedAt, 40, new Date().toISOString()),
-      }))
+    ? item.cropHistory
+        .filter((c): c is NonNullable<typeof c> => Boolean(c && typeof c === 'object'))
+        .slice(0, 50)
+        .map((c, i) => ({
+          id: asCleanString(c.id || `ch-${i}`, 80, `ch-${i}`) || `ch-${i}`,
+          year: Math.max(1990, Math.min(2100, Math.round(Number(c.year) || new Date().getFullYear()))),
+          culture: asCleanString(c.culture, 120, ''),
+          ...(c.hybridName ? { hybridName: asCleanString(c.hybridName, 120, '') } : {}),
+          ...(c.fieldArea ? { fieldArea: asCleanString(c.fieldArea, 24, '') } : {}),
+          ...(c.sowingDate ? { sowingDate: asCleanString(c.sowingDate, 40, '') } : {}),
+          ...(c.plannedYield ? { plannedYield: asCleanString(c.plannedYield, 24, '') } : {}),
+          recordedAt: asCleanString(c.recordedAt, 40, new Date().toISOString()) || new Date().toISOString(),
+        }))
     : [];
 
-  const updateFields: Record<string, unknown> = {
-    fieldName: clampString(item.fieldName, 120, 'Поле') || 'Поле',
-    fieldArea: clampString(item.fieldArea ?? '', 24, ''),
-    currentCulture: clampString(item.currentCulture ?? '', 120, ''),
-    hybridName: clampString(item.hybridName ?? '', 120, ''),
-    sowingDate: clampString(item.sowingDate ?? '', 40, ''),
-    nitrogenAnalysis: clampString(item.nitrogenAnalysis, 24, '0') || '0',
-    phosphorus: clampString(item.phosphorus, 24, '0') || '0',
-    potassium: clampString(item.potassium, 24, '0') || '0',
-    calcium: clampString(item.calcium, 24, '0') || '0',
-    magnesium: clampString(item.magnesium, 24, '0') || '0',
-    ph: clampString(item.ph, 24, '7.0') || '7.0',
-    cec: clampString(item.cec, 24, '15') || '15',
-    boron: clampString(item.boron ?? '', 24, ''),
-    zinc: clampString(item.zinc ?? '', 24, ''),
-    manganese: clampString(item.manganese ?? '', 24, ''),
-    copper: clampString(item.copper ?? '', 24, ''),
-    iron: clampString(item.iron ?? '', 24, ''),
-    sulfur: clampString(item.sulfur ?? '', 24, ''),
-    molybdenum: clampString(item.molybdenum ?? '', 24, ''),
-    baseSatK: clampString(item.baseSatK ?? '', 24, ''),
-    baseSatCa: clampString(item.baseSatCa ?? '', 24, ''),
-    baseSatMg: clampString(item.baseSatMg ?? '', 24, ''),
+  const optionalStrings: Record<string, string> = {
+    fieldArea: asCleanString(item.fieldArea, 24, ''),
+    currentCulture: asCleanString(item.currentCulture, 120, ''),
+    hybridName: asCleanString(item.hybridName, 120, ''),
+    sowingDate: asCleanString(item.sowingDate, 40, ''),
+    organicMatter: asCleanString(item.organicMatter, 24, ''),
+    weatherLocation: asCleanString(item.weatherLocation, 160, ''),
+    weatherLat: asCleanString(item.weatherLat, 24, ''),
+    weatherLon: asCleanString(item.weatherLon, 24, ''),
+    boron: asCleanString(item.boron, 24, ''),
+    zinc: asCleanString(item.zinc, 24, ''),
+    manganese: asCleanString(item.manganese, 24, ''),
+    copper: asCleanString(item.copper, 24, ''),
+    iron: asCleanString(item.iron, 24, ''),
+    sulfur: asCleanString(item.sulfur, 24, ''),
+    molybdenum: asCleanString(item.molybdenum, 24, ''),
+    baseSatK: asCleanString(item.baseSatK, 24, ''),
+    baseSatCa: asCleanString(item.baseSatCa, 24, ''),
+    baseSatMg: asCleanString(item.baseSatMg, 24, ''),
+  };
+
+  const requiredCoreFields: Record<string, unknown> = {
+    fieldName: asCleanString(item.fieldName, 120, 'Поле') || 'Поле',
+    ...(isValidSoilTypeId(item.soilType) ? { soilType: item.soilType } : {}),
+    nitrogenAnalysis: asCleanString(item.nitrogenAnalysis, 24, '0') || '0',
+    phosphorus: asCleanString(item.phosphorus, 24, '0') || '0',
+    potassium: asCleanString(item.potassium, 24, '0') || '0',
+    calcium: asCleanString(item.calcium, 24, '0') || '0',
+    magnesium: asCleanString(item.magnesium, 24, '0') || '0',
+    ph: asCleanString(item.ph, 24, '7.0') || '7.0',
+    cec: asCleanString(item.cec, 24, '15') || '15',
     soilHistory,
     cropHistory,
-    updatedIso: clampString(item.updatedAt, 40, new Date().toISOString()) || new Date().toISOString(),
+    updatedIso: asCleanString(item.updatedAt, 40, new Date().toISOString()) || new Date().toISOString(),
+  };
+
+  const compactOptionalCreateFields: Record<string, string> = {};
+  const compactOptionalUpdateFields: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(optionalStrings)) {
+    if (val !== '') {
+      compactOptionalCreateFields[key] = val;
+      compactOptionalUpdateFields[key] = val;
+    } else {
+      compactOptionalUpdateFields[key] = deleteField();
+    }
+  }
+
+  const updateFields: Record<string, unknown> = {
+    ...requiredCoreFields,
+    ...compactOptionalUpdateFields,
   };
 
   const createFields: Record<string, unknown> = {
     ownerId: uid,
     farmId,
     id: soilId,
-    ...updateFields,
+    ...requiredCoreFields,
+    ...compactOptionalCreateFields,
   };
   return { farmId, soilId, createFields, updateFields };
 }
@@ -504,6 +563,11 @@ function docToSoilAnalysis(data: Record<string, any>, fallbackId: string): Saved
     currentCulture: typeof data.currentCulture === 'string' ? data.currentCulture : '',
     hybridName: typeof data.hybridName === 'string' ? data.hybridName : '',
     sowingDate: typeof data.sowingDate === 'string' ? data.sowingDate : '',
+    soilType: isValidSoilTypeId(data.soilType) ? data.soilType : undefined,
+    organicMatter: typeof data.organicMatter === 'string' ? data.organicMatter : '',
+    weatherLocation: typeof data.weatherLocation === 'string' ? data.weatherLocation : '',
+    weatherLat: typeof data.weatherLat === 'string' ? data.weatherLat : '',
+    weatherLon: typeof data.weatherLon === 'string' ? data.weatherLon : '',
     nitrogenAnalysis: String(data.nitrogenAnalysis ?? ''),
     phosphorus: String(data.phosphorus ?? ''),
     potassium: String(data.potassium ?? ''),
@@ -605,6 +669,7 @@ function buildCatalogPayloads(uid: string, item: FertilizerCatalogItem) {
     manufacturer: clampString(item.manufacturer, 120, ''),
     composition: stripUndefinedDeep(item.composition || { n: 0, p2o5: 0, k2o: 0, cao: 0, mgo: 0, s: 0 }),
   };
+  if (typeof item.containsChloride === 'boolean') updateFields.containsChloride = item.containsChloride;
   if (item.solubility?.trim()) updateFields.solubility = clampString(item.solubility, 120);
   if (item.notes?.trim()) updateFields.notes = clampString(item.notes, 500);
   if (typeof item.isCustom === 'boolean') updateFields.isCustom = item.isCustom;
@@ -626,6 +691,7 @@ function docToCatalogItem(data: Record<string, any>, fallbackId: string): Fertil
     applicationMethod: VALID_APP_METHODS.has(data.applicationMethod) ? data.applicationMethod : 'both',
     manufacturer: String(data.manufacturer || ''),
     composition: (data.composition || { n: 0, p2o5: 0, k2o: 0, cao: 0, mgo: 0, s: 0 }) as FertilizerCatalogItem['composition'],
+    containsChloride: typeof data.containsChloride === 'boolean' ? data.containsChloride : undefined,
     solubility: typeof data.solubility === 'string' ? data.solubility : undefined,
     notes: typeof data.notes === 'string' ? data.notes : undefined,
     isCustom: typeof data.isCustom === 'boolean' ? data.isCustom : undefined,
@@ -1265,7 +1331,17 @@ export async function syncAllUserDataOnSignIn(uid: string): Promise<SyncSummary>
     }
     const mergedCatalog: FertilizerCatalogItem[] = [
       ...Array.from(cloudCatalogMap.values()).filter((c) => !builtInIds.has(c.id)),
-      ...INITIAL_FERTILIZER_CATALOG.map((b) => cloudCatalogMap.get(b.id) || b),
+      ...INITIAL_FERTILIZER_CATALOG.map((b) => {
+        const cloudItem = cloudCatalogMap.get(b.id);
+        if (!cloudItem) return b;
+        return {
+          ...cloudItem,
+          containsChloride:
+            typeof cloudItem.containsChloride === 'boolean'
+              ? cloudItem.containsChloride
+              : b.containsChloride,
+        };
+      }),
     ];
     saveToDbStorage(DB_STORAGE_KEYS.CATALOG, mergedCatalog);
   }

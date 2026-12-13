@@ -6,6 +6,7 @@ import {
     type FertigationRatioSettings,
 } from './fertigationSettings';
 import { DEFAULT_NITROGEN_MINERALIZATION } from './cropReferenceStorage';
+import { calculateSoilNitrogenMineralization } from './soilMineralization';
 
 const safeNum = (val: number | undefined): number => (typeof val === 'number' && Number.isFinite(val) ? val : 0);
 
@@ -14,7 +15,10 @@ export const calculateNutrientNeeds = (
     ratioSettings?: FertigationRatioSettings
 ): CalculationResults | null => {
     const numericData = Object.entries(formData)
-        .filter(([key]) => !['culture', 'hybridName', 'amendment', 'amendmentRate', 'irrigationMode', 'fieldName', 'sowingDate'].includes(key))
+        .filter(([key]) => ![
+            'culture', 'hybridName', 'amendment', 'amendmentRate', 'irrigationMode', 'irrigationType',
+            'fieldName', 'sowingDate', 'autoCalcMode', 'soilType', 'weatherLocation', 'weatherYearsSpan',
+        ].includes(key))
         .reduce((acc, [key, value]) => ({ ...acc, [key]: parseFloat(value as string) }), {} as Record<string, number>);
 
     const params = getEffectiveCultureParams(formData.culture, ratioSettings);
@@ -56,9 +60,14 @@ export const calculateNutrientNeeds = (
 
     // --- 2. Fertigation Logic (Фертигація — балансовий метод для всіх 5 елементів) ---
     // Потреба = (коефіцієнт виносу × плановий врожай) − (запаси в ґрунті [мг/кг × 3] × коефіцієнт засвоєння)
-    // Для азоту додатково віднімається мінералізація азоту з ґрунту (за замовчуванням 50 кг/га).
+    // Для азоту додатково віднімається мінералізація азоту з органічної речовини ґрунту:
+    // N_min_adj = min(SOM_pct * 22, N_cap) * K_soil * K_irr * K_pH (або базова норма культури, якщо SOM не вказано).
     const util = getEffectiveSoilUtilization(ratioSettings);
-    const nitrogenMineralization = params.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION;
+    const baseMineralization = params.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION;
+    const nitrogenMineralization = calculateSoilNitrogenMineralization(
+        formData,
+        baseMineralization
+    ).nitrogenKgPerHa;
 
     const nitrogenRate =
         (params.nitrogenFactor * plannedYield) -

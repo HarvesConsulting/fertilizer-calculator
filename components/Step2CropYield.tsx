@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
-import type { FormData } from '../types';
+import type { AutoCalculationMode, FormData, IrrigationMoistureType } from '../types';
 import { getEffectiveCultures } from '../utils/cropReferenceStorage';
+import {
+    IRRIGATION_MOISTURE_DEFINITIONS,
+    getIrrigationMoistureDefinition,
+    getSoilTypeDefinition,
+} from '../utils/soilMineralization';
 import { StyledFormField } from './StyledFormField';
 import { StyledSelectField } from './StyledSelectField';
 import { Language, t } from '../i18n';
@@ -28,6 +33,8 @@ export const Step2CropYield: React.FC<Step2Props> = ({
 }) => {
     const [fieldErrors, setFieldErrors] = useState<Partial<Record<ValidatedFieldKey, string>>>({});
     const [summaryError, setSummaryError] = useState<string | null>(null);
+
+    const loc: 'uk' | 'en' | 'es' = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
 
     const parsePositiveNumber = (raw: string | undefined): number | null => {
         if (raw === undefined || raw === null) return null;
@@ -79,6 +86,16 @@ export const Step2CropYield: React.FC<Step2Props> = ({
                 return next;
             });
         }
+    };
+
+    const handleIrrigationMoistureSelect = (moistureId: IrrigationMoistureType) => {
+        const patch: Partial<FormData> = { irrigationType: moistureId };
+        if (moistureId === 'rainfed') {
+            patch.irrigationMode = 'non-irrigated';
+        } else if (data.irrigationMode === 'non-irrigated') {
+            patch.irrigationMode = 'irrigated';
+        }
+        onDataChange(patch);
     };
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -143,20 +160,35 @@ export const Step2CropYield: React.FC<Step2Props> = ({
         .sort((a, b) => a.label.localeCompare(b.label, lang, { sensitivity: 'base' }));
 
     const activeFieldName = (data.fieldName || '').trim();
+    const activeAutoCalcMode: AutoCalculationMode = data.autoCalcMode || 'optimum';
+    const soilTypeDef = getSoilTypeDefinition(data.soilType);
+    const activeIrrigationDef = getIrrigationMoistureDefinition(data.irrigationType, data.irrigationMode);
+    const parsedSom = parsePositiveNumber(data.organicMatter);
 
     return (
         <form onSubmit={handleSubmit} noValidate className="space-y-8">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
                 <h2 className="text-xl font-bold text-slate-900">{t('step2Title', lang)}</h2>
-                {activeFieldName && (
-                    <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1">
-                        <span className="text-emerald-600 font-normal">
-                            {t('fieldNameLabel', lang)}:
+                <div className="flex flex-wrap items-center gap-2">
+                    {soilTypeDef && (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg px-2.5 py-1">
+                            <span>{soilTypeDef.shortLabel[loc]}</span>
+                            {parsedSom !== null && (
+                                <span className="text-teal-700 tabular-nums">· SOM {parsedSom}%</span>
+                            )}
                         </span>
-                        <span className="font-semibold">{activeFieldName}</span>
-                    </span>
-                )}
+                    )}
+                    {activeFieldName && (
+                        <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1">
+                            <span className="text-emerald-600 font-normal">
+                                {t('fieldNameLabel', lang)}:
+                            </span>
+                            <span className="font-semibold">{activeFieldName}</span>
+                        </span>
+                    )}
+                </div>
             </div>
+
             <div className="space-y-6">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
@@ -221,6 +253,166 @@ export const Step2CropYield: React.FC<Step2Props> = ({
                         type="date"
                         required={false}
                     />
+                    <div className="space-y-1.5">
+                        <label htmlFor="irrigationType" className="block text-sm font-medium text-slate-700">
+                            {loc === 'uk'
+                                ? 'Спосіб зволоження'
+                                : loc === 'es'
+                                  ? 'Tipo de riego / humedad'
+                                  : 'Irrigation / moisture type'}
+                        </label>
+                        <div className="relative">
+                            <select
+                                id="irrigationType"
+                                name="irrigationType"
+                                value={activeIrrigationDef.id}
+                                onChange={(e) =>
+                                    handleIrrigationMoistureSelect(e.target.value as IrrigationMoistureType)
+                                }
+                                className="w-full appearance-none pl-3.5 pr-9 py-2.5 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors cursor-pointer"
+                            >
+                                {IRRIGATION_MOISTURE_DEFINITIONS.map((opt) => (
+                                    <option key={opt.id} value={opt.id}>
+                                        {opt.label[loc]}
+                                    </option>
+                                ))}
+                            </select>
+                            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
+                                <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    className="h-4 w-4"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    stroke="currentColor"
+                                    strokeWidth={2}
+                                >
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Auto-calculation mode selector: Optimum vs Budget */}
+                <div className="pt-2">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2.5">
+                        <label className="text-sm font-bold text-slate-800">
+                            {loc === 'uk'
+                                ? 'Режим авторозрахунку системи живлення'
+                                : loc === 'es'
+                                  ? 'Modo de cálculo automático'
+                                  : 'Auto-calculation mode'}
+                        </label>
+                        <span className="text-xs text-slate-500">
+                            {loc === 'uk'
+                                ? 'Визначає підбір стартових комплексних добрив (вміст хлору)'
+                                : loc === 'es'
+                                  ? 'Define los fertilizantes complejos de arranque permitidos (cloro)'
+                                  : 'Controls starter complex fertilizer selection (chloride content)'}
+                        </span>
+                    </div>
+
+                    <div
+                        role="radiogroup"
+                        aria-label={
+                            loc === 'uk'
+                                ? 'Режим авторозрахунку'
+                                : loc === 'es'
+                                  ? 'Modo de cálculo automático'
+                                  : 'Auto-calculation mode'
+                        }
+                        className="grid grid-cols-1 md:grid-cols-2 gap-3.5"
+                    >
+                        <button
+                            type="button"
+                            role="radio"
+                            aria-checked={activeAutoCalcMode === 'optimum'}
+                            onClick={() => onDataChange({ autoCalcMode: 'optimum' })}
+                            className={`text-left rounded-xl border-2 p-4 transition-all cursor-pointer ${
+                                activeAutoCalcMode === 'optimum'
+                                    ? 'border-emerald-600 bg-emerald-50/60 shadow-xs'
+                                    : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'
+                            }`}
+                        >
+                            <div className="flex items-start justify-between gap-2">
+                                <div className="flex items-center gap-2.5">
+                                    <span
+                                        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                                            activeAutoCalcMode === 'optimum'
+                                                ? 'border-emerald-600 bg-emerald-600'
+                                                : 'border-slate-300 bg-white'
+                                        }`}
+                                    >
+                                        {activeAutoCalcMode === 'optimum' && (
+                                            <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                                        )}
+                                    </span>
+                                    <span className="text-sm font-bold text-slate-900">
+                                        {loc === 'uk' ? 'Оптимум' : loc === 'es' ? 'Óptimo' : 'Optimum'}
+                                    </span>
+                                </div>
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-100/70 text-[11px] font-semibold text-emerald-800 whitespace-nowrap">
+                                    {loc === 'uk'
+                                        ? 'Лише безхлорний старт'
+                                        : loc === 'es'
+                                          ? 'Solo arranque sin Cl'
+                                          : 'Chloride-free starter only'}
+                                </span>
+                            </div>
+                            <p className="mt-2 pl-6 text-xs text-slate-600 leading-relaxed">
+                                {loc === 'uk'
+                                    ? 'Оптимальна схема використовує у стартовому внесенні виключно безхлорні комплексні добрива (напр. YaraMila, ROSAFERT). Безпечно для чутливих до хлору овочів.'
+                                    : loc === 'es'
+                                      ? 'El esquema óptimo utiliza únicamente fertilizantes de arranque libres de cloro (p. ej. YaraMila, ROSAFERT).'
+                                      : 'Uses strictly chloride-free complex starter fertilizers (e.g. YaraMila, ROSAFERT) for safe early root development.'}
+                            </p>
+                        </button>
+
+                        <button
+                            type="button"
+                            role="radio"
+                            aria-checked={activeAutoCalcMode === 'budget'}
+                            onClick={() => onDataChange({ autoCalcMode: 'budget' })}
+                            className={`text-left rounded-xl border-2 p-4 transition-all cursor-pointer ${
+                                activeAutoCalcMode === 'budget'
+                                    ? 'border-amber-500 bg-amber-50/60 shadow-xs'
+                                    : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'
+                            }`}
+                        >
+                            <div className="flex items-start justify-between gap-2">
+                                <div className="flex items-center gap-2.5">
+                                    <span
+                                        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                                            activeAutoCalcMode === 'budget'
+                                                ? 'border-amber-500 bg-amber-500'
+                                                : 'border-slate-300 bg-white'
+                                        }`}
+                                    >
+                                        {activeAutoCalcMode === 'budget' && (
+                                            <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                                        )}
+                                    </span>
+                                    <span className="text-sm font-bold text-slate-900">
+                                        {loc === 'uk' ? 'Бюджет' : loc === 'es' ? 'Económico' : 'Budget'}
+                                    </span>
+                                </div>
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-amber-200 bg-amber-100/70 text-[11px] font-semibold text-amber-900 whitespace-nowrap">
+                                    {loc === 'uk'
+                                        ? 'Допускає Cl у старті'
+                                        : loc === 'es'
+                                          ? 'Permite Cl en arranque'
+                                          : 'Allows Cl starter'}
+                                </span>
+                            </div>
+                            <p className="mt-2 pl-6 text-xs text-slate-600 leading-relaxed">
+                                {loc === 'uk'
+                                    ? 'Бюджетна схема допускає використання хлорвмісних комплексних добрив у стартовому внесенні (напр. Нітроамофоска 16-16-16, Діамофоска 9-25-25) для зниження вартості на гектар.'
+                                    : loc === 'es'
+                                      ? 'El esquema económico permite fertilizantes complejos con cloro en el arranque para reducir el costo por hectárea.'
+                                      : 'Allows chloride-containing complex fertilizers as starters (e.g. Nitroammophoska, Diammophoska) to minimize cost per hectare.'}
+                            </p>
+                        </button>
+                    </div>
                 </div>
             </div>
 

@@ -17,6 +17,7 @@ export function addFertilizerToCatalog(
     id: `fert-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     name: item.name.trim(),
     manufacturer: item.manufacturer.trim(),
+    containsChloride: Boolean(item.containsChloride),
     solubility: item.solubility?.trim() || undefined,
     notes: item.notes?.trim() || undefined,
     isCustom: true,

@@ -372,6 +372,22 @@
         "currentCulture": { "type": "string", "maxLength": 120 },
         "hybridName": { "type": "string", "maxLength": 120 },
         "sowingDate": { "type": "string", "maxLength": 40 },
+        "soilType": {
+          "type": "string",
+          "enum": [
+            "sod_podzolic_drained_peat",
+            "chernozem_typical",
+            "gray_forest",
+            "dark_gray_podzolized",
+            "meadow_chernozem",
+            "chestnut",
+            "sod_podzolic_sandy"
+          ]
+        },
+        "organicMatter": { "type": "string", "maxLength": 24 },
+        "weatherLocation": { "type": "string", "maxLength": 160 },
+        "weatherLat": { "type": "string", "maxLength": 24 },
+        "weatherLon": { "type": "string", "maxLength": 24 },
         "soilHistory": { "type": "array" },
         "cropHistory": { "type": "array" },
         "updatedIso": {
@@ -534,6 +550,9 @@
         },
         "composition": {
           "type": "object"
+        },
+        "containsChloride": {
+          "type": "boolean"
         },
         "solubility": {
           "type": "string",

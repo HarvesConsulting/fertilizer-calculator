@@ -8,6 +8,7 @@ import type {
   FertilizerPriceItem,
 } from '../../types';
 import { Language } from '../../i18n';
+import { isChlorideFertilizer } from '../../data/fertilizerDatabases';
 
 declare const XLSX: any;
 
@@ -63,6 +64,7 @@ const EMPTY_FORM: Omit<FertilizerCatalogItem, 'id'> = {
   applicationMethod: 'both',
   manufacturer: '',
   composition: { n: 0, p2o5: 0, k2o: 0, cao: 0, mgo: 0, s: 0 },
+  containsChloride: false,
   solubility: '',
   notes: '',
   isCustom: true,
@@ -82,6 +84,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [methodFilter, setMethodFilter] = useState<string>('all');
+  const [chlorideFilter, setChlorideFilter] = useState<'all' | 'chloride_free' | 'with_chloride'>('all');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formState, setFormState] = useState<Omit<FertilizerCatalogItem, 'id'>>(EMPTY_FORM);
@@ -111,6 +114,9 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
     return catalog.filter((item) => {
       if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
       if (methodFilter !== 'all' && item.applicationMethod !== methodFilter) return false;
+      const hasCl = isChlorideFertilizer(item);
+      if (chlorideFilter === 'chloride_free' && hasCl) return false;
+      if (chlorideFilter === 'with_chloride' && !hasCl) return false;
       if (!q) return true;
       return (
         item.name.toLowerCase().includes(q) ||
@@ -118,7 +124,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
         (item.notes || '').toLowerCase().includes(q)
       );
     });
-  }, [catalog, search, categoryFilter, methodFilter]);
+  }, [catalog, search, categoryFilter, methodFilter, chlorideFilter]);
 
   const openCreateForm = () => {
     setEditingId(null);
@@ -138,6 +144,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
       applicationMethod: item.applicationMethod,
       manufacturer: item.manufacturer,
       composition: { ...item.composition },
+      containsChloride: isChlorideFertilizer(item),
       solubility: item.solubility || '',
       notes: item.notes || '',
       isCustom: item.isCustom,
@@ -206,6 +213,13 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
         'CaO (%)': item.composition.cao,
         'MgO (%)': item.composition.mgo,
         'S (%)': item.composition.s,
+        'Хлор (Cl)': isChlorideFertilizer(item)
+          ? loc === 'uk'
+            ? 'Містить хлор (Cl)'
+            : 'Contains Cl'
+          : loc === 'uk'
+            ? 'Безхлорне'
+            : 'Chloride-free',
         'Ціна за 1 т': priceRec ? priceRec.currentPricePerTon : '',
         'Валюта': priceRec ? priceRec.currency : '',
         'Розчинність': item.solubility || '',
@@ -394,7 +408,18 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
               />
             </label>
-            <label className="block text-xs font-medium text-slate-700 sm:col-span-2">
+            <label className="block text-xs font-medium text-slate-700">
+              <span className="block mb-1">{loc === 'uk' ? 'Вміст хлору (Cl)' : loc === 'es' ? 'Contenido de cloro (Cl)' : 'Chloride (Cl)'}</span>
+              <select
+                value={formState.containsChloride ? 'yes' : 'no'}
+                onChange={(e) => setFormState((prev) => ({ ...prev, containsChloride: e.target.value === 'yes' }))}
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-600"
+              >
+                <option value="no">{loc === 'uk' ? 'Безхлорне (без Cl)' : loc === 'es' ? 'Libre de cloro (sin Cl)' : 'Chloride-free (no Cl)'}</option>
+                <option value="yes">{loc === 'uk' ? 'Хлорвмісне (містить Cl)' : loc === 'es' ? 'Con cloro (contiene Cl)' : 'Contains chloride (Cl)'}</option>
+              </select>
+            </label>
+            <label className="block text-xs font-medium text-slate-700">
               <span className="block mb-1">{loc === 'uk' ? 'Розчинність' : 'Solubility'}</span>
               <input
                 type="text"
@@ -521,6 +546,15 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
             </option>
           ))}
         </select>
+        <select
+          value={chlorideFilter}
+          onChange={(e) => setChlorideFilter(e.target.value as 'all' | 'chloride_free' | 'with_chloride')}
+          className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-600"
+        >
+          <option value="all">{loc === 'uk' ? 'Хлор: усі' : loc === 'es' ? 'Cloro: todos' : 'Chloride: all'}</option>
+          <option value="chloride_free">{loc === 'uk' ? 'Лише безхлорні' : loc === 'es' ? 'Solo sin cloro' : 'Chloride-free only'}</option>
+          <option value="with_chloride">{loc === 'uk' ? 'Лише хлорвмісні' : loc === 'es' ? 'Solo con cloro' : 'With chloride only'}</option>
+        </select>
       </div>
 
       {priceSavedNotice && (
@@ -542,6 +576,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
               <th className="py-3 px-2.5 text-right font-semibold">CaO</th>
               <th className="py-3 px-2.5 text-right font-semibold">MgO</th>
               <th className="py-3 px-2.5 text-right font-semibold">S</th>
+              <th className="py-3 px-3 text-center font-semibold">{loc === 'uk' ? 'Хлор (Cl)' : 'Cl'}</th>
               <th className="py-3 px-3 text-right font-semibold">{loc === 'uk' ? 'Ціна / т' : 'Price / t'}</th>
               <th className="py-3 px-3 text-left font-semibold">{loc === 'uk' ? 'Розчинність' : 'Solubility'}</th>
               <th className="py-3 px-3 text-right font-semibold">{loc === 'uk' ? 'Дії' : 'Actions'}</th>
@@ -550,7 +585,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
           <tbody className="divide-y divide-slate-200 tabular-nums">
             {filteredCatalog.length === 0 ? (
               <tr>
-                <td colSpan={11} className="py-10 text-center text-slate-500">
+                <td colSpan={12} className="py-10 text-center text-slate-500">
                   {loc === 'uk' ? 'За вашим фільтром добрив не знайдено.' : 'No fertilizers found.'}
                 </td>
               </tr>
@@ -579,6 +614,17 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
                     <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.cao || '—'}</td>
                     <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.mgo || '—'}</td>
                     <td className="py-3 px-2.5 text-right font-medium text-slate-800">{item.composition.s || '—'}</td>
+                    <td className="py-3 px-3 text-center whitespace-nowrap">
+                      {isChlorideFertilizer(item) ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-amber-200 bg-amber-50 text-[11px] font-semibold text-amber-800">
+                          {loc === 'uk' ? 'Містить Cl' : loc === 'es' ? 'Con Cl' : 'Has Cl'}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 text-[11px] font-semibold text-emerald-700">
+                          {loc === 'uk' ? 'Безхлорне' : loc === 'es' ? 'Sin Cl' : 'Cl-free'}
+                        </span>
+                      )}
+                    </td>
                     <td className="py-3 px-3 text-right whitespace-nowrap">
                       {isEditingInlinePrice ? (
                         <div

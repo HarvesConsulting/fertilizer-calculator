@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import type { FormData, SavedSoilAnalysis } from '../types';
+import type { FormData, SavedSoilAnalysis, SoilTypeId } from '../types';
 import { StyledFormField } from './StyledFormField';
 import { DropdownButton, DropdownAction } from './SaveButtonDropdown';
 import { FormulaAdvisorSection } from './FormulaAdvisorSection';
@@ -11,6 +11,11 @@ import {
     loadFarmSoilAnalyses,
 } from '../utils/farmProfiles';
 import { CLOUD_SYNC_EVENT } from '../utils/cloudSync';
+import {
+    SOIL_TYPE_DEFINITIONS,
+    getSoilTypeDefinition,
+    isValidSoilTypeId,
+} from '../utils/soilMineralization';
 
 export type SaveFieldSoilPayload = Omit<SavedSoilAnalysis, 'id' | 'updatedAt'> & { id?: string };
 
@@ -26,6 +31,8 @@ interface Step1Props {
 }
 
 interface SoilValues {
+    soilType: string;
+    organicMatter: string;
     nitrogenAnalysis: string;
     phosphorus: string;
     potassium: string;
@@ -52,6 +59,8 @@ interface SavedSoilSnapshot extends SoilValues {
 type FeedbackType = 'saved' | 'loaded' | 'copied' | 'reset' | 'cleared' | 'error';
 
 const DEFAULT_SOIL_VALUES: SoilValues = {
+    soilType: 'sod_podzolic_drained_peat',
+    organicMatter: '6',
     nitrogenAnalysis: '5',
     phosphorus: '50',
     potassium: '100',
@@ -72,6 +81,8 @@ const DEFAULT_SOIL_VALUES: SoilValues = {
 };
 
 const SOIL_KEYS: (keyof SoilValues)[] = [
+    'soilType',
+    'organicMatter',
     'nitrogenAnalysis',
     'phosphorus',
     'potassium',
@@ -91,8 +102,14 @@ const SOIL_KEYS: (keyof SoilValues)[] = [
     'baseSatMg',
 ];
 
-function extractSoilValues(source: Partial<FormData> | Record<string, unknown>): SoilValues {
+type NumericSoilKey = Exclude<keyof SoilValues, 'soilType'>;
+
+function extractSoilValues(
+    source: Partial<FormData> | Partial<SoilValues> | Record<string, unknown>
+): SoilValues {
     return {
+        soilType: isValidSoilTypeId(source.soilType) ? source.soilType : '',
+        organicMatter: String(source.organicMatter ?? ''),
         nitrogenAnalysis: String(source.nitrogenAnalysis ?? ''),
         phosphorus: String(source.phosphorus ?? ''),
         potassium: String(source.potassium ?? ''),
@@ -239,6 +256,8 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
     };
 
     const currentSoilValues = useMemo(() => extractSoilValues(data), [
+        data.soilType,
+        data.organicMatter,
         data.nitrogenAnalysis,
         data.phosphorus,
         data.potassium,
@@ -273,7 +292,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
         [savedFields, selectedFieldId]
     );
 
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
         const { name, value } = e.target;
         if (name === 'fieldName') {
             const matched = savedFields.find(
@@ -281,6 +300,10 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
             );
             setSelectedFieldId(matched ? matched.id : '');
             setConfirmDeleteFieldId(null);
+        }
+        if (name === 'soilType') {
+            onDataChange({ soilType: isValidSoilTypeId(value) ? value : undefined });
+            return;
         }
         onDataChange({ [name]: value });
     };
@@ -293,19 +316,25 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
             onDataChange({
                 fieldName: '',
                 ...DEFAULT_SOIL_VALUES,
+                soilType: DEFAULT_SOIL_VALUES.soilType as SoilTypeId,
             });
             return;
         }
         const found = savedFields.find((f) => f.id === nextId);
         if (!found) return;
         setSelectedFieldId(found.id);
+        const extracted = extractSoilValues(found);
         onDataChange({
             fieldName: found.fieldName,
             ...(found.fieldArea?.trim() ? { fieldArea: found.fieldArea.trim() } : {}),
             ...(found.currentCulture?.trim() ? { culture: found.currentCulture.trim() } : {}),
             ...(found.hybridName?.trim() ? { hybridName: found.hybridName.trim() } : {}),
             ...(found.sowingDate?.trim() ? { sowingDate: found.sowingDate.trim() } : {}),
-            ...extractSoilValues(found),
+            ...(found.weatherLocation?.trim() ? { weatherLocation: found.weatherLocation.trim() } : {}),
+            ...(found.weatherLat?.trim() ? { weatherLat: found.weatherLat.trim() } : {}),
+            ...(found.weatherLon?.trim() ? { weatherLon: found.weatherLon.trim() } : {}),
+            ...extracted,
+            soilType: isValidSoilTypeId(extracted.soilType) ? extracted.soilType : undefined,
         });
         showFeedback(
             'loaded',
@@ -347,7 +376,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
 
-        const requiredFields: { key: keyof SoilValues; label: string }[] = [
+        const requiredFields: { key: NumericSoilKey; label: string }[] = [
             { key: 'nitrogenAnalysis', label: t('nitrogenAnalysisLabel', lang) },
             { key: 'phosphorus', label: t('phosphorusLabel', lang) },
             { key: 'potassium', label: t('potassiumLabel', lang) },
@@ -378,7 +407,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
             }
         }
 
-        const baseSatFields: { key: keyof SoilValues; label: string }[] = [
+        const baseSatFields: { key: NumericSoilKey; label: string }[] = [
             { key: 'baseSatK', label: t('baseSatKLabel', lang) },
             { key: 'baseSatCa', label: t('baseSatCaLabel', lang) },
             { key: 'baseSatMg', label: t('baseSatMgLabel', lang) },
@@ -399,7 +428,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
             }
         }
 
-        const microFields: { key: keyof SoilValues; label: string }[] = [
+        const microFields: { key: NumericSoilKey; label: string }[] = [
             { key: 'sulfur', label: t('sulfurLabel', lang) },
             { key: 'boron', label: t('boronLabel', lang) },
             { key: 'zinc', label: t('zincLabel', lang) },
@@ -424,6 +453,27 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
             }
         }
 
+        const rawSom = currentSoilValues.organicMatter.trim();
+        if (rawSom) {
+            const numSom = parseSoilNumber(rawSom);
+            if (numSom === null || numSom < 0 || numSom > 100) {
+                showFeedback(
+                    'error',
+                    lang === 'uk'
+                        ? 'Вміст органічної речовини має бути від 0 до 100%'
+                        : lang === 'es'
+                          ? 'La materia orgánica debe estar entre 0 y 100%'
+                          : 'Organic matter content must be between 0 and 100%'
+                );
+                document.getElementById('organicMatter')?.focus();
+                return;
+            }
+            const dotSom = rawSom.replace(',', '.');
+            if (dotSom !== currentSoilValues.organicMatter) {
+                normalizedPatch.organicMatter = dotSom;
+            }
+        }
+
         if (Object.keys(normalizedPatch).length > 0) {
             onDataChange(normalizedPatch);
         }
@@ -438,6 +488,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                 id: matchedFieldByName?.id || selectedFieldId || undefined,
                 fieldName: trimmedFieldName,
                 ...mergedSoil,
+                soilType: isValidSoilTypeId(mergedSoil.soilType) ? mergedSoil.soilType : undefined,
             });
             setSavedFields(loadFarmSoilAnalyses(farmId));
             if (savedRecord && savedRecord.id) {
@@ -472,7 +523,11 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
         try {
             const loaded = readSavedSnapshot(storageKey);
             if (loaded) {
-                onDataChange(extractSoilValues(loaded));
+                const extracted = extractSoilValues(loaded);
+                onDataChange({
+                    ...extracted,
+                    soilType: isValidSoilTypeId(extracted.soilType) ? extracted.soilType : undefined,
+                });
                 setSavedSnapshot(loaded);
                 showFeedback('loaded', t('dataLoadedSuccess', lang));
             } else {
@@ -539,7 +594,10 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
     };
 
     const handleResetDefaults = () => {
-        onDataChange(DEFAULT_SOIL_VALUES);
+        onDataChange({
+            ...DEFAULT_SOIL_VALUES,
+            soilType: DEFAULT_SOIL_VALUES.soilType as SoilTypeId,
+        });
         showFeedback('reset', t('dataResetSuccess', lang));
     };
 
@@ -833,6 +891,107 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                     </div>
                 </div>
             </div>
+
+            {/* Soil Type & Organic Matter (SOM) for N mineralization */}
+            {(() => {
+                const loc: 'uk' | 'en' | 'es' = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
+                const selectedSoilDef = getSoilTypeDefinition(data.soilType);
+
+                return (
+                    <div className="bg-emerald-50/40 border border-emerald-200/80 rounded-xl p-4 sm:p-5 space-y-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-sm font-bold text-slate-900">
+                                {loc === 'uk'
+                                    ? 'Тип ґрунту та органічна речовина (вплив на мінералізацію азоту)'
+                                    : loc === 'es'
+                                      ? 'Tipo de suelo y materia orgánica (mineralización de N)'
+                                      : 'Soil Type & Organic Matter (Nitrogen Mineralization)'}
+                            </div>
+                            {selectedSoilDef && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-emerald-300 bg-emerald-100/80 text-[11px] font-semibold text-emerald-900 tabular-nums">
+                                    K_soil = {selectedSoilDef.kSoil.toFixed(2)}
+                                </span>
+                            )}
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                            {/* Soil Type dropdown */}
+                            <div className="space-y-1.5">
+                                <label htmlFor="soilType" className="block text-sm font-medium text-slate-700">
+                                    {loc === 'uk' ? 'Тип ґрунту' : loc === 'es' ? 'Tipo de suelo' : 'Soil type'}
+                                </label>
+                                <div className="relative">
+                                    <select
+                                        id="soilType"
+                                        name="soilType"
+                                        value={data.soilType || ''}
+                                        onChange={handleChange}
+                                        className="w-full appearance-none pl-3.5 pr-9 py-2.5 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors cursor-pointer"
+                                    >
+                                        <option value="">
+                                            {loc === 'uk'
+                                                ? '— Оберіть тип ґрунту —'
+                                                : loc === 'es'
+                                                  ? '— Seleccione tipo de suelo —'
+                                                  : '— Select soil type —'}
+                                        </option>
+                                        {SOIL_TYPE_DEFINITIONS.map((st) => (
+                                            <option key={st.id} value={st.id}>
+                                                {st.label[loc]} (K_soil {st.kSoil.toFixed(2)})
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400">
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                                        </svg>
+                                    </div>
+                                </div>
+                                {selectedSoilDef && (
+                                    <p className="text-xs text-slate-600 leading-snug">
+                                        {selectedSoilDef.description[loc]}
+                                    </p>
+                                )}
+                            </div>
+
+                            {/* Organic Matter (SOM) input */}
+                            <div className="space-y-1.5">
+                                <label htmlFor="organicMatter" className="block text-sm font-medium text-slate-700">
+                                    {loc === 'uk'
+                                        ? 'Вміст органічної речовини (SOM)'
+                                        : loc === 'es'
+                                          ? 'Materia orgánica del suelo (SOM)'
+                                          : 'Soil Organic Matter (SOM)'}
+                                </label>
+                                <div className="relative flex items-center">
+                                    <input
+                                        id="organicMatter"
+                                        name="organicMatter"
+                                        type="number"
+                                        step="0.1"
+                                        min="0"
+                                        max="100"
+                                        value={data.organicMatter ?? ''}
+                                        onChange={handleChange}
+                                        placeholder="6.0"
+                                        className="w-full pl-3.5 pr-16 py-2.5 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-900 tabular-nums placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors"
+                                    />
+                                    <span className="pointer-events-none absolute right-3 text-xs font-semibold text-slate-500">
+                                        % (SOM)
+                                    </span>
+                                </div>
+                                <p className="text-xs text-slate-500 leading-snug">
+                                    {loc === 'uk'
+                                        ? `Вказуйте у % (наприклад, 6.8%).${selectedSoilDef ? ` Типово для цього ґрунту: ${selectedSoilDef.typicalOrganicMatterPct}.` : ''}`
+                                        : loc === 'es'
+                                          ? `Indique en % (p. ej., 6.8%).${selectedSoilDef ? ` Típico: ${selectedSoilDef.typicalOrganicMatterPct}.` : ''}`
+                                          : `Enter in % (e.g., 6.8%).${selectedSoilDef ? ` Typical range: ${selectedSoilDef.typicalOrganicMatterPct}.` : ''}`}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <StyledFormField label={t('nitrogenAnalysisLabel', lang)} name="nitrogenAnalysis" value={data.nitrogenAnalysis} onChange={handleChange} unit="mg/kg" />

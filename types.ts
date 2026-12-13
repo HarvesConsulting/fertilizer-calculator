@@ -24,13 +24,35 @@ export interface CultureParams {
 
 export type IrrigationMode = 'irrigated' | 'non-irrigated';
 
+export type IrrigationMoistureType = 'drip' | 'sprinkler' | 'subsurface' | 'rainfed';
+
+export type AutoCalculationMode = 'budget' | 'optimum';
+
+export type SoilTypeId =
+    | 'sod_podzolic_drained_peat'
+    | 'chernozem_typical'
+    | 'gray_forest'
+    | 'dark_gray_podzolized'
+    | 'meadow_chernozem'
+    | 'chestnut'
+    | 'sod_podzolic_sandy';
+
 export interface FormData {
     culture: string;
     hybridName?: string;
     plannedYield: string;
     sowingDate: string;
+    vegetationDays?: string;
     fieldArea: string;
     fieldName: string;
+    soilType?: SoilTypeId;
+    organicMatter?: string;
+    weatherLocation?: string;
+    weatherLat?: string;
+    weatherLon?: string;
+    temperatureSum?: string;
+    avgDailyTemp?: string;
+    weatherYearsSpan?: string;
     nitrogenAnalysis: string;
     ph: string;
     phosphorus: string;
@@ -41,6 +63,8 @@ export interface FormData {
     amendment: string;
     amendmentRate?: string;
     irrigationMode?: IrrigationMode;
+    irrigationType?: IrrigationMoistureType;
+    autoCalcMode?: AutoCalculationMode;
     // Optional soil micronutrients (mg/kg)
     boron?: string;
     zinc?: string;
@@ -87,6 +111,11 @@ export interface SavedSoilAnalysis {
     currentCulture?: string;
     hybridName?: string;
     sowingDate?: string;
+    soilType?: SoilTypeId;
+    organicMatter?: string;
+    weatherLocation?: string;
+    weatherLat?: string;
+    weatherLon?: string;
     nitrogenAnalysis: string;
     phosphorus: string;
     potassium: string;
@@ -237,6 +266,7 @@ export interface FertilizerCatalogItem {
   applicationMethod: FertilizerApplicationMethod;
   manufacturer: string;
   composition: FertilizerComposition;
+  containsChloride?: boolean;
   solubility?: string;
   notes?: string;
   isCustom?: boolean;

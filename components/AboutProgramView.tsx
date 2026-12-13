@@ -114,6 +114,52 @@ export const AboutProgramView: React.FC<AboutProgramViewProps> = ({
                     desc: 'Кожне господарство має власні аналізи ґрунту, склади й історію розрахунків. При вході через Google дані автоматично синхронізуються між пристроями.',
                 },
             ],
+            research: {
+                kicker: 'Методика розрахунку для всіх типів ґрунтів',
+                title: 'Практичний метод оцінки мінералізації азоту з органічної речовини («правило ~22 кг/га на 1% SOM» з адаптацією)',
+                baseFormulaLabel: 'Базова лінійна оцінка до порогу',
+                baseFormula: 'N_min_raw = SOM_pct × 22',
+                adjFormulaLabel: 'Скоригована формула зі стелею та коефіцієнтами',
+                adjFormula: 'N_min_adj = min(SOM_pct × 22, N_cap) × K_soil × K_irr × K_pH',
+                intro: 'Базовий інженерний орієнтир у прикладній агрономії: кожен 1% органічної речовини (SOM) у верхньому шарі ґрунту (~15–20 см) орієнтовно вивільняє близько 22 кг N/га за теплий сезон (метрична адаптація класичного «правила 20 lb/acre на 1% OM»). Для ґрунтів із високим вмістом органіки (осушені болота, торфово-піщані ґрунти) лінійну оцінку обмежують «стелею» N_cap і множать на коефіцієнти типу ґрунту, зволоження та кислотності.',
+                paramsTitle: 'Розшифровка параметрів і коефіцієнтів',
+                params: [
+                    {
+                        symbol: '22 кг N/га',
+                        name: 'Базове вивільнення на 1% SOM',
+                        desc: 'Орієнтовний коефіцієнт вивільнення азоту на 1% органічної речовини за теплий сезон (у літературі для ярих культур типовий діапазон ~20–22.4 кг/га).',
+                    },
+                    {
+                        symbol: 'N_cap = 100',
+                        name: 'Верхній ліміт («стеля») кредиту',
+                        desc: 'Обмеження базового розрахунку на рівні 100 кг N/га (робочий діапазон 90–110 кг N/га), щоб уникати завищення при високому SOM.',
+                    },
+                    {
+                        symbol: 'K_soil',
+                        name: 'Коефіцієнт типу ґрунту',
+                        desc: 'Осушені болота / торфово-піщані — 0.85 (0.80–0.90); чорноземи, суглинки та піщані — 0.65–0.75; важкі глини — 0.55 (0.50–0.60).',
+                    },
+                    {
+                        symbol: 'K_irr',
+                        name: 'Коефіцієнт зрошення та зволоження',
+                        desc: 'Крапельний полив — 0.55 (0.50–0.65); дощування — 0.85 (0.80–0.90); стабільне підґрунтове зволоження — 0.98 (0.95–1.00); богара / без поливу — 0.42 (0.35–0.50).',
+                    },
+                    {
+                        symbol: 'K_pH',
+                        name: 'Коефіцієнт кислотності ґрунту (pH)',
+                        desc: 'pH 6.0–7.2 → 1.00; pH 5.5–5.9 → 0.88 (0.85–0.92); pH 5.0–5.4 → 0.75 (0.70–0.80); pH < 5.0 → 0.58 (0.50–0.65).',
+                    },
+                ],
+                exampleTitle: 'Контрольний приклад розрахунку',
+                exampleInput: 'SOM = 6.8% · Осушені болота (K_soil = 0.85) · Крапельний полив (K_irr = 0.55) · pH 6.0–7.2 (K_pH = 1.00) · N_cap = 100',
+                exampleCalc: 'N_min_raw = 6.8 × 22 = 149.6 кг/га → обмеження стелею N_cap = 100.0 → N_min_adj = 100.0 × 0.85 × 0.55 × 1.00 = 46.75 кг N/га',
+                cautionsTitle: 'Практичні застереження при використанні',
+                cautions: [
+                    'Оцінка є сезонною (а не помісячною): ранньою весною у холодному ґрунті мінералізація мінімальна, тому стартовий азот для овочевих культур обов’язково закладається окремо.',
+                    'Формула не враховує свіже надходження азоту із сидератів, гною або значної маси рослинних решток — цей внесок слід додавати окремо.',
+                    'Якщо є лабораторний аналіз стартового мінерального азоту (N-NO₃ + N-NH₄), він враховується окремо як доступний стартовий запас ґрунту.',
+                ],
+            },
         },
         en: {
             kicker: 'Agronomic Crop Nutrition Platform',
@@ -205,6 +251,52 @@ export const AboutProgramView: React.FC<AboutProgramViewProps> = ({
                     desc: 'Each farm profile maintains isolated soil analyses, stock inventories, and calculation history with optional Google cloud sync.',
                 },
             ],
+            research: {
+                kicker: 'Methodology Across All Soil Types',
+                title: 'Practical Soil Organic Matter Nitrogen Mineralization Method (“~22 kg/ha per 1% SOM Rule” with Adaptation)',
+                baseFormulaLabel: 'Base linear estimate (before cap)',
+                baseFormula: 'N_min_raw = SOM_pct × 22',
+                adjFormulaLabel: 'Adjusted formula with cap & field coefficients',
+                adjFormula: 'N_min_adj = min(SOM_pct × 22, N_cap) × K_soil × K_irr × K_pH',
+                intro: 'A widely used applied-agronomy benchmark: each 1% of soil organic matter (SOM) in the upper ~15–20 cm layer releases roughly 22 kg N/ha over the warm season (metric adaptation of the classic “20 lb/acre per 1% OM” rule). For high-organic soils (drained peatlands, sandy-peat), the linear estimate is capped at N_cap and scaled by soil type, moisture/irrigation, and pH coefficients.',
+                paramsTitle: 'Parameters & Adjustment Coefficients',
+                params: [
+                    {
+                        symbol: '22 kg N/ha',
+                        name: 'Base release per 1% SOM',
+                        desc: 'Approximate seasonal nitrogen release per 1% soil organic matter (typical literature range for spring crops is ~20–22.4 kg/ha).',
+                    },
+                    {
+                        symbol: 'N_cap = 100',
+                        name: 'Upper mineralization cap',
+                        desc: 'Caps the linear base credit at 100 kg N/ha (typical working range 90–110 kg N/ha) to prevent overestimation on high-SOM soils.',
+                    },
+                    {
+                        symbol: 'K_soil',
+                        name: 'Soil type coefficient',
+                        desc: 'Drained peat / sandy-peat: 0.85 (0.80–0.90); chernozems, loams & sandy soils: 0.65–0.75; heavy clays: 0.55 (0.50–0.60).',
+                    },
+                    {
+                        symbol: 'K_irr',
+                        name: 'Irrigation & moisture coefficient',
+                        desc: 'Drip irrigation: 0.55 (0.50–0.65); sprinkler: 0.85 (0.80–0.90); stable subsurface moisture: 0.98 (0.95–1.00); rainfed: 0.42 (0.35–0.50).',
+                    },
+                    {
+                        symbol: 'K_pH',
+                        name: 'Soil acidity (pH) coefficient',
+                        desc: 'pH 6.0–7.2 → 1.00; pH 5.5–5.9 → 0.88 (0.85–0.92); pH 5.0–5.4 → 0.75 (0.70–0.80); pH < 5.0 → 0.58 (0.50–0.65).',
+                    },
+                ],
+                exampleTitle: 'Reference Worked Example',
+                exampleInput: 'SOM = 6.8% · Drained peat (K_soil = 0.85) · Drip irrigation (K_irr = 0.55) · pH 6.0–7.2 (K_pH = 1.00) · N_cap = 100',
+                exampleCalc: 'N_min_raw = 6.8 × 22 = 149.6 kg/ha → capped to N_cap = 100.0 → N_min_adj = 100.0 × 0.85 × 0.55 × 1.00 = 46.75 kg N/ha',
+                cautionsTitle: 'Practical Field Cautions',
+                cautions: [
+                    'This is a seasonal total estimate (not monthly): cold early-spring soils release minimal N, so starter nitrogen for vegetable crops must still be planned separately.',
+                    'Fresh nitrogen contributions from green manures, animal manure, or heavy crop residues are not included and should be credited separately.',
+                    'When a lab test for starting mineral nitrogen (N-NO₃ + N-NH₄) is available, treat it separately as the available initial soil reserve.',
+                ],
+            },
         },
         es: {
             kicker: 'Plataforma Agronómica de Nutrición Vegetal',
@@ -296,6 +388,52 @@ export const AboutProgramView: React.FC<AboutProgramViewProps> = ({
                     desc: 'Cada finca mantiene sus análisis, inventarios e historial con sincronización opcional mediante Google.',
                 },
             ],
+            research: {
+                kicker: 'Metodología para Todos los Tipos de Suelo',
+                title: 'Método Práctico de Mineralización de Nitrógeno desde la Materia Orgánica («Regla de ~22 kg/ha por 1% SOM» con Adaptación)',
+                baseFormulaLabel: 'Estimación lineal base (antes del tope)',
+                baseFormula: 'N_min_raw = SOM_pct × 22',
+                adjFormulaLabel: 'Fórmula ajustada con tope y coeficientes',
+                adjFormula: 'N_min_adj = min(SOM_pct × 22, N_cap) × K_soil × K_irr × K_pH',
+                intro: 'Referencia práctica en agronomía aplicada: cada 1% de materia orgánica del suelo (SOM) en la capa superior (~15–20 cm) libera aproximadamente 22 kg N/ha durante la temporada cálida (adaptación métrica de la regla «20 lb/acre por 1% OM»). En suelos ricos en materia orgánica (turberas drenadas, suelos turbo-arenosos), el valor lineal se limita con un tope N_cap y se ajusta por tipo de suelo, riego y pH.',
+                paramsTitle: 'Parámetros y Coeficientes de Ajuste',
+                params: [
+                    {
+                        symbol: '22 kg N/ha',
+                        name: 'Liberación base por 1% SOM',
+                        desc: 'Coeficiente orientativo de liberación de nitrógeno por cada 1% de SOM en temporada cálida (rango habitual ~20–22.4 kg/ha).',
+                    },
+                    {
+                        symbol: 'N_cap = 100',
+                        name: 'Tope superior de crédito',
+                        desc: 'Limita el cálculo base a 100 kg N/ha (rango habitual 90–110 kg N/ha) para evitar sobreestimar suelos con SOM elevado.',
+                    },
+                    {
+                        symbol: 'K_soil',
+                        name: 'Coeficiente por tipo de suelo',
+                        desc: 'Turberas drenadas / turbo-arenosos: 0.85 (0.80–0.90); francos y arenosos: 0.65–0.75; arcillas pesadas: 0.55 (0.50–0.60).',
+                    },
+                    {
+                        symbol: 'K_irr',
+                        name: 'Coeficiente de riego y humedad',
+                        desc: 'Goteo: 0.55 (0.50–0.65); aspersión: 0.85 (0.80–0.90); humedad subsuperficial estable: 0.98 (0.95–1.00); secano: 0.42 (0.35–0.50).',
+                    },
+                    {
+                        symbol: 'K_pH',
+                        name: 'Coeficiente de acidez del suelo (pH)',
+                        desc: 'pH 6.0–7.2 → 1.00; pH 5.5–5.9 → 0.88 (0.85–0.92); pH 5.0–5.4 → 0.75 (0.70–0.80); pH < 5.0 → 0.58 (0.50–0.65).',
+                    },
+                ],
+                exampleTitle: 'Ejemplo de Control',
+                exampleInput: 'SOM = 6.8% · Turbera drenada (K_soil = 0.85) · Riego por goteo (K_irr = 0.55) · pH 6.0–7.2 (K_pH = 1.00) · N_cap = 100',
+                exampleCalc: 'N_min_raw = 6.8 × 22 = 149.6 kg/ha → tope N_cap = 100.0 → N_min_adj = 100.0 × 0.85 × 0.55 × 1.00 = 46.75 kg N/ha',
+                cautionsTitle: 'Precauciones Prácticas',
+                cautions: [
+                    'Es una estimación estacional total (no mensual): en primavera temprana con suelo frío la mineralización es mínima, por lo que el N de arranque en hortalizas debe planificarse aparte.',
+                    'No incluye aportes frescos de abonos verdes, estiércol o restos abundantes de cosecha; estos deben sumarse por separado.',
+                    'Si se dispone de análisis de laboratorio de N mineral inicial (N-NO₃ + N-NH₄), debe considerarse aparte como reserva inicial disponible.',
+                ],
+            },
         },
     }[loc];
 
@@ -444,6 +582,94 @@ export const AboutProgramView: React.FC<AboutProgramViewProps> = ({
                             <p className="text-sm text-slate-600 leading-relaxed">{item.desc}</p>
                         </div>
                     ))}
+                </div>
+            </section>
+
+            {/* Practical SOM Nitrogen Mineralization Methodology */}
+            <section className="bg-white rounded-2xl border border-emerald-200/90 p-6 sm:p-8 space-y-6">
+                <div className="space-y-3">
+                    <p className="text-xs font-semibold text-emerald-700 tracking-tight">
+                        {copy.research.kicker}
+                    </p>
+                    <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+                        {copy.research.title}
+                    </h2>
+                    <p className="text-sm text-slate-700 leading-relaxed max-w-4xl">
+                        {copy.research.intro}
+                    </p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                        <div className="rounded-xl bg-slate-50 border border-slate-200 px-4 py-3 space-y-1">
+                            <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                                {copy.research.baseFormulaLabel}
+                            </p>
+                            <div className="font-mono text-xs sm:text-sm font-semibold text-slate-900">
+                                {copy.research.baseFormula}
+                            </div>
+                        </div>
+                        <div className="rounded-xl bg-emerald-50/80 border border-emerald-200 px-4 py-3 space-y-1">
+                            <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-800">
+                                {copy.research.adjFormulaLabel}
+                            </p>
+                            <div className="font-mono text-xs sm:text-sm font-semibold text-emerald-950">
+                                {copy.research.adjFormula}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Parameters Grid */}
+                <div className="pt-4 border-t border-slate-200/80 space-y-3">
+                    <h3 className="text-sm font-bold text-slate-900">
+                        {copy.research.paramsTitle}
+                    </h3>
+                    <dl className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+                        {copy.research.params.map((param) => (
+                            <div
+                                key={param.symbol}
+                                className="rounded-xl border border-slate-200/90 bg-slate-50/50 p-3.5 space-y-1"
+                            >
+                                <dt className="flex items-baseline gap-2">
+                                    <span className="font-mono text-xs font-bold text-emerald-800">
+                                        {param.symbol}
+                                    </span>
+                                    <span className="text-xs font-bold text-slate-800">
+                                        {param.name}
+                                    </span>
+                                </dt>
+                                <dd className="text-xs text-slate-600 leading-relaxed">
+                                    {param.desc}
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
+                </div>
+
+                {/* Worked Example */}
+                <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-4 space-y-1.5">
+                    <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">
+                        {copy.research.exampleTitle}
+                    </p>
+                    <p className="text-xs text-slate-700">{copy.research.exampleInput}</p>
+                    <p className="font-mono text-xs sm:text-sm font-semibold text-emerald-950 tabular-nums">
+                        {copy.research.exampleCalc}
+                    </p>
+                </div>
+
+                {/* Practical Cautions */}
+                <div className="pt-4 border-t border-slate-200/80 space-y-2.5">
+                    <h3 className="text-sm font-bold text-slate-900">
+                        {copy.research.cautionsTitle}
+                    </h3>
+                    <ul className="space-y-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                        {copy.research.cautions.map((caution, idx) => (
+                            <li key={idx} className="flex items-start gap-2.5">
+                                <span className="font-mono text-xs font-bold text-amber-700 mt-0.5 tabular-nums">
+                                    0{idx + 1}.
+                                </span>
+                                <span>{caution}</span>
+                            </li>
+                        ))}
+                    </ul>
                 </div>
             </section>
         </main>

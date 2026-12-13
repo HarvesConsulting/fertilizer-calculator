@@ -8,7 +8,7 @@ import type {
 } from '../types';
 import { AMENDMENTS, SIMPLE_FERTILIZERS } from '../constants';
 import { Language, t } from '../i18n';
-import { loadCatalogFromStorage } from '../data/fertilizerDatabases';
+import { isChlorideFertilizer, loadCatalogFromStorage } from '../data/fertilizerDatabases';
 import {
     CATALOG_UPDATED_EVENT,
     findMatchingCatalogFertilizer,
@@ -186,6 +186,76 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
         () => calculateBasicComplexAutoRate(complexFertilizer, displayNeedsAfterAmendment),
         [complexFertilizer, displayNeedsAfterAmendment]
     );
+
+    // Detailed maximum needed quantity guidance for manual entry of complex basic fertilizer
+    const complexRateGuidance = useMemo(() => {
+        if (!complexFertilizer.enabled) return null;
+        const pctMap: Record<'P2O5' | 'K2O' | 'CaO' | 'MgO', number> = {
+            P2O5: parseFloat(complexFertilizer.p2o5 || '0') || 0,
+            K2O: parseFloat(complexFertilizer.k2o || '0') || 0,
+            CaO: parseFloat(complexFertilizer.cao || '0') || 0,
+            MgO: parseFloat(complexFertilizer.mg || '0') || 0,
+        };
+        const entries: {
+            element: 'P2O5' | 'K2O' | 'CaO' | 'MgO';
+            label: string;
+            pct: number;
+            needKg: number;
+            maxRateKgPerHa: number;
+        }[] = [];
+
+        (['P2O5', 'K2O', 'CaO', 'MgO'] as const).forEach((el) => {
+            const pct = pctMap[el];
+            if (pct <= 0) return;
+            const needKg = displayNeedsAfterAmendment.find((n) => n.element === el)?.norm ?? 0;
+            entries.push({
+                element: el,
+                label: ELEMENT_META[el].label,
+                pct,
+                needKg,
+                maxRateKgPerHa: needKg > 0 ? Math.round((needKg / pct) * 100) : 0,
+            });
+        });
+
+        if (entries.length === 0) return null;
+
+        const neededEntries = entries.filter((e) => e.needKg > 0);
+        const zeroNeedEntries = entries.filter((e) => e.needKg <= 0);
+        const limitingEntry =
+            neededEntries.length > 0
+                ? neededEntries.reduce((min, curr) =>
+                      curr.maxRateKgPerHa < min.maxRateKgPerHa ? curr : min
+                  )
+                : null;
+        const maxFullCoverEntry =
+            neededEntries.length > 0
+                ? neededEntries.reduce((max, curr) =>
+                      curr.maxRateKgPerHa > max.maxRateKgPerHa ? curr : max
+                  )
+                : null;
+
+        const currentRate = parseFloat(complexFertilizer.rate || '0') || 0;
+        const exceededEntries =
+            currentRate > 0
+                ? entries
+                      .map((e) => {
+                          const supplied = currentRate * (e.pct / 100);
+                          const excess = supplied - e.needKg;
+                          return { ...e, supplied, excess };
+                      })
+                      .filter((e) => e.excess > 1.5)
+                : [];
+
+        return {
+            entries,
+            neededEntries,
+            zeroNeedEntries,
+            limitingEntry,
+            maxFullCoverEntry,
+            maxSafeRate: limitingEntry ? limitingEntry.maxRateKgPerHa : 0,
+            exceededEntries,
+        };
+    }, [complexFertilizer, displayNeedsAfterAmendment]);
 
     // Keep non-overridden complex fertilizer rate synced if amendment/needs change
     useEffect(() => {
@@ -821,7 +891,14 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                             <option key={item.id} value={item.id}>
                                                 {item.name} ({item.composition.n}-{item.composition.p2o5}-{item.composition.k2o}
                                                 {item.composition.cao ? ` +${item.composition.cao}Ca` : ''}
-                                                {item.composition.mgo ? ` +${item.composition.mgo}Mg` : ''})
+                                                {item.composition.mgo ? ` +${item.composition.mgo}Mg` : ''}) ·{' '}
+                                                {isChlorideFertilizer(item)
+                                                    ? loc === 'uk'
+                                                        ? 'з Cl'
+                                                        : 'Cl'
+                                                    : loc === 'uk'
+                                                      ? 'без Cl'
+                                                      : 'Cl-free'}
                                             </option>
                                         ))}
                                         <option value="__add_new__">
@@ -900,22 +977,63 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                         </div>
 
                         {/* Manual Rate Slider Row */}
-                        <div className="p-3 rounded-lg bg-emerald-50/40 border border-emerald-200/80 space-y-1.5">
-                            <div className="flex items-center justify-between gap-2">
+                        <div className="p-3 rounded-lg bg-emerald-50/40 border border-emerald-200/80 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                                 <label className="text-xs font-bold text-emerald-800">
                                     {loc === 'uk' ? 'Норма внесення (кг/га)' : 'Application rate (kg/ha)'}
                                 </label>
-                                {autoComplexRate > 0 && (
-                                    <span className="text-[11px] text-slate-500 tabular-nums">
-                                        {loc === 'uk' ? 'Авторозрахунок:' : 'Auto:'}{' '}
-                                        <strong className="text-slate-700">{autoComplexRate} кг/га</strong>
-                                    </span>
+                                {complexRateGuidance && (
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-600 tabular-nums">
+                                        {complexRateGuidance.limitingEntry ? (
+                                            <>
+                                                <span>
+                                                    {loc === 'uk'
+                                                        ? 'Макс. необхідна норма (без перевищення):'
+                                                        : loc === 'es'
+                                                          ? 'Máx. sin exceso:'
+                                                          : 'Max needed (no overdose):'}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    disabled={readOnly}
+                                                    onClick={() =>
+                                                        handleComplexFieldChange(
+                                                            'rate',
+                                                            String(complexRateGuidance.maxSafeRate)
+                                                        )
+                                                    }
+                                                    title={
+                                                        loc === 'uk'
+                                                            ? `Застосувати ${complexRateGuidance.maxSafeRate} кг/га (${formatNum(complexRateGuidance.maxSafeRate * fieldArea, 0)} кг на поле)`
+                                                            : `Apply ${complexRateGuidance.maxSafeRate} kg/ha`
+                                                    }
+                                                    className="font-bold text-emerald-800 bg-white border border-emerald-300 hover:bg-emerald-100 px-1.5 py-0.5 rounded transition-colors disabled:pointer-events-none"
+                                                >
+                                                    {complexRateGuidance.maxSafeRate} кг/га
+                                                </button>
+                                                <span className="text-slate-500">
+                                                    ({loc === 'uk' ? 'лімітує' : 'limited by'}{' '}
+                                                    {complexRateGuidance.limitingEntry.label}
+                                                    {fieldArea !== 1
+                                                        ? ` · ${formatNum(complexRateGuidance.maxSafeRate * fieldArea, 0)} кг на поле`
+                                                        : ''}
+                                                    )
+                                                </span>
+                                            </>
+                                        ) : (
+                                            <span className="text-slate-500">
+                                                {loc === 'uk'
+                                                    ? 'Макс. необхідна норма: 0 кг/га (потреба ґрунту по цих елементах закрита)'
+                                                    : 'Max needed: 0 kg/ha (soil needs already covered)'}
+                                            </span>
+                                        )}
+                                    </div>
                                 )}
                             </div>
                             <RateSliderInput
                                 variant="wide"
                                 min={0}
-                                baseMax={1000}
+                                baseMax={Math.max(1000, complexRateGuidance?.maxSafeRate ?? 0)}
                                 step={5}
                                 inputStep={1}
                                 autoValue={autoComplexRate}
@@ -943,6 +1061,39 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                     ) : undefined
                                 }
                             />
+
+                            {/* Per-element max needed breakdown & overdose hint */}
+                            {complexRateGuidance && complexRateGuidance.entries.length > 0 && (
+                                <div className="space-y-1 pt-0.5 text-[11px] tabular-nums">
+                                    {complexRateGuidance.neededEntries.length > 1 && (
+                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-slate-600">
+                                            <span className="font-medium text-slate-500">
+                                                {loc === 'uk' ? 'Потреба по елементах:' : 'Max by element:'}
+                                            </span>
+                                            {complexRateGuidance.neededEntries.map((e) => (
+                                                <span key={e.element}>
+                                                    <strong className="text-slate-700">{e.label}</strong>: до{' '}
+                                                    <strong className="text-slate-900">{e.maxRateKgPerHa} кг/га</strong>
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
+                                    {complexRateGuidance.exceededEntries.length > 0 && (
+                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2.5 py-1.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 font-medium">
+                                            <span>
+                                                {loc === 'uk'
+                                                    ? 'Увага — перевищення потреби ґрунту:'
+                                                    : 'Exceeds soil need:'}
+                                            </span>
+                                            {complexRateGuidance.exceededEntries.map((e) => (
+                                                <span key={e.element} className="font-bold">
+                                                    {e.label} +{formatNum(e.excess)} кг д.р./га
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
                         {/* Missing catalog notice (non-blocking inline prompt) */}
@@ -1104,11 +1255,11 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                                 )}
                                             </select>
                                         </td>
-                                        <td className="py-3 px-3 text-right w-56">
+                                        <td className="py-3 px-3 text-right w-60">
                                             <RateSliderInput
                                                 variant="compact"
                                                 min={0}
-                                                baseMax={600}
+                                                baseMax={Math.max(600, row.autoSimpleRate)}
                                                 step={5}
                                                 inputStep={1}
                                                 autoValue={row.autoSimpleRate}
@@ -1142,6 +1293,42 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                                     ) : undefined
                                                 }
                                             />
+                                            {isSelected && (
+                                                <div className="mt-1 text-[11px] leading-tight text-right tabular-nums">
+                                                    {row.autoSimpleRate > 0 ? (
+                                                        row.physRate > row.autoSimpleRate ? (
+                                                            <span className="text-amber-700 font-semibold">
+                                                                {loc === 'uk' ? 'Макс. потреба:' : 'Max needed:'}{' '}
+                                                                {row.autoSimpleRate} кг/га (+
+                                                                {formatNum(row.physRate - row.autoSimpleRate, 0)})
+                                                            </span>
+                                                        ) : (
+                                                            <span
+                                                                className="text-slate-500"
+                                                                title={`${formatNum(row.autoSimpleRate * fieldArea, 0)} ${loc === 'uk' ? 'кг на поле' : 'kg/field'}`}
+                                                            >
+                                                                {loc === 'uk' ? 'Макс. потреба:' : 'Max needed:'}{' '}
+                                                                <strong className="text-slate-700">
+                                                                    {row.autoSimpleRate} кг/га
+                                                                </strong>
+                                                                {fieldArea !== 1
+                                                                    ? ` (${formatNum(row.autoSimpleRate * fieldArea, 0)} кг)`
+                                                                    : ''}
+                                                            </span>
+                                                        )
+                                                    ) : row.physRate > 0 ? (
+                                                        <span className="text-amber-700 font-semibold">
+                                                            {loc === 'uk'
+                                                                ? 'Макс. потреба: 0 кг/га (потреба закрита)'
+                                                                : 'Max needed: 0 kg/ha (covered)'}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-slate-400">
+                                                            {loc === 'uk' ? 'Макс. потреба: 0 кг/га' : 'Max needed: 0 kg/ha'}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            )}
                                         </td>
                                         <td className="py-3 px-3 text-right whitespace-nowrap">
                                             {row.activePrimary > 0 ? (

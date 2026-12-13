@@ -10,6 +10,11 @@ import {
   getCultureDisplayName,
   getEffectiveCultures,
 } from '../../utils/cropReferenceStorage';
+import {
+  SOIL_TYPE_DEFINITIONS,
+  getSoilTypeDefinition,
+  isValidSoilTypeId,
+} from '../../utils/soilMineralization';
 
 export type SoilPassportDraft = Omit<SavedSoilAnalysis, 'id' | 'updatedAt'> & {
   analysisYear?: number;
@@ -34,6 +39,8 @@ const EMPTY_DRAFT: SoilPassportDraft = {
   currentCulture: '',
   hybridName: '',
   sowingDate: '',
+  soilType: 'sod_podzolic_drained_peat',
+  organicMatter: '',
   analysisYear: CURRENT_YEAR,
   ph: '6.8',
   cec: '18',
@@ -65,6 +72,11 @@ function draftFromPassport(p: SavedSoilAnalysis): SoilPassportDraft {
     currentCulture: p.currentCulture || '',
     hybridName: p.hybridName || '',
     sowingDate: p.sowingDate || '',
+    soilType: p.soilType,
+    organicMatter: p.organicMatter || '',
+    weatherLocation: p.weatherLocation || '',
+    weatherLat: p.weatherLat || '',
+    weatherLon: p.weatherLon || '',
     analysisYear: latestYear,
     ph: p.ph || '',
     cec: p.cec || '',
@@ -467,6 +479,47 @@ const PassportEditorForm: React.FC<PassportEditorFormProps> = ({
             type="date"
             value={draft.sowingDate ?? ''}
             onChange={(e) => setStrField('sowingDate', e.target.value)}
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 tabular-nums focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <label className="block text-xs font-semibold text-slate-700 mb-1">
+            {loc === 'uk' ? 'Тип ґрунту' : loc === 'es' ? 'Tipo de suelo' : 'Soil type'}
+          </label>
+          <select
+            value={draft.soilType ?? ''}
+            onChange={(e) =>
+              onChange({
+                ...draft,
+                soilType: isValidSoilTypeId(e.target.value) ? e.target.value : undefined,
+              })
+            }
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+          >
+            <option value="">
+              {loc === 'uk' ? '— Не вказано —' : loc === 'es' ? '— Sin especificar —' : '— Not specified —'}
+            </option>
+            {SOIL_TYPE_DEFINITIONS.map((st) => (
+              <option key={st.id} value={st.id}>
+                {st.label[loc]} (K_soil {st.kSoil.toFixed(2)})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">
+            {loc === 'uk' ? 'Органічна речовина SOM (%)' : loc === 'es' ? 'Materia orgánica (%)' : 'Organic matter SOM (%)'}
+          </label>
+          <input
+            type="number"
+            step="0.1"
+            min="0"
+            max="100"
+            value={draft.organicMatter ?? ''}
+            onChange={(e) => setStrField('organicMatter', e.target.value)}
+            placeholder="6.0"
             className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 tabular-nums focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
           />
         </div>
@@ -1276,6 +1329,17 @@ export const FieldPassportsDatabaseTab: React.FC<FieldPassportsDatabaseTabProps>
                       >
                         {phBadge.label}
                       </span>
+                      {passport.soilType && getSoilTypeDefinition(passport.soilType) && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-teal-200 bg-teal-50 text-[11px] font-semibold text-teal-800">
+                          {getSoilTypeDefinition(passport.soilType)!.shortLabel[loc]}
+                          {passport.organicMatter ? ` · SOM ${passport.organicMatter}%` : ''}
+                        </span>
+                      )}
+                      {!passport.soilType && passport.organicMatter && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 tabular-nums">
+                          SOM {passport.organicMatter}%
+                        </span>
+                      )}
                       {resolvedCultureLabel && (
                         <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 text-[11px] font-semibold text-emerald-800">
                           {resolvedCultureLabel}

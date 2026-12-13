@@ -160,7 +160,7 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
-    function isValidSoilAnalysis(data, userId, farmId, soilId) {
+    function isValidSoilAnalysisKeys(data) {
       return data.keys().hasAll([
           'ownerId', 'farmId', 'id', 'fieldName',
           'nitrogenAnalysis', 'phosphorus', 'potassium', 'calcium', 'magnesium', 'ph', 'cec',
@@ -169,45 +169,90 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerId', 'farmId', 'id', 'fieldName',
           'fieldArea', 'currentCulture', 'hybridName', 'sowingDate',
+          'soilType', 'organicMatter', 'weatherLocation', 'weatherLat', 'weatherLon',
           'nitrogenAnalysis', 'phosphorus', 'potassium', 'calcium', 'magnesium', 'ph', 'cec',
           'boron', 'zinc', 'manganese', 'copper', 'iron', 'sulfur', 'molybdenum',
           'baseSatK', 'baseSatCa', 'baseSatMg',
           'soilHistory', 'cropHistory',
           'updatedIso', 'createdAt', 'updatedAt'
-        ])
-        && data.ownerId == request.auth.uid
+        ]);
+    }
+
+    function isValidSoilAnalysisMeta(data, userId, farmId, soilId) {
+      return data.ownerId == request.auth.uid
         && data.ownerId == userId
         && data.farmId == farmId
         && data.id == soilId
-        && isValidId(data.farmId)
-        && isValidId(data.id)
         && data.fieldName is string && data.fieldName.size() >= 1 && data.fieldName.size() <= 120
-        && isOptionalString(data, 'fieldArea', 24)
-        && isOptionalString(data, 'currentCulture', 120)
-        && isOptionalString(data, 'hybridName', 120)
-        && isOptionalString(data, 'sowingDate', 40)
-        && data.nitrogenAnalysis is string && data.nitrogenAnalysis.size() >= 1 && data.nitrogenAnalysis.size() <= 24
+        && data.updatedIso is string && data.updatedIso.size() >= 1 && data.updatedIso.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSoilAnalysisContext(data) {
+      return (!('fieldArea' in data) || (data.fieldArea is string && data.fieldArea.size() <= 24))
+        && (!('currentCulture' in data) || (data.currentCulture is string && data.currentCulture.size() <= 120))
+        && (!('hybridName' in data) || (data.hybridName is string && data.hybridName.size() <= 120))
+        && (!('sowingDate' in data) || (data.sowingDate is string && data.sowingDate.size() <= 40))
+        && (!('soilType' in data) || (
+          data.soilType is string && data.soilType in [
+            'sod_podzolic_drained_peat', 'chernozem_typical', 'gray_forest',
+            'dark_gray_podzolized', 'meadow_chernozem', 'chestnut', 'sod_podzolic_sandy'
+          ]
+        ))
+        && (!('organicMatter' in data) || (data.organicMatter is string && data.organicMatter.size() <= 24))
+        && (!('weatherLocation' in data) || (data.weatherLocation is string && data.weatherLocation.size() <= 160))
+        && (!('weatherLat' in data) || (data.weatherLat is string && data.weatherLat.size() <= 24))
+        && (!('weatherLon' in data) || (data.weatherLon is string && data.weatherLon.size() <= 24))
+        && (!('soilHistory' in data) || (data.soilHistory is list && data.soilHistory.size() <= 30 && (data.soilHistory.size() == 0 || data.soilHistory[0] is map)))
+        && (!('cropHistory' in data) || (data.cropHistory is list && data.cropHistory.size() <= 50 && (data.cropHistory.size() == 0 || data.cropHistory[0] is map)));
+    }
+
+    function isValidSoilAnalysisMacros(data) {
+      return data.nitrogenAnalysis is string && data.nitrogenAnalysis.size() >= 1 && data.nitrogenAnalysis.size() <= 24
         && data.phosphorus is string && data.phosphorus.size() >= 1 && data.phosphorus.size() <= 24
         && data.potassium is string && data.potassium.size() >= 1 && data.potassium.size() <= 24
         && data.calcium is string && data.calcium.size() >= 1 && data.calcium.size() <= 24
         && data.magnesium is string && data.magnesium.size() >= 1 && data.magnesium.size() <= 24
         && data.ph is string && data.ph.size() >= 1 && data.ph.size() <= 24
-        && data.cec is string && data.cec.size() >= 1 && data.cec.size() <= 24
-        && isOptionalString(data, 'boron', 24)
-        && isOptionalString(data, 'zinc', 24)
-        && isOptionalString(data, 'manganese', 24)
-        && isOptionalString(data, 'copper', 24)
-        && isOptionalString(data, 'iron', 24)
-        && isOptionalString(data, 'sulfur', 24)
-        && isOptionalString(data, 'molybdenum', 24)
-        && isOptionalString(data, 'baseSatK', 24)
-        && isOptionalString(data, 'baseSatCa', 24)
-        && isOptionalString(data, 'baseSatMg', 24)
-        && isOptionalMapList(data, 'soilHistory', 30)
-        && isOptionalMapList(data, 'cropHistory', 50)
-        && data.updatedIso is string && data.updatedIso.size() >= 1 && data.updatedIso.size() <= 40
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && data.cec is string && data.cec.size() >= 1 && data.cec.size() <= 24;
+    }
+
+    function isValidSoilAnalysisMicros(data) {
+      return (!('boron' in data) || (data.boron is string && data.boron.size() <= 24))
+        && (!('zinc' in data) || (data.zinc is string && data.zinc.size() <= 24))
+        && (!('manganese' in data) || (data.manganese is string && data.manganese.size() <= 24))
+        && (!('copper' in data) || (data.copper is string && data.copper.size() <= 24))
+        && (!('iron' in data) || (data.iron is string && data.iron.size() <= 24))
+        && (!('sulfur' in data) || (data.sulfur is string && data.sulfur.size() <= 24))
+        && (!('molybdenum' in data) || (data.molybdenum is string && data.molybdenum.size() <= 24))
+        && (!('baseSatK' in data) || (data.baseSatK is string && data.baseSatK.size() <= 24))
+        && (!('baseSatCa' in data) || (data.baseSatCa is string && data.baseSatCa.size() <= 24))
+        && (!('baseSatMg' in data) || (data.baseSatMg is string && data.baseSatMg.size() <= 24));
+    }
+
+    function isValidSoilAnalysis(data, userId, farmId, soilId) {
+      return isValidSoilAnalysisKeys(data)
+        && isValidSoilAnalysisMeta(data, userId, farmId, soilId)
+        && isValidSoilAnalysisContext(data)
+        && isValidSoilAnalysisMacros(data)
+        && isValidSoilAnalysisMicros(data);
+    }
+
+    function isValidSoilAnalysisUpdate(data, prev) {
+      return data.ownerId == prev.ownerId
+        && data.farmId == prev.farmId
+        && data.id == prev.id
+        && data.createdAt == prev.createdAt
+        && data.updatedAt == request.time
+        && data.diff(prev).affectedKeys().hasOnly([
+          'fieldName', 'fieldArea', 'currentCulture', 'hybridName', 'sowingDate',
+          'soilType', 'organicMatter', 'weatherLocation', 'weatherLat', 'weatherLon',
+          'nitrogenAnalysis', 'phosphorus', 'potassium', 'calcium', 'magnesium',
+          'ph', 'cec', 'boron', 'zinc', 'manganese', 'copper', 'iron', 'sulfur', 'molybdenum',
+          'baseSatK', 'baseSatCa', 'baseSatMg', 'soilHistory', 'cropHistory',
+          'updatedIso', 'updatedAt'
+        ]);
     }
 
     function isValidPriceHistoryList(history) {
@@ -254,7 +299,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'id', 'name', 'category', 'form', 'applicationMethod',
-          'manufacturer', 'composition', 'solubility', 'notes', 'isCustom',
+          'manufacturer', 'composition', 'containsChloride', 'solubility', 'notes', 'isCustom',
           'createdAt', 'updatedAt'
         ])
         && data.ownerId == request.auth.uid
@@ -267,6 +312,7 @@ service cloud.firestore {
         && data.applicationMethod in ['basic', 'fertigation', 'both']
         && data.manufacturer is string && data.manufacturer.size() <= 120
         && data.composition is map
+        && isOptionalBool(data, 'containsChloride')
         && isOptionalString(data, 'solubility', 120)
         && isOptionalString(data, 'notes', 500)
         && isOptionalBool(data, 'isCustom')
@@ -493,18 +539,7 @@ service cloud.firestore {
           && isValidId(farmId)
           && isValidId(soilId)
           && isValidSoilAnalysis(incoming(), userId, farmId, soilId)
-          && incoming().ownerId == existing().ownerId
-          && incoming().farmId == existing().farmId
-          && incoming().id == existing().id
-          && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly([
-            'fieldName', 'fieldArea', 'currentCulture', 'hybridName', 'sowingDate',
-            'nitrogenAnalysis', 'phosphorus', 'potassium', 'calcium', 'magnesium',
-            'ph', 'cec', 'boron', 'zinc', 'manganese', 'copper', 'iron', 'sulfur', 'molybdenum',
-            'baseSatK', 'baseSatCa', 'baseSatMg', 'soilHistory', 'cropHistory',
-            'updatedIso', 'updatedAt'
-          ])
+          && isValidSoilAnalysisUpdate(incoming(), existing())
           && parentFarmOwned(userId, farmId);
         allow delete: if isVerifiedOwner(userId)
           && isValidId(userId)
@@ -563,7 +598,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'name', 'category', 'form', 'applicationMethod', 'manufacturer',
-          'composition', 'solubility', 'notes', 'isCustom', 'updatedAt'
+          'composition', 'containsChloride', 'solubility', 'notes', 'isCustom', 'updatedAt'
         ]);
       allow delete: if isVerifiedOwner(userId)
         && isValidId(userId)
