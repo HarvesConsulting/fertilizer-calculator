@@ -1060,7 +1060,14 @@ export function optimizeNutritionSystem({
         costUah: number;
         balancePenalty: number;
     } => {
-        const nOptions = remAfterStarter.N > 0.5 ? ['ammonium-nitrate', 'urea'] : [''];
+        const hasUreaOnlyInStock =
+            prioritizeStock &&
+            (stockMap.get('urea') ?? 0) > 0 &&
+            (stockMap.get('ammonium-nitrate') ?? 0) <= 0;
+        const nOptions =
+            remAfterStarter.N > 0.5 && hasUreaOnlyInStock
+                ? ['ammonium-nitrate', 'urea']
+                : ['ammonium-nitrate'];
         const kOptions = remAfterStarter.K2O > 0.5 ? ['potassium-sulfate', 'potassium-nitrate'] : [''];
 
         let best = {

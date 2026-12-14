@@ -120,7 +120,7 @@ interface FertilizerSelections {
 
 const createInitialSelections = (): FertilizerSelections => ({
     springFertilizer: createInitialSpringFertilizer(),
-    nitrogenFertilizer: '',
+    nitrogenFertilizer: 'ammonium-nitrate',
     potassiumFertilizer: '',
     basicFertilizers: {},
     selectedAmendment: '',
@@ -212,7 +212,7 @@ function App() {
 
     // Single mode states
     const [springFertilizer, setSpringFertilizer] = useState<SpringFertilizer>(createInitialSpringFertilizer());
-    const [nitrogenFertilizer, setNitrogenFertilizer] = useState('');
+    const [nitrogenFertilizer, setNitrogenFertilizer] = useState('ammonium-nitrate');
     const [potassiumFertilizer, setPotassiumFertilizer] = useState('');
     const [basicFertilizers, setBasicFertilizers] = useState<BasicFertilizerSelections>({});
     const [selectedAmendment, setSelectedAmendment] = useState('');
@@ -880,8 +880,13 @@ function App() {
                             existing.complexFertilizer.enabled ||
                             Object.keys(existing.basicFertilizers || {}).length > 0 ||
                             existing.springFertilizer.enabled ||
-                            existing.nitrogenFertilizer ||
+                            (existing.nitrogenFertilizer && existing.nitrogenFertilizer !== 'ammonium-nitrate') ||
                             existing.potassiumFertilizer ||
+                            existing.fertigationRates?.nitrogen != null ||
+                            existing.fertigationRates?.potassium != null ||
+                            existing.fertigationRates?.phosphorus != null ||
+                            existing.fertigationRates?.calcium != null ||
+                            existing.fertigationRates?.magnesium != null ||
                             (existing.fertigationRates?.topdressingItems?.length ?? 0) > 0)
                 );
                 if (hasExistingSelection) return existing!;
@@ -945,7 +950,7 @@ function App() {
         setCalculationType('full');
         setEditingReportId(null);
         setSpringFertilizer(createInitialSpringFertilizer());
-        setNitrogenFertilizer('');
+        setNitrogenFertilizer('ammonium-nitrate');
         setPotassiumFertilizer('');
         setBasicFertilizers({});
         setSelectedAmendment('');
