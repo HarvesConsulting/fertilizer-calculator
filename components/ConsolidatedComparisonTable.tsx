@@ -601,7 +601,7 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
           <table className="min-w-full text-xs sm:text-sm border-collapse">
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800 text-xs">
               <tr>
-                <th className="py-3 px-4 text-left font-semibold sticky left-0 bg-slate-50 dark:bg-slate-800/60 z-10 border-r border-slate-200 dark:border-slate-800 min-w-[200px]">
+                <th className="py-3 px-4 text-left font-semibold sticky left-0 bg-slate-50 dark:bg-slate-800 z-10 border-r border-slate-200 dark:border-slate-800 min-w-[200px]">
                   {loc === 'uk' ? 'Поле / Культура' : 'Field / Crop'}
                 </th>
                 <th className="py-3 px-2.5 text-right font-semibold whitespace-nowrap">
@@ -648,7 +648,7 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
                       return (
                         <td
                           key={el}
-                          className={`py-2 px-2.5 text-center border-l border-white/80 ${assessment.cellClass}`}
+                          className={`py-2 px-2.5 text-center border-l border-white/80 dark:border-slate-800/80 ${assessment.cellClass}`}
                           title={`${ELEMENT_DISPLAY[el]}: ${assessment.label} (${supplied} / ${demand} кг/га)`}
                         >
                           <div className="font-bold text-sm leading-tight">
@@ -701,7 +701,7 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
             </tbody>
             <tfoot className="bg-slate-50 dark:bg-slate-800/60 border-t-2 border-slate-300 dark:border-slate-700 tabular-nums">
               <tr>
-                <td className="py-3 px-4 font-bold text-slate-900 dark:text-slate-100 sticky left-0 bg-slate-50 dark:bg-slate-800/60 z-10 border-r border-slate-200 dark:border-slate-800">
+                <td className="py-3 px-4 font-bold text-slate-900 dark:text-slate-100 sticky left-0 bg-slate-50 dark:bg-slate-800 z-10 border-r border-slate-200 dark:border-slate-800">
                   {loc === 'uk' ? 'Середньозважено по площі' : 'Area-Weighted Average'}
                 </td>
                 <td className="py-3 px-2.5 text-right font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
@@ -710,7 +710,7 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
                 {weightedElementAverages.map((avg) => (
                   <td
                     key={avg.element}
-                    className={`py-2.5 px-2.5 text-center border-l border-white/80 ${avg.assessment.cellClass}`}
+                    className={`py-2.5 px-2.5 text-center border-l border-white/80 dark:border-slate-800/80 ${avg.assessment.cellClass}`}
                   >
                     <div className="font-bold text-xs sm:text-sm">
                       {avg.avgSupplied}
@@ -810,7 +810,7 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
           <table className="min-w-full text-xs sm:text-sm border-collapse">
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800 text-xs">
               <tr>
-                <th className="py-3 px-4 text-left font-semibold sticky left-0 bg-slate-50 dark:bg-slate-800/60 z-10 border-r border-slate-200 dark:border-slate-800 min-w-[220px]">
+                <th className="py-3 px-4 text-left font-semibold sticky left-0 bg-slate-50 dark:bg-slate-800 z-10 border-r border-slate-200 dark:border-slate-800 min-w-[220px]">
                   {loc === 'uk' ? 'Добриво / Етап' : 'Fertilizer / Stage'}
                 </th>
                 {fields.map((field) => {
@@ -912,7 +912,7 @@ export const ConsolidatedComparisonTable: React.FC<ConsolidatedComparisonTablePr
             {fertilizerMatrix.length > 0 && (
               <tfoot className="bg-slate-50 dark:bg-slate-800/60 border-t-2 border-slate-300 dark:border-slate-700 font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                 <tr>
-                  <td className="py-3 px-4 sticky left-0 bg-slate-50 dark:bg-slate-800/60 z-10 border-r border-slate-200 dark:border-slate-800">
+                  <td className="py-3 px-4 sticky left-0 bg-slate-50 dark:bg-slate-800 z-10 border-r border-slate-200 dark:border-slate-800">
                     {loc === 'uk' ? 'Разом по полю (фіз. вага)' : 'Field Total (Physical)'}
                   </td>
                   {fields.map((field) => {
