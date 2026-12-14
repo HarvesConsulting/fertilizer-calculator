@@ -26,7 +26,11 @@ export interface SoilTypeDefinition {
     kSoil: number;
     /** Recommended range description for display */
     kSoilRangeLabel: string;
+    /** First-year crop utilization coefficient for K2O applied in basic fertilization (0.70 light → 0.50 clay) */
+    basicPotassiumUtilization: number;
 }
+
+export const DEFAULT_BASIC_POTASSIUM_UTILIZATION = 0.60;
 
 export const SOIL_TYPE_DEFINITIONS: SoilTypeDefinition[] = [
     {
@@ -49,6 +53,7 @@ export const SOIL_TYPE_DEFINITIONS: SoilTypeDefinition[] = [
         typicalOrganicMatterPct: '4–12%',
         kSoil: 0.85,
         kSoilRangeLabel: '0.80–0.90',
+        basicPotassiumUtilization: 0.70,
     },
     {
         id: 'chernozem_typical',
@@ -70,6 +75,7 @@ export const SOIL_TYPE_DEFINITIONS: SoilTypeDefinition[] = [
         typicalOrganicMatterPct: '3.5–5.5%',
         kSoil: 0.75,
         kSoilRangeLabel: '0.65–0.75',
+        basicPotassiumUtilization: 0.60,
     },
     {
         id: 'meadow_chernozem',
@@ -91,6 +97,7 @@ export const SOIL_TYPE_DEFINITIONS: SoilTypeDefinition[] = [
         typicalOrganicMatterPct: '3.5–5.0%',
         kSoil: 0.75,
         kSoilRangeLabel: '0.65–0.75',
+        basicPotassiumUtilization: 0.55,
     },
     {
         id: 'dark_gray_podzolized',
@@ -112,6 +119,7 @@ export const SOIL_TYPE_DEFINITIONS: SoilTypeDefinition[] = [
         typicalOrganicMatterPct: '2.5–3.8%',
         kSoil: 0.70,
         kSoilRangeLabel: '0.65–0.75',
+        basicPotassiumUtilization: 0.60,
     },
     {
         id: 'gray_forest',
@@ -133,6 +141,7 @@ export const SOIL_TYPE_DEFINITIONS: SoilTypeDefinition[] = [
         typicalOrganicMatterPct: '1.8–2.8%',
         kSoil: 0.65,
         kSoilRangeLabel: '0.65–0.75',
+        basicPotassiumUtilization: 0.65,
     },
     {
         id: 'sod_podzolic_sandy',
@@ -154,6 +163,7 @@ export const SOIL_TYPE_DEFINITIONS: SoilTypeDefinition[] = [
         typicalOrganicMatterPct: '1.0–2.2%',
         kSoil: 0.65,
         kSoilRangeLabel: '0.65–0.75',
+        basicPotassiumUtilization: 0.70,
     },
     {
         id: 'chestnut',
@@ -175,6 +185,7 @@ export const SOIL_TYPE_DEFINITIONS: SoilTypeDefinition[] = [
         typicalOrganicMatterPct: '1.8–3.0%',
         kSoil: 0.55,
         kSoilRangeLabel: '0.50–0.60',
+        basicPotassiumUtilization: 0.50,
     },
 ];
 
@@ -265,6 +276,15 @@ export const VALID_IRRIGATION_MOISTURE_IDS = new Set<IrrigationMoistureType>(
 export function getSoilTypeDefinition(soilType?: string): SoilTypeDefinition | undefined {
     if (!soilType) return undefined;
     return SOIL_TYPE_DEFINITIONS.find((s) => s.id === soilType);
+}
+
+/**
+ * Returns the first-year utilization coefficient for K2O applied in basic fertilization,
+ * based on soil texture: highest on light sandy/peat-sandy soils (0.70), lowest on heavy clay soils (0.50).
+ */
+export function getBasicPotassiumUtilization(soilType?: string): number {
+    const soilDef = getSoilTypeDefinition(soilType);
+    return soilDef ? soilDef.basicPotassiumUtilization : DEFAULT_BASIC_POTASSIUM_UTILIZATION;
 }
 
 export function isValidSoilTypeId(val: unknown): val is SoilTypeId {

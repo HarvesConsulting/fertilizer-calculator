@@ -15,6 +15,7 @@ import {
     calculateBasicSurplus,
     calculateStarterSuppliedNutrients,
     getAdjustedFertigationNeedsForFullMode,
+    getEffectiveAmendmentSuppliedForForm,
     isNonIrrigatedTopdressingCrop,
     subtractBasicSuppliedFromFertigationNeeds,
     type SuppliedNutrients,
@@ -97,9 +98,11 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
         return getAdjustedFertigationNeedsForFullMode(
             results.fertigation,
             results.basic,
-            getEffectiveSoilUtilization()
+            getEffectiveSoilUtilization(),
+            undefined,
+            formData.soilType
         );
-    }, [results.fertigation, results.basic, showBasic, showFertigation, isLegacyRainfedCarrot]);
+    }, [results.fertigation, results.basic, showBasic, showFertigation, isLegacyRainfedCarrot, formData.soilType]);
 
     const dynamicAdjustedFertigationNeeds = useMemo(() => {
         if (!showFertigation) return results.fertigation;
@@ -108,14 +111,16 @@ export const ReportDetail: React.FC<ReportDetailProps> = ({ report, onBack, onEd
             results.fertigation,
             results.basic,
             getEffectiveSoilUtilization(),
-            basicSupplied
+            basicSupplied,
+            formData.soilType
         );
-    }, [results.fertigation, results.basic, showBasic, showFertigation, isLegacyRainfedCarrot, basicSupplied]);
+    }, [results.fertigation, results.basic, showBasic, showFertigation, isLegacyRainfedCarrot, basicSupplied, formData.soilType]);
 
     const basicSurplus = useMemo<SuppliedNutrients>(() => {
         if (!showBasic || !basicSupplied) return { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
-        return calculateBasicSurplus(results.basic, basicSupplied);
-    }, [showBasic, results.basic, basicSupplied]);
+        const amendSupplied = getEffectiveAmendmentSuppliedForForm(formData, report.selectedAmendment || '');
+        return calculateBasicSurplus(results.basic, basicSupplied, amendSupplied);
+    }, [showBasic, results.basic, basicSupplied, formData, report.selectedAmendment]);
 
     const effectiveFertigationNeeds = useMemo(() => {
         if (!showBasic) return dynamicAdjustedFertigationNeeds;

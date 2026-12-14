@@ -579,7 +579,13 @@ export function extractSystemBreakdown(
   const soilUtil = getEffectiveSoilUtilization();
   const adjustedBaseFertigation =
     showBasic && showFertigation && !isLegacyRainfedCarrot
-      ? getAdjustedFertigationNeedsForFullMode(results.fertigation, results.basic, soilUtil)
+      ? getAdjustedFertigationNeedsForFullMode(
+          results.fertigation,
+          results.basic,
+          soilUtil,
+          undefined,
+          formData.soilType
+        )
       : results.fertigation;
 
   // Dynamic fertigation demand credits soil enrichment only for basic fertilizers actually applied
@@ -589,7 +595,8 @@ export function extractSystemBreakdown(
           results.fertigation,
           results.basic,
           soilUtil,
-          basicSuppliedActive
+          basicSuppliedActive,
+          formData.soilType
         )
       : results.fertigation;
 

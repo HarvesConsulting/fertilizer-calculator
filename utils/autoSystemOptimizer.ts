@@ -1009,7 +1009,8 @@ export function optimizeNutritionSystem({
                   results.fertigation,
                   results.basic,
                   soilUtil,
-                  basicSupplied
+                  basicSupplied,
+                  formData.soilType
               )
             : results.fertigation;
 
@@ -1280,9 +1281,13 @@ export function optimizeNutritionSystem({
             const compOptions = isNonIrrigated ? [50, 80, 100] : [30, 50];
             compOptions.forEach((kComp) => {
                 // Compute safe maximum rate so starter never overshoots remaining N, P2O5, or K2O
+                const kLimit =
+                    cand.composition.k2o > 0 && remainingBeforeStarter.K2O > 0
+                        ? ((remainingBeforeStarter.K2O * (kComp / 100)) / cand.composition.k2o) * 100
+                        : undefined;
                 const limits: number[] = [];
-                if (cand.composition.k2o > 0 && remainingBeforeStarter.K2O > 0) {
-                    limits.push(((remainingBeforeStarter.K2O * (kComp / 100)) / cand.composition.k2o) * 100);
+                if (kLimit !== undefined) {
+                    limits.push(kLimit);
                 }
                 if (cand.composition.p2o5 > 0) {
                     if (remainingBeforeStarter.P2O5 <= 0.5) return; // avoid P overdose
@@ -1296,8 +1301,38 @@ export function optimizeNutritionSystem({
                 }
                 if (limits.length === 0) return;
 
-                const rate = Math.round(Math.min(...limits));
-                if (rate < 40) return;
+                const rawRate = Math.round(Math.min(...limits));
+                if (rawRate < 40) return;
+
+                // Keep starter auto-synced (isManualRate: false) whenever remaining K2O drives its rate,
+                // so editing Basic K2O immediately recalculates both Starter and Fertigation.
+                let rate = rawRate;
+                let effectiveKComp = kComp;
+                let isManualRate = true;
+
+                if (kLimit !== undefined && remainingBeforeStarter.K2O > 0 && cand.composition.k2o > 0) {
+                    const isKBinding = rawRate >= Math.round(kLimit) - 1;
+                    if (isKBinding) {
+                        rate = Math.round(kLimit);
+                        effectiveKComp = kComp;
+                        isManualRate = false;
+                    } else {
+                        const flooredComp = Math.min(
+                            kComp,
+                            Math.floor((rawRate * cand.composition.k2o) / remainingBeforeStarter.K2O)
+                        );
+                        if (flooredComp >= 1) {
+                            const syncedRate = Math.round(
+                                ((remainingBeforeStarter.K2O * (flooredComp / 100)) / cand.composition.k2o) * 100
+                            );
+                            if (syncedRate >= 40) {
+                                rate = syncedRate;
+                                effectiveKComp = flooredComp;
+                                isManualRate = false;
+                            }
+                        }
+                    }
+                }
 
                 const starterObj: SpringFertilizer = {
                     enabled: true,
@@ -1308,8 +1343,8 @@ export function optimizeNutritionSystem({
                     k: String(cand.composition.k2o || 0),
                     ca: String(cand.composition.cao || 0),
                     mg: String(cand.composition.mgo || 0),
-                    kCompensation: kComp,
-                    isManualRate: true,
+                    kCompensation: effectiveKComp,
+                    isManualRate,
                 };
 
                 const stSup = calculateStarterSuppliedNutrients(starterObj, rate);
@@ -1399,7 +1434,13 @@ export function optimizeNutritionSystem({
     // Compute final demand & coverage score
     const plannedAdjFert =
         showFertigation && showBasic && !isLegacyRainfedCarrot
-            ? getAdjustedFertigationNeedsForFullMode(results.fertigation, results.basic, soilUtil)
+            ? getAdjustedFertigationNeedsForFullMode(
+                  results.fertigation,
+                  results.basic,
+                  soilUtil,
+                  undefined,
+                  formData.soilType
+              )
             : results.fertigation;
 
     const getPlannedFert = (el: string) => {

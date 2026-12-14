@@ -15,6 +15,7 @@ import { DEFAULT_NITROGEN_MINERALIZATION, getCultureDisplayName } from '../utils
 import {
     SOM_NITROGEN_RELEASE_RATE,
     calculateSoilNitrogenMineralization,
+    getBasicPotassiumUtilization,
 } from '../utils/soilMineralization';
 import {
     FERTILIZER_CONTENTS,
@@ -28,6 +29,7 @@ import {
 } from '../utils/fertigationCalculator';
 import type { estimateSystemCost } from '../utils/autoSystemOptimizer';
 import { AMENDMENT_EFFECTS } from '../constants';
+import { loadCatalogFromStorage } from '../data/fertilizerDatabases';
 
 type LiveCostEstimate = ReturnType<typeof estimateSystemCost>;
 
@@ -149,6 +151,7 @@ export const CalculationAuditView: React.FC<CalculationAuditViewProps> = ({
     const plannedYield = parseNum(formData.plannedYield);
 
     const soilUtil = useMemo(() => getEffectiveSoilUtilization(ratioSettings), [ratioSettings]);
+    const basicK2OUtil = useMemo(() => getBasicPotassiumUtilization(formData.soilType), [formData.soilType]);
 
     const baseMinN = cultureParams.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION;
     const minInfo = useMemo(
@@ -237,24 +240,65 @@ export const CalculationAuditView: React.FC<CalculationAuditViewProps> = ({
             }
         }
 
+        const catalog = loadCatalogFromStorage();
         (['N', 'P2O5', 'K2O', 'CaO', 'MgO'] as const).forEach((el) => {
             const sel = basicFertilizers[el];
             if (!sel || sel.skipBasic) return;
             const rate = typeof sel.manualRate === 'number' ? sel.manualRate : 0;
             if (rate <= 0) return;
-            const pct = parseNum(sel.selectedFertilizer) || SIMPLE_BASIC_DEFAULTS[el];
+            const selectedPctStr = sel.selectedFertilizer || '';
+            const pct = parseNum(selectedPctStr) || SIMPLE_BASIC_DEFAULTS[el];
             const active = (rate * pct) / 100;
+            const rowSupplied: SuppliedNutrients = {
+                N: el === 'N' ? active : 0,
+                P2O5: el === 'P2O5' ? active : 0,
+                K2O: el === 'K2O' ? active : 0,
+                CaO: el === 'CaO' ? active : 0,
+                MgO: el === 'MgO' ? active : 0,
+            };
+            const formulaParts: string[] = [`${pct}% ${ELEMENT_LABELS[el]}`];
+            if (sel.catalogId) {
+                const catItem = catalog.find((c) => c.id === sel.catalogId);
+                if (catItem) {
+                    if (el !== 'N' && catItem.composition.n > 0) {
+                        rowSupplied.N += (rate * catItem.composition.n) / 100;
+                        formulaParts.push(`+${catItem.composition.n}% N`);
+                    }
+                    if (el !== 'P2O5' && catItem.composition.p2o5 > 0) {
+                        rowSupplied.P2O5 += (rate * catItem.composition.p2o5) / 100;
+                        formulaParts.push(`+${catItem.composition.p2o5}% P₂O₅`);
+                    }
+                    if (el !== 'K2O' && catItem.composition.k2o > 0) {
+                        rowSupplied.K2O += (rate * catItem.composition.k2o) / 100;
+                        formulaParts.push(`+${catItem.composition.k2o}% K₂O`);
+                    }
+                    if (el !== 'CaO' && catItem.composition.cao > 0) {
+                        rowSupplied.CaO += (rate * catItem.composition.cao) / 100;
+                        formulaParts.push(`+${catItem.composition.cao}% CaO`);
+                    }
+                    if (el !== 'MgO' && catItem.composition.mgo > 0) {
+                        rowSupplied.MgO += (rate * catItem.composition.mgo) / 100;
+                        formulaParts.push(`+${catItem.composition.mgo}% MgO`);
+                    }
+                }
+            } else if (el === 'P2O5' && selectedPctStr === '52') {
+                rowSupplied.N += rate * 0.12;
+                formulaParts.push('+12% N');
+            } else if (el === 'P2O5' && selectedPctStr === '19') {
+                rowSupplied.CaO += rate * 0.12;
+                formulaParts.push('+12% CaO');
+            } else if (el === 'P2O5' && selectedPctStr === '46') {
+                rowSupplied.CaO += rate * 0.10;
+                formulaParts.push('+10% CaO');
+            } else if (el === 'CaO' && (selectedPctStr === '26' || selectedPctStr === '26.3')) {
+                rowSupplied.N += rate * 0.155;
+                formulaParts.push('+15.5% N');
+            }
             rows.push({
                 label: `${ELEMENT_LABELS[el]}: ${sel.fertilizerName || ELEMENT_LABELS[el]}`,
                 rateKg: rate,
-                formula: `${pct}% ${ELEMENT_LABELS[el]}`,
-                supplied: {
-                    N: el === 'N' ? active : 0,
-                    P2O5: el === 'P2O5' ? active : 0,
-                    K2O: el === 'K2O' ? active : 0,
-                    CaO: el === 'CaO' ? active : 0,
-                    MgO: el === 'MgO' ? active : 0,
-                },
+                formula: formulaParts.join(' · '),
+                supplied: rowSupplied,
             });
         });
 
@@ -301,7 +345,8 @@ export const CalculationAuditView: React.FC<CalculationAuditViewProps> = ({
                 el === 'N' || !showBasic || isLegacyRainfedCarrot
                     ? 0
                     : Math.min(basicPlan, Math.max(0, basicActual));
-            const basicSoilCredit = effectiveBasicForCredit * util;
+            const basicCreditCoeff = el === 'K2O' ? basicK2OUtil : util;
+            const basicSoilCredit = effectiveBasicForCredit * basicCreditCoeff;
             const afterBasicCredit =
                 el === 'N' || !showBasic || isLegacyRainfedCarrot
                     ? isLegacyRainfedCarrot && el === 'N'
@@ -317,6 +362,7 @@ export const CalculationAuditView: React.FC<CalculationAuditViewProps> = ({
                 soilMgKg: soilMgKgMap[el],
                 soilKgHa,
                 util,
+                basicCreditCoeff,
                 soilAvail,
                 minCredit,
                 rawFertExact,
@@ -339,6 +385,7 @@ export const CalculationAuditView: React.FC<CalculationAuditViewProps> = ({
         cultureParams,
         plannedYield,
         soilUtil,
+        basicK2OUtil,
         minInfo.nitrogenKgPerHa,
         results.fertigation,
         showBasic,
@@ -442,7 +489,7 @@ export const CalculationAuditView: React.FC<CalculationAuditViewProps> = ({
             `Поле: ${formData.fieldName || '—'} | Культура: ${cultureName} | Врожайність: ${plannedYield} т/га | Площа: ${fieldArea} га`,
             `Режим: ${isNonIrrigated ? 'Без поливу' : 'Зрошення'} | Авторозрахунок: ${formData.autoCalcMode || 'optimum'}`,
             `Аналіз ґрунту (мг/кг): N=${nSoil}, P2O5=${pSoil}, K2O=${kSoil}, CaO=${caSoil}, MgO=${mgSoil}, pH=${phVal}, ЄКО=${cecVal}`,
-            `Тип ґрунту: ${minInfo.soilTypeDef ? minInfo.soilTypeDef.shortLabel.uk : 'стандарт'} (K_soil=${minInfo.kSoil.toFixed(2)}) | SOM=${minInfo.somPct ?? '—'}% | K_irr=${minInfo.kIrr.toFixed(2)} | K_pH=${minInfo.kPh.toFixed(2)}`,
+            `Тип ґрунту: ${minInfo.soilTypeDef ? minInfo.soilTypeDef.shortLabel.uk : 'стандарт'} (K_soil=${minInfo.kSoil.toFixed(2)}, K_осн_K2O=${basicK2OUtil.toFixed(2)}) | SOM=${minInfo.somPct ?? '—'}% | K_irr=${minInfo.kIrr.toFixed(2)} | K_pH=${minInfo.kPh.toFixed(2)}`,
             '',
             `[02] МІНЕРАЛІЗАЦІЯ АЗОТУ`,
             minInfo.mode === 'practical_som' && minInfo.nMinRaw !== null
@@ -459,7 +506,7 @@ export const CalculationAuditView: React.FC<CalculationAuditViewProps> = ({
             `[04] БАЛАНС КУЛЬТУРИ (кг/га д.р.)`,
             ...balanceAuditRows.map(
                 (r) =>
-                    `${r.el}: винос ${fmt(r.removal)} - ґрунт ${fmt(r.soilAvail)}${r.el === 'N' ? ` - мінер. ${r.minCredit}` : ''} = сира ${r.rawFertRounded} - залік осн. ${fmt(r.basicSoilCredit)} - надл. ${fmt(r.surplus)} = до старту ${fmt(r.beforeStarter)}`
+                    `${r.el}: винос ${fmt(r.removal)} - ґрунт ${fmt(r.soilAvail)}${r.el === 'N' ? ` - мінер. ${r.minCredit}` : ''} = сира ${r.rawFertRounded} - залік осн. ${fmt(r.basicSoilCredit)} (${Math.round(r.basicCreditCoeff * 100)}%) - надл. ${fmt(r.surplus)} = до старту ${fmt(r.beforeStarter)}`
             ),
             '',
             `[05] СТАРТОВЕ ВНЕСЕННЯ`,
@@ -840,8 +887,8 @@ export const CalculationAuditView: React.FC<CalculationAuditViewProps> = ({
                     <div className="p-5 space-y-3 text-xs tabular-nums">
                         <div className="font-mono text-[11px] text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg px-3.5 py-2 overflow-x-auto">
                             {loc === 'uk'
-                                ? 'Сира потреба = max(0, Винос − Ґрунт×3×Засв% − Мінералізація_N) · Залік основного = min(План осн., Факт осн.) × Засв% · Залишок до старту = max(0, (Сира − Залік осн.) − Надлишок осн.)'
-                                : 'Raw need = max(0, Removal − Soil×3×Uptake% − N_min) · Basic credit = min(Planned basic, Applied basic) × Uptake% · Before starter = max(0, (Raw − Basic credit) − Basic surplus)'}
+                                ? `Сира потреба = max(0, Винос − Ґрунт×3×Засв% − Мінералізація_N) · Залік основного = min(План осн., Факт осн.) × K_осн (для K₂O: ${Math.round(basicK2OUtil * 100)}% за типом ґрунту; для P/Ca/Mg: Засв%) · Залишок до старту = max(0, (Сира − Залік осн.) − Надлишок осн.)`
+                                : `Raw need = max(0, Removal − Soil×3×Uptake% − N_min) · Basic credit = min(Planned basic, Applied basic) × K_basic (K₂O: ${Math.round(basicK2OUtil * 100)}% by soil type; P/Ca/Mg: Uptake%) · Before starter = max(0, (Raw − Basic credit) − Basic surplus)`}
                         </div>
 
                         {isLegacyRainfedCarrot && (
@@ -889,7 +936,16 @@ export const CalculationAuditView: React.FC<CalculationAuditViewProps> = ({
                                                 )}
                                             </td>
                                             <td className="py-2 px-2 text-slate-700 dark:text-slate-200">
-                                                {row.basicSoilCredit > 0 ? fmt(row.basicSoilCredit) : '0'}
+                                                {row.basicSoilCredit > 0 ? (
+                                                    <>
+                                                        {fmt(row.basicSoilCredit)}{' '}
+                                                        <span className="text-[10px] text-slate-400">
+                                                            ({Math.round(row.basicCreditCoeff * 100)}%)
+                                                        </span>
+                                                    </>
+                                                ) : (
+                                                    '0'
+                                                )}
                                             </td>
                                             <td className="py-2 px-2 text-slate-700 dark:text-slate-200">
                                                 {row.surplus > 0 ? fmt(row.surplus) : '0'}

@@ -2,6 +2,7 @@
 import { getEffectiveSchedule } from './cropReferenceStorage';
 import { AMENDMENT_EFFECTS } from '../constants';
 import { loadCatalogFromStorage } from '../data/fertilizerDatabases';
+import { getBasicPotassiumUtilization } from './soilMineralization';
 import type {
     NutrientNeeds,
     CultureParams,
@@ -50,8 +51,9 @@ const DEFAULT_SIMPLE_BASIC_FERTILIZERS: Record<string, string> = {
 /**
  * In 'full' mode (Basic + Fertigation), basic soil correction raises the soil reserve
  * for P2O5, K2O, CaO, and MgO. To eliminate double-counting the same soil deficit in
- * fertigation, deduct the additional crop-available portion (effectiveBasic * soilUtilization)
- * from fertigation needs.
+ * fertigation, deduct the additional crop-available portion from fertigation needs:
+ *  - For K2O: uses soil-type-dependent basic potassium fertilizer utilization (0.70 light → 0.50 clay).
+ *  - For P2O5, CaO, MgO: uses soil utilization coefficient (`soilUtil[el]`).
  *
  * When `actualBasicSupplied` is provided, credit is capped at the actually supplied basic
  * amount (`Math.min(basicNorm, actualBasicSupplied[el])`), so skipping basic application
@@ -62,8 +64,10 @@ export const getAdjustedFertigationNeedsForFullMode = (
     fertigationNeeds: NutrientNeeds[],
     basicNeeds: NutrientNeeds[],
     soilUtil: { P2O5?: number; K2O: number; CaO: number; MgO: number },
-    actualBasicSupplied?: Partial<SuppliedNutrients>
+    actualBasicSupplied?: Partial<SuppliedNutrients>,
+    soilType?: string
 ): NutrientNeeds[] => {
+    const basicK2OUtil = getBasicPotassiumUtilization(soilType);
     return fertigationNeeds.map((f) => {
         if (f.element !== 'P2O5' && f.element !== 'K2O' && f.element !== 'CaO' && f.element !== 'MgO') {
             return f;
@@ -75,7 +79,7 @@ export const getAdjustedFertigationNeedsForFullMode = (
                 ? Math.min(basicNorm, Math.max(0, actualBasicSupplied[f.element] ?? 0))
                 : basicNorm;
         if (effectiveBasic <= 0) return f;
-        const util = soilUtil[f.element] ?? 0;
+        const util = f.element === 'K2O' ? basicK2OUtil : (soilUtil[f.element] ?? 0);
         const credit = effectiveBasic * util;
         return {
             ...f,

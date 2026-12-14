@@ -1518,7 +1518,8 @@ function App() {
                             report.results.fertigation,
                             report.results.basic,
                             getEffectiveSoilUtilization(ratioSettings),
-                            basicSup
+                            basicSup,
+                            report.formData.soilType
                         );
                         const basicSurp = calculateBasicSurplus(report.results.basic, basicSup);
                         effNeeds = subtractBasicSuppliedFromFertigationNeeds(dynamicAdjusted, basicSurp);

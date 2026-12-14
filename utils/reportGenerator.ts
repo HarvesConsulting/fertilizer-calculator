@@ -226,7 +226,8 @@ const generateSummarySheet = (reports: ReportData[], lang: Language) => {
                     results.fertigation,
                     results.basic,
                     getEffectiveSoilUtilization(),
-                    basicSupplied
+                    basicSupplied,
+                    formData.soilType
                 );
                 const basicSurplus = calculateBasicSurplus(results.basic, basicSupplied, amendSupplied);
                 effectiveFertigationNeeds = subtractBasicSuppliedFromFertigationNeeds(
@@ -492,7 +493,8 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
                         results.fertigation,
                         results.basic,
                         getEffectiveSoilUtilization(),
-                        basicSupplied
+                        basicSupplied,
+                        formData.soilType
                     );
                     const basicSurplus = calculateBasicSurplus(results.basic, basicSupplied, amendSupplied);
                     effectiveFertigationNeeds = subtractBasicSuppliedFromFertigationNeeds(

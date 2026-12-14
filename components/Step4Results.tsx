@@ -500,8 +500,14 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
         if (!showFertigation) return results.fertigation;
         if (!showBasic || isLegacyRainfedCarrot) return results.fertigation;
         const soilUtil = getEffectiveSoilUtilization(ratioSettings);
-        return getAdjustedFertigationNeedsForFullMode(results.fertigation, results.basic, soilUtil);
-    }, [results.fertigation, results.basic, showBasic, showFertigation, isLegacyRainfedCarrot, ratioSettings]);
+        return getAdjustedFertigationNeedsForFullMode(
+            results.fertigation,
+            results.basic,
+            soilUtil,
+            undefined,
+            formData.soilType
+        );
+    }, [results.fertigation, results.basic, showBasic, showFertigation, isLegacyRainfedCarrot, ratioSettings, formData.soilType]);
 
     // Dynamic fertigation needs: credit soil enrichment from basic fertilizers actually applied
     const dynamicAdjustedFertigationNeeds = useMemo(() => {
@@ -512,7 +518,8 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
             results.fertigation,
             results.basic,
             soilUtil,
-            basicSupplied
+            basicSupplied,
+            formData.soilType
         );
     }, [
         results.fertigation,
@@ -522,6 +529,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
         isLegacyRainfedCarrot,
         ratioSettings,
         basicSupplied,
+        formData.soilType,
     ]);
 
     // 3. Total calculated demand (fixed target from soil + crop/yield)
@@ -932,7 +940,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
         if (complexFertilizer.enabled && parseFloat(complexFertilizer.rate || '0') > 0) {
             tags.push(`${complexFertilizer.name || 'NPK'} (${complexFertilizer.rate} кг)`);
         }
-        (['P2O5', 'K2O', 'CaO', 'MgO'] as const).forEach((el) => {
+        (['N', 'P2O5', 'K2O', 'CaO', 'MgO'] as const).forEach((el) => {
             const sel = basicFertilizers[el];
             if (sel && !sel.skipBasic && (sel.manualRate ?? 0) > 0) {
                 tags.push(`${sel.fertilizerName || el} (${Math.round(sel.manualRate ?? 0)} кг)`);

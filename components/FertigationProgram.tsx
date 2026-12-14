@@ -1454,12 +1454,15 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                         <label className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
                                             {loc === 'uk' ? 'Норма стартового добрива (кг/га)' : 'Starter fertilizer rate (kg/ha)'}
                                         </label>
-                                        {autoStarterRate !== null && autoStarterRate > 0 && (
+                                        {(autoStarterRate !== null && autoStarterRate > 0) ||
+                                        (springFertilizer.isManualRate && starterRateNum > 0) ? (
                                             <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                                                 {loc === 'uk' ? 'Авторозрахунок:' : 'Auto:'}{' '}
-                                                <strong className="text-slate-700 dark:text-slate-200">{autoStarterRate} кг/га</strong>
+                                                <strong className="text-slate-700 dark:text-slate-200">
+                                                    {autoStarterRate ?? 0} кг/га
+                                                </strong>
                                             </span>
-                                        )}
+                                        ) : null}
                                     </div>
                                     <RateSliderInput
                                         variant="wide"
@@ -1479,15 +1482,14 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                         resetAction={
                                             !readOnly &&
                                             springFertilizer.isManualRate &&
-                                            autoStarterRate !== null &&
-                                            Math.abs(starterRateNum - autoStarterRate) >= 1 ? (
+                                            Math.abs(starterRateNum - (autoStarterRate ?? 0)) >= 1 ? (
                                                 <button
                                                     type="button"
                                                     onClick={handleResetStarterAutoRate}
                                                     className="px-2.5 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-white dark:bg-slate-900 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-300 dark:border-emerald-700/80 rounded-lg transition-colors whitespace-nowrap tabular-nums"
                                                     title={loc === 'uk' ? 'Повернути автоматичну норму' : 'Reset to auto rate'}
                                                 >
-                                                    ↺ {loc === 'uk' ? 'Авто' : 'Auto'} ({autoStarterRate})
+                                                    ↺ {loc === 'uk' ? 'Авто' : 'Auto'} ({autoStarterRate ?? 0})
                                                 </button>
                                             ) : undefined
                                         }

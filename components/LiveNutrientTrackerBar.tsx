@@ -17,7 +17,10 @@ import {
   DEFAULT_NITROGEN_MINERALIZATION,
   getCultureDisplayName,
 } from '../utils/cropReferenceStorage';
-import { calculateSoilNitrogenMineralization } from '../utils/soilMineralization';
+import {
+  calculateSoilNitrogenMineralization,
+  getBasicPotassiumUtilization,
+} from '../utils/soilMineralization';
 import { isNonIrrigatedTopdressingCrop } from '../utils/fertigationCalculator';
 import { NON_IRRIGATED_BASIC_N_SHARE } from '../utils/nutrientCalculations';
 import { loadCatalogFromStorage } from '../data/fertilizerDatabases';
@@ -218,9 +221,10 @@ export const LiveNutrientTrackerBar: React.FC<LiveNutrientTrackerBarProps> = ({
           includeBasicInPreview && basicP !== null && basicP > 0
             ? Math.round(Math.max(0, rawFertP - basicP * util.P2O5))
             : rawFertP;
+        const basicK2OUtil = getBasicPotassiumUtilization(formData.soilType);
         fertK =
           includeBasicInPreview && basicK !== null && basicK > 0
-            ? Math.round(Math.max(0, rawFertK - basicK * util.K2O))
+            ? Math.round(Math.max(0, rawFertK - basicK * basicK2OUtil))
             : rawFertK;
         fertCa =
           includeBasicInPreview && basicCa !== null && basicCa > 0
