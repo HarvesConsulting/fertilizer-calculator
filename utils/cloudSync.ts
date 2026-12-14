@@ -46,6 +46,7 @@ import {
   loadFarmMovements,
   loadFarmProfiles,
   loadFarmReports,
+  ensureDefaultSoilAnalysesSeeded,
   loadFarmSoilAnalyses,
   loadFarmStock,
   saveActiveFarmId,
@@ -1248,6 +1249,7 @@ export async function syncAllUserDataOnSignIn(uid: string): Promise<SyncSummary>
       handleFirestoreError(err, OperationType.LIST, soilPath);
     }
 
+    ensureDefaultSoilAnalysesSeeded(farm.id);
     const hasLocalSoils = localStorage.getItem(getFarmSoilAnalysesStorageKey(farm.id)) !== null;
     if (cloudSoils.length > 0 || hasLocalSoils) {
       const localSoils = hasLocalSoils ? loadFarmSoilAnalyses(farm.id) : [];

@@ -12,6 +12,10 @@ import {
   loadFromDbStorage,
   saveToDbStorage,
 } from '../data/fertilizerDatabases';
+import {
+  INITIAL_LAB_SOIL_ANALYSES,
+  LAB_SOIL_SEED_FLAG_KEY,
+} from '../data/initialSoilPassports';
 import type { Language } from '../i18n';
 
 export const DEFAULT_FARM_ID = 'default';
@@ -168,7 +172,44 @@ export function saveFarmMovements(farmId: string, movements: StockMovement[]): v
   saveToDbStorage(getFarmMovementsStorageKey(farmId), movements);
 }
 
+export function ensureDefaultSoilAnalysesSeeded(farmId: string): void {
+  if (farmId !== DEFAULT_FARM_ID) return;
+  try {
+    if (localStorage.getItem(LAB_SOIL_SEED_FLAG_KEY) === '1') return;
+    const key = getFarmSoilAnalysesStorageKey(farmId);
+    const raw = localStorage.getItem(key);
+    let existing: SavedSoilAnalysis[] = [];
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        existing = parsed.filter(
+          (item: any): item is SavedSoilAnalysis =>
+            item &&
+            typeof item.id === 'string' &&
+            item.id.trim().length > 0 &&
+            typeof item.fieldName === 'string' &&
+            item.fieldName.trim().length > 0
+        );
+      }
+    }
+    const existingIds = new Set(existing.map((e) => e.id));
+    const existingNames = new Set(existing.map((e) => e.fieldName.trim().toLowerCase()));
+    const toAdd = INITIAL_LAB_SOIL_ANALYSES.filter(
+      (seed) =>
+        !existingIds.has(seed.id) &&
+        !existingNames.has(seed.fieldName.trim().toLowerCase())
+    );
+    if (toAdd.length > 0) {
+      saveFarmSoilAnalyses(farmId, [...existing, ...toAdd]);
+    }
+    localStorage.setItem(LAB_SOIL_SEED_FLAG_KEY, '1');
+  } catch (err) {
+    console.error('Failed to seed default soil analyses', err);
+  }
+}
+
 export function loadFarmSoilAnalyses(farmId: string): SavedSoilAnalysis[] {
+  ensureDefaultSoilAnalysesSeeded(farmId);
   try {
     const raw = localStorage.getItem(getFarmSoilAnalysesStorageKey(farmId));
     if (!raw) return [];
