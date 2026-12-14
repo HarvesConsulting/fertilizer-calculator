@@ -38,9 +38,23 @@ export const ReportsList: React.FC<ReportsListProps> = ({
     lang,
 }) => {
     const [showConsolidated, setShowConsolidated] = useState(false);
+    const [pendingDeleteReport, setPendingDeleteReport] = useState<{
+        id: string;
+        title: string;
+        meta: string;
+    } | null>(null);
     const [selectedIds, setSelectedIds] = useState<Set<string>>(
         () => new Set(reports.map(r => r.id))
     );
+
+    useEffect(() => {
+        if (!pendingDeleteReport) return;
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setPendingDeleteReport(null);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [pendingDeleteReport]);
 
     useEffect(() => {
         setSelectedIds(prev => {
@@ -252,8 +266,14 @@ export const ReportsList: React.FC<ReportsListProps> = ({
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() => onDelete(report.id)}
-                                    className="w-auto text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 p-2 rounded-lg transition-colors"
+                                    onClick={() =>
+                                        setPendingDeleteReport({
+                                            id: report.id,
+                                            title,
+                                            meta: `${t('yieldLabel', lang)}: ${report.formData.plannedYield} t/ha · ${t('areaLabel', lang)}: ${report.formData.fieldArea || 1} ha · ${formatDate(report.timestamp, lang)}`,
+                                        })
+                                    }
+                                    className="w-auto text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 p-2 rounded-lg transition-colors cursor-pointer"
                                     aria-label={t('deleteButton', lang)}
                                 >
                                     <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -265,6 +285,74 @@ export const ReportsList: React.FC<ReportsListProps> = ({
                     );
                 })}
             </div>
+
+            {pendingDeleteReport && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-4"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="delete-report-confirm-title"
+                    onClick={() => setPendingDeleteReport(null)}
+                >
+                    <div
+                        className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-6 space-y-5"
+                        onClick={e => e.stopPropagation()}
+                    >
+                        <div className="flex items-start gap-3.5">
+                            <div className="h-10 w-10 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/70 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                            </div>
+                            <div className="min-w-0 space-y-1">
+                                <h3
+                                    id="delete-report-confirm-title"
+                                    className="text-base font-bold text-slate-900 dark:text-slate-100"
+                                >
+                                    {lang === 'uk'
+                                        ? 'Видалити збережений розрахунок?'
+                                        : lang === 'es'
+                                          ? '¿Eliminar el cálculo guardado?'
+                                          : 'Delete saved calculation?'}
+                                </h3>
+                                <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 break-words">
+                                    «{pendingDeleteReport.title}»
+                                </p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                                    {pendingDeleteReport.meta}
+                                </p>
+                                <p className="text-xs text-rose-700 dark:text-rose-300 pt-1">
+                                    {lang === 'uk'
+                                        ? 'Цю дію неможливо скасувати — розрахунок буде видалено з господарства та хмари.'
+                                        : lang === 'es'
+                                          ? 'Esta acción no se puede deshacer: el cálculo se eliminará permanentemente.'
+                                          : 'This action cannot be undone — the calculation will be permanently removed.'}
+                                </p>
+                            </div>
+                        </div>
+                        <div className="flex items-center justify-end gap-2.5 pt-1">
+                            <button
+                                type="button"
+                                onClick={() => setPendingDeleteReport(null)}
+                                className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 text-sm font-semibold transition-colors cursor-pointer"
+                            >
+                                {lang === 'uk' ? 'Скасувати' : lang === 'es' ? 'Cancelar' : 'Cancel'}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const idToDelete = pendingDeleteReport.id;
+                                    setPendingDeleteReport(null);
+                                    onDelete(idToDelete);
+                                }}
+                                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold transition-colors cursor-pointer"
+                            >
+                                {lang === 'uk' ? 'Видалити' : lang === 'es' ? 'Eliminar' : 'Delete'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

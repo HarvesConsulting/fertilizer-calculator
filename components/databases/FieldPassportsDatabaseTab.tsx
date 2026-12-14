@@ -15,6 +15,7 @@ import {
   getSoilTypeDefinition,
   isValidSoilTypeId,
 } from '../../utils/soilMineralization';
+import { SearchableCultureSelect } from '../SearchableCultureSelect';
 
 export type SoilPassportDraft = Omit<SavedSoilAnalysis, 'id' | 'updatedAt'> & {
   analysisYear?: number;
@@ -438,23 +439,34 @@ const PassportEditorForm: React.FC<PassportEditorFormProps> = ({
           <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
             {loc === 'uk' ? 'Культура (поточний сезон)' : loc === 'es' ? 'Cultivo actual' : 'Crop (current season)'}
           </label>
-          <select
+          <SearchableCultureSelect
+            variant="compact"
             value={draft.currentCulture ?? ''}
-            onChange={(e) => setStrField('currentCulture', e.target.value)}
-            className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm font-medium text-slate-900 dark:text-slate-100 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-          >
-            <option value="">
-              {loc === 'uk' ? '— Не вказано —' : loc === 'es' ? '— Sin especificar —' : '— Not specified —'}
-            </option>
-            {hasCustomCulture && (
-              <option value={draft.currentCulture}>{draft.currentCulture}</option>
-            )}
-            {cropOptions.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setStrField('currentCulture', val)}
+            options={[
+              ...(hasCustomCulture && draft.currentCulture
+                ? [{ value: draft.currentCulture, label: draft.currentCulture }]
+                : []),
+              ...cropOptions.map((c) => ({ value: c.id, label: c.label })),
+            ]}
+            placeholder={
+              loc === 'uk'
+                ? 'Пошук або вибір культури...'
+                : loc === 'es'
+                  ? 'Buscar o elegir cultivo...'
+                  : 'Type or select crop...'
+            }
+            emptyOptionLabel={
+              loc === 'uk' ? '— Не вказано —' : loc === 'es' ? '— Sin especificar —' : '— Not specified —'
+            }
+            noResultsLabel={
+              loc === 'uk'
+                ? 'Культуру не знайдено'
+                : loc === 'es'
+                  ? 'No se encontraron cultivos'
+                  : 'No matching crops found'
+            }
+          />
         </div>
 
         <div>

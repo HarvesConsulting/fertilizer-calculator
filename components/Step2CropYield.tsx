@@ -7,7 +7,7 @@ import {
     getSoilTypeDefinition,
 } from '../utils/soilMineralization';
 import { StyledFormField } from './StyledFormField';
-import { StyledSelectField } from './StyledSelectField';
+import { SearchableCultureSelect } from './SearchableCultureSelect';
 import { Language, t } from '../i18n';
 
 interface Step2Props {
@@ -192,13 +192,38 @@ export const Step2CropYield: React.FC<Step2Props> = ({
             <div className="space-y-6">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
-                        <StyledSelectField
+                        <SearchableCultureSelect
+                            id="culture"
                             label={t('cultureLabel', lang)}
-                            name="culture"
+                            variant="floating"
                             value={data.culture}
-                            onChange={handleChange}
+                            onChange={(nextCulture) => {
+                                onDataChange({ culture: nextCulture });
+                                setFieldErrors((prev) => {
+                                    if (!prev.culture) return prev;
+                                    const next = { ...prev };
+                                    delete next.culture;
+                                    if (Object.keys(next).length === 0) {
+                                        setSummaryError(null);
+                                    }
+                                    return next;
+                                });
+                            }}
                             options={cultureOptions}
-                            placeholder={t('culturePlaceholder', lang)}
+                            placeholder={
+                                loc === 'uk'
+                                    ? 'Введіть перші літери або оберіть культуру...'
+                                    : loc === 'es'
+                                      ? 'Escriba o seleccione un cultivo...'
+                                      : 'Type first letters or select a crop...'
+                            }
+                            noResultsLabel={
+                                loc === 'uk'
+                                    ? 'Культуру не знайдено'
+                                    : loc === 'es'
+                                      ? 'No se encontraron cultivos'
+                                      : 'No matching crops found'
+                            }
                             hasError={Boolean(fieldErrors.culture)}
                         />
                         {fieldErrors.culture && (
