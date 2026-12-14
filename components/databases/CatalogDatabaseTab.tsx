@@ -448,7 +448,7 @@ export const CatalogDatabaseTab: React.FC<CatalogDatabaseTabProps> = ({
                   type="number"
                   min="0"
                   max="100"
-                  step="0.1"
+                  step="any"
                   value={formState.composition[key]}
                   onChange={(e) => updateComp(key, e.target.value)}
                   className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm tabular-nums focus:outline-none focus:border-emerald-600"

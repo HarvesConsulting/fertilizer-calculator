@@ -264,7 +264,7 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
               <input
                 type="number"
                 min="0"
-                step="1"
+                step="any"
                 required
                 value={newQty}
                 onChange={(e) => setNewQty(e.target.value)}
@@ -276,7 +276,7 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
               <input
                 type="number"
                 min="0"
-                step="1"
+                step="any"
                 required
                 value={newMin}
                 onChange={(e) => setNewMin(e.target.value)}
@@ -350,8 +350,8 @@ export const StockDatabaseTab: React.FC<StockDatabaseTabProps> = ({
               <span className="block mb-1">{loc === 'uk' ? 'Кількість (кг)' : 'Amount (kg)'}</span>
               <input
                 type="number"
-                min="1"
-                step="1"
+                min="0"
+                step="any"
                 required
                 value={adjustAmount}
                 onChange={(e) => setAdjustAmount(e.target.value)}

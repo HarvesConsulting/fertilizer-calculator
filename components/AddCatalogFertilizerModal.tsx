@@ -351,7 +351,7 @@ export const AddCatalogFertilizerModal: React.FC<AddCatalogFertilizerModalProps>
                     type="number"
                     min="0"
                     max="100"
-                    step="0.1"
+                    step="any"
                     value={composition[key]}
                     onChange={(e) => updateComp(key, e.target.value)}
                     className="w-full px-2 py-1.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-lg text-center text-sm font-semibold tabular-nums focus:outline-none focus:bg-white dark:focus:bg-slate-900 focus:border-emerald-600"

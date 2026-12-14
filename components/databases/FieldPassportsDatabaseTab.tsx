@@ -169,13 +169,13 @@ const CORE_FIELDS: {
   step?: string;
   stroke: string;
 }[] = [
-  { key: 'ph', symbol: 'pH', label: { uk: 'Кислотність', en: 'Acidity', es: 'Acidez' }, unit: { uk: 'од.', en: 'pH', es: 'pH' }, step: '0.1', stroke: '#059669' },
-  { key: 'cec', symbol: 'ЄКО', label: { uk: 'Ємність катіон. обміну', en: 'CEC', es: 'CIC' }, unit: { uk: 'ммоль/100 г', en: 'meq/100g', es: 'meq/100g' }, step: '0.5', stroke: '#0284c7' },
-  { key: 'nitrogenAnalysis', symbol: 'N', label: { uk: 'Азот мінеральний', en: 'Mineral N', es: 'N mineral' }, unit: { uk: 'мг/кг', en: 'mg/kg', es: 'mg/kg' }, step: '1', stroke: '#4f46e5' },
-  { key: 'phosphorus', symbol: 'P₂O₅', label: { uk: 'Фосфор доступний', en: 'Phosphorus', es: 'Fósforo' }, unit: { uk: 'мг/кг', en: 'mg/kg', es: 'mg/kg' }, step: '1', stroke: '#d97706' },
-  { key: 'potassium', symbol: 'K₂O', label: { uk: 'Калій обмінний', en: 'Potassium', es: 'Potasio' }, unit: { uk: 'мг/кг', en: 'mg/kg', es: 'mg/kg' }, step: '1', stroke: '#7c3aed' },
-  { key: 'calcium', symbol: 'CaO', label: { uk: 'Кальцій обмінний', en: 'Calcium', es: 'Calcio' }, unit: { uk: 'мг/кг', en: 'mg/kg', es: 'mg/kg' }, step: '10', stroke: '#0891b2' },
-  { key: 'magnesium', symbol: 'MgO', label: { uk: 'Магній обмінний', en: 'Magnesium', es: 'Magnesio' }, unit: { uk: 'мг/кг', en: 'mg/kg', es: 'mg/kg' }, step: '5', stroke: '#0d9488' },
+  { key: 'ph', symbol: 'pH', label: { uk: 'Кислотність', en: 'Acidity', es: 'Acidez' }, unit: { uk: 'од.', en: 'pH', es: 'pH' }, step: 'any', stroke: '#059669' },
+  { key: 'cec', symbol: 'ЄКО', label: { uk: 'Ємність катіон. обміну', en: 'CEC', es: 'CIC' }, unit: { uk: 'ммоль/100 г', en: 'meq/100g', es: 'meq/100g' }, step: 'any', stroke: '#0284c7' },
+  { key: 'nitrogenAnalysis', symbol: 'N', label: { uk: 'Азот мінеральний', en: 'Mineral N', es: 'N mineral' }, unit: { uk: 'мг/кг', en: 'mg/kg', es: 'mg/kg' }, step: 'any', stroke: '#4f46e5' },
+  { key: 'phosphorus', symbol: 'P₂O₅', label: { uk: 'Фосфор доступний', en: 'Phosphorus', es: 'Fósforo' }, unit: { uk: 'мг/кг', en: 'mg/kg', es: 'mg/kg' }, step: 'any', stroke: '#d97706' },
+  { key: 'potassium', symbol: 'K₂O', label: { uk: 'Калій обмінний', en: 'Potassium', es: 'Potasio' }, unit: { uk: 'мг/кг', en: 'mg/kg', es: 'mg/kg' }, step: 'any', stroke: '#7c3aed' },
+  { key: 'calcium', symbol: 'CaO', label: { uk: 'Кальцій обмінний', en: 'Calcium', es: 'Calcio' }, unit: { uk: 'мг/кг', en: 'mg/kg', es: 'mg/kg' }, step: 'any', stroke: '#0891b2' },
+  { key: 'magnesium', symbol: 'MgO', label: { uk: 'Магній обмінний', en: 'Magnesium', es: 'Magnesio' }, unit: { uk: 'мг/кг', en: 'mg/kg', es: 'mg/kg' }, step: 'any', stroke: '#0d9488' },
 ];
 
 type MicroKey = 'boron' | 'zinc' | 'manganese' | 'copper' | 'iron' | 'sulfur' | 'molybdenum';
@@ -405,7 +405,7 @@ const PassportEditorForm: React.FC<PassportEditorFormProps> = ({
           </label>
           <input
             type="number"
-            step="0.01"
+            step="any"
             min="0"
             value={draft.fieldArea ?? ''}
             onChange={(e) => setStrField('fieldArea', e.target.value)}
@@ -514,7 +514,7 @@ const PassportEditorForm: React.FC<PassportEditorFormProps> = ({
           </label>
           <input
             type="number"
-            step="0.1"
+            step="any"
             min="0"
             max="100"
             value={draft.organicMatter ?? ''}
@@ -583,7 +583,7 @@ const PassportEditorForm: React.FC<PassportEditorFormProps> = ({
                   </label>
                   <input
                     type="number"
-                    step="0.01"
+                    step="any"
                     min="0"
                     placeholder="мг/кг"
                     value={draft[field.key] ?? ''}
@@ -602,7 +602,7 @@ const PassportEditorForm: React.FC<PassportEditorFormProps> = ({
                   </label>
                   <input
                     type="number"
-                    step="0.1"
+                    step="any"
                     min="0"
                     max="100"
                     placeholder="%"
@@ -1796,7 +1796,7 @@ export const FieldPassportsDatabaseTab: React.FC<FieldPassportsDatabaseTabProps>
                                 </label>
                                 <input
                                   type="number"
-                                  step="0.01"
+                                  step="any"
                                   min="0"
                                   value={cropForm.fieldArea}
                                   onChange={(e) =>
