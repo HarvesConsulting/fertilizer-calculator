@@ -1,10 +1,11 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import type { FormData, SavedSoilAnalysis, SoilTypeId } from '../types';
+import type { FormData, SavedReport, SavedSoilAnalysis, SoilTypeId } from '../types';
 import { StyledFormField } from './StyledFormField';
 import { DropdownButton, DropdownAction } from './SaveButtonDropdown';
 import { FormulaAdvisorSection } from './FormulaAdvisorSection';
 import { Language, t } from '../i18n';
+import { getCultureDisplayName } from '../utils/cropReferenceStorage';
 import {
     DEFAULT_FARM_ID,
     getFarmSoilDraftStorageKey,
@@ -19,12 +20,21 @@ import {
 
 export type SaveFieldSoilPayload = Omit<SavedSoilAnalysis, 'id' | 'updatedAt'> & { id?: string };
 
+export interface CopyFieldToConstructorPayload {
+    sourceType: 'report' | 'passport';
+    report?: SavedReport;
+    passport?: SavedSoilAnalysis;
+    targetFieldName: string;
+}
+
 interface Step1Props {
     onNext: () => void;
     onBack?: () => void;
     data: FormData;
     onDataChange: (newData: Partial<FormData>) => void;
     farmId?: string;
+    savedReports?: SavedReport[];
+    onCopyFieldToConstructor?: (payload: CopyFieldToConstructorPayload) => void;
     onSaveFieldSoilAnalysis?: (payload: SaveFieldSoilPayload) => SavedSoilAnalysis | void;
     onDeleteFieldSoilAnalysis?: (soilId: string, fieldName?: string) => void;
     lang: Language;
@@ -301,6 +311,52 @@ function suggestAveragedFieldName(
     return `Average (${n} fields)`;
 }
 
+function suggestCopiedFieldName(
+    rawBaseName: string,
+    existingLowerNames: Set<string>,
+    loc: 'uk' | 'en' | 'es'
+): string {
+    const cleaned = rawBaseName
+        .trim()
+        .replace(/\s*\((?:копія|copy|copia)(?:\s+\d+)?\)\s*$/i, '')
+        .trim();
+    const base =
+        cleaned || (loc === 'uk' ? 'Нове поле' : loc === 'es' ? 'Nuevo campo' : 'New field');
+    const copyWord = loc === 'uk' ? 'копія' : loc === 'es' ? 'copia' : 'copy';
+
+    const firstCandidate = `${base} (${copyWord})`;
+    if (!existingLowerNames.has(firstCandidate.toLowerCase())) {
+        return firstCandidate;
+    }
+    for (let i = 2; i <= 99; i++) {
+        const candidate = `${base} (${copyWord} ${i})`;
+        if (!existingLowerNames.has(candidate.toLowerCase())) {
+            return candidate;
+        }
+    }
+    return `${base} (${copyWord} ${Date.now().toString().slice(-3)})`;
+}
+
+interface CopyFieldSourceItem {
+    uid: string;
+    sourceType: 'report' | 'passport';
+    fieldName: string;
+    culture: string;
+    hybridName?: string;
+    plannedYield?: string;
+    fieldArea?: string;
+    sowingDate?: string;
+    irrigationMode?: 'irrigated' | 'non-irrigated';
+    soil: SoilValues;
+    timestamp?: string;
+    report?: SavedReport;
+    passport?: SavedSoilAnalysis;
+    hasBasicStage?: boolean;
+    hasStarterStage?: boolean;
+    hasFertigationStage?: boolean;
+    hasWeeklyPlan?: boolean;
+}
+
 function readSavedSnapshot(storageKey: string): SavedSoilSnapshot | null {
     try {
         const raw = localStorage.getItem(storageKey);
@@ -357,6 +413,8 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
     data,
     onDataChange,
     farmId = DEFAULT_FARM_ID,
+    savedReports = [],
+    onCopyFieldToConstructor,
     onSaveFieldSoilAnalysis,
     onDeleteFieldSoilAnalysis,
     lang,
@@ -375,8 +433,9 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
     const [confirmDeleteFieldId, setConfirmDeleteFieldId] = useState<string | null>(null);
     const [justSaved, setJustSaved] = useState(false);
     const [feedback, setFeedback] = useState<{ type: FeedbackType; message: string } | null>(null);
-    const [importToolMode, setImportToolMode] = useState<'closed' | 'pull_single' | 'average'>('closed');
+    const [importToolMode, setImportToolMode] = useState<'closed' | 'copy_field' | 'pull_single' | 'average'>('closed');
     const [importSearch, setImportSearch] = useState('');
+    const [copySourceUid, setCopySourceUid] = useState<string>('');
     const [pullSourceFieldId, setPullSourceFieldId] = useState<string>('');
     const [avgSelectedFieldIds, setAvgSelectedFieldIds] = useState<string[]>([]);
     const [targetNewFieldName, setTargetNewFieldName] = useState<string>('');
@@ -540,6 +599,109 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
 
     const locCode: 'uk' | 'en' | 'es' = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
 
+    const existingFieldNamesLower = useMemo(() => {
+        const set = new Set<string>();
+        savedFields.forEach((f) => {
+            const n = f.fieldName.trim().toLowerCase();
+            if (n) set.add(n);
+        });
+        savedReports.forEach((r) => {
+            const n = (r.formData?.fieldName || '').trim().toLowerCase();
+            if (n) set.add(n);
+        });
+        return set;
+    }, [savedFields, savedReports]);
+
+    const copyFieldSources = useMemo<CopyFieldSourceItem[]>(() => {
+        const items: CopyFieldSourceItem[] = [];
+        const reportFieldNames = new Set<string>();
+
+        savedReports.forEach((rep) => {
+            const fd = rep.formData;
+            const rawFieldName = (fd.fieldName || '').trim();
+            if (rawFieldName) {
+                reportFieldNames.add(rawFieldName.toLowerCase());
+            }
+            const displayName = rawFieldName || getCultureDisplayName(fd.culture, lang);
+            const hasBasicStage = Boolean(
+                rep.selectedAmendment ||
+                    rep.complexFertilizer?.enabled ||
+                    Object.values(rep.basicFertilizers || {}).some(
+                        (entry) => entry && !entry.skipBasic && Boolean(entry.selectedFertilizer || entry.manualRate)
+                    )
+            );
+            const hasStarterStage = Boolean(rep.springFertilizer?.enabled);
+            const hasFertigationStage = Boolean(
+                rep.fertigationRates?.nitrogen ||
+                    rep.fertigationRates?.phosphorus ||
+                    rep.fertigationRates?.potassium ||
+                    rep.fertigationRates?.calcium ||
+                    rep.fertigationRates?.magnesium ||
+                    (rep.fertigationRates?.topdressingItems?.length ?? 0) > 0 ||
+                    (!rep.manualMode && rep.calculationType !== 'basic')
+            );
+            const hasWeeklyPlan = Boolean(
+                rep.fertigationRates?.customWeeklyPlan && rep.fertigationRates.customWeeklyPlan.length > 0
+            );
+
+            items.push({
+                uid: `report:${rep.id}`,
+                sourceType: 'report',
+                fieldName: displayName,
+                culture: fd.culture || '',
+                hybridName: fd.hybridName,
+                plannedYield: fd.plannedYield,
+                fieldArea: fd.fieldArea,
+                sowingDate: fd.sowingDate,
+                irrigationMode: fd.irrigationMode,
+                soil: extractSoilValues(fd),
+                timestamp: rep.timestamp,
+                report: rep,
+                hasBasicStage,
+                hasStarterStage,
+                hasFertigationStage,
+                hasWeeklyPlan,
+            });
+        });
+
+        savedFields.forEach((passport) => {
+            const nameKey = passport.fieldName.trim().toLowerCase();
+            if (nameKey && reportFieldNames.has(nameKey)) return;
+            items.push({
+                uid: `passport:${passport.id}`,
+                sourceType: 'passport',
+                fieldName: passport.fieldName,
+                culture: passport.currentCulture || '',
+                hybridName: passport.hybridName,
+                fieldArea: passport.fieldArea,
+                sowingDate: passport.sowingDate,
+                soil: extractSoilValues(passport),
+                timestamp: passport.updatedAt,
+                passport,
+            });
+        });
+
+        return items;
+    }, [savedReports, savedFields, lang]);
+
+    const filteredCopySources = useMemo(() => {
+        const q = importSearch.trim().toLowerCase();
+        if (!q) return copyFieldSources;
+        return copyFieldSources.filter((item) => {
+            const cultureLabel = item.culture ? getCultureDisplayName(item.culture, lang).toLowerCase() : '';
+            return (
+                item.fieldName.toLowerCase().includes(q) ||
+                cultureLabel.includes(q) ||
+                (item.hybridName || '').toLowerCase().includes(q)
+            );
+        });
+    }, [copyFieldSources, importSearch, lang]);
+
+    const selectedCopySource = useMemo(
+        () => copyFieldSources.find((item) => item.uid === copySourceUid) || null,
+        [copyFieldSources, copySourceUid]
+    );
+
     const filteredImportFields = useMemo(() => {
         const q = importSearch.trim().toLowerCase();
         if (!q) return savedFields;
@@ -561,7 +723,7 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
         [savedFields, pullSourceFieldId]
     );
 
-    const openImportTool = (mode: 'pull_single' | 'average') => {
+    const openImportTool = (mode: 'copy_field' | 'pull_single' | 'average') => {
         if (importToolMode === mode) {
             setImportToolMode('closed');
             return;
@@ -570,10 +732,20 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
         setImportSearch('');
         setHasCustomNewFieldName(false);
         const currentTrimmed = (data.fieldName || '').trim();
-        const isExistingDbName = savedFields.some(
-            (f) => f.fieldName.trim().toLowerCase() === currentTrimmed.toLowerCase()
-        );
-        if (mode === 'pull_single') {
+        const isExistingDbName = existingFieldNamesLower.has(currentTrimmed.toLowerCase());
+        if (mode === 'copy_field') {
+            const existingSelected = copyFieldSources.find((item) => item.uid === copySourceUid);
+            const initialSource = existingSelected || copyFieldSources[0] || null;
+            if (initialSource) {
+                setCopySourceUid(initialSource.uid);
+                setTargetNewFieldName(
+                    suggestCopiedFieldName(initialSource.fieldName, existingFieldNamesLower, locCode)
+                );
+            } else {
+                setCopySourceUid('');
+                setTargetNewFieldName('');
+            }
+        } else if (mode === 'pull_single') {
             setTargetNewFieldName(!isExistingDbName ? currentTrimmed : '');
         } else {
             if (avgSelectedFields.length >= 2) {
@@ -582,6 +754,77 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                 setTargetNewFieldName(!isExistingDbName ? currentTrimmed : '');
             }
         }
+    };
+
+    const handleSelectCopySource = (source: CopyFieldSourceItem) => {
+        setCopySourceUid(source.uid);
+        if (!hasCustomNewFieldName) {
+            setTargetNewFieldName(
+                suggestCopiedFieldName(source.fieldName, existingFieldNamesLower, locCode)
+            );
+        }
+    };
+
+    const handleApplyCopyField = () => {
+        if (!selectedCopySource) return;
+        const desiredName =
+            targetNewFieldName.trim() ||
+            suggestCopiedFieldName(selectedCopySource.fieldName, existingFieldNamesLower, locCode);
+
+        setSelectedFieldId('');
+        setConfirmDeleteFieldId(null);
+
+        if (onCopyFieldToConstructor) {
+            onCopyFieldToConstructor({
+                sourceType: selectedCopySource.sourceType,
+                report: selectedCopySource.report,
+                passport: selectedCopySource.passport,
+                targetFieldName: desiredName,
+            });
+        } else if (selectedCopySource.passport) {
+            const p = selectedCopySource.passport;
+            const extracted = extractSoilValues(p);
+            onDataChange({
+                fieldName: desiredName,
+                fieldArea: p.fieldArea?.trim() || data.fieldArea || '1',
+                culture: p.currentCulture?.trim() || '',
+                hybridName: p.hybridName?.trim() || '',
+                sowingDate: p.sowingDate?.trim() || '',
+                weatherLocation: p.weatherLocation?.trim() || '',
+                weatherLat: p.weatherLat?.trim() || '',
+                weatherLon: p.weatherLon?.trim() || '',
+                ...extracted,
+                soilType: isValidSoilTypeId(extracted.soilType) ? extracted.soilType : undefined,
+            });
+        } else if (selectedCopySource.report) {
+            onDataChange({
+                ...selectedCopySource.report.formData,
+                fieldName: desiredName,
+            });
+        }
+
+        setImportToolMode('closed');
+        const detailHint =
+            selectedCopySource.sourceType === 'report'
+                ? locCode === 'uk'
+                    ? ' (ґрунт, культура, площа та система живлення)'
+                    : locCode === 'es'
+                      ? ' (suelo, cultivo, área y sistema de fertilización)'
+                      : ' (soil, crop, area & fertilizer plan)'
+                : locCode === 'uk'
+                  ? ' (ґрунт та параметри паспорта поля)'
+                  : locCode === 'es'
+                    ? ' (suelo y datos del pasaporte)'
+                    : ' (soil & field passport details)';
+
+        showFeedback(
+            'copied',
+            locCode === 'uk'
+                ? `Скопійовано поле «${selectedCopySource.fieldName}» → «${desiredName}»${detailHint}. Можете редагувати та зберегти.`
+                : locCode === 'es'
+                  ? `Campo copiado "${selectedCopySource.fieldName}" → "${desiredName}"${detailHint}. Listo para editar y guardar.`
+                  : `Copied field "${selectedCopySource.fieldName}" → "${desiredName}"${detailHint}. Ready to edit and save.`
+        );
     };
 
     const toggleAvgFieldId = (id: string) => {
@@ -1186,30 +1429,55 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                     </div>
                 </div>
 
-                {/* Pull soil analysis for new field OR compute average from multiple fields */}
-                {savedFields.length > 0 && (
+                {/* Copy full field OR pull soil analysis OR compute average from multiple fields */}
+                {(copyFieldSources.length > 0 || savedFields.length > 0) && (
                     <div className="pt-3.5 border-t border-slate-200/80 dark:border-slate-700/70 space-y-3.5">
                         <div className="flex flex-wrap items-center gap-2">
-                            <button
-                                type="button"
-                                onClick={() => openImportTool('pull_single')}
-                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                                    importToolMode === 'pull_single'
-                                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-emerald-400 dark:hover:border-emerald-600 hover:text-emerald-700 dark:hover:text-emerald-300'
-                                }`}
-                            >
-                                <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />
-                                </svg>
-                                <span>
-                                    {locCode === 'uk'
-                                        ? 'Витягнути аналіз для нового поля'
-                                        : locCode === 'es'
-                                          ? 'Copiar análisis para nuevo campo'
-                                          : 'Pull analysis for new field'}
-                                </span>
-                            </button>
+                            {copyFieldSources.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => openImportTool('copy_field')}
+                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                                        importToolMode === 'copy_field'
+                                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                                            : 'bg-emerald-50/80 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700/80 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 hover:border-emerald-400'
+                                    }`}
+                                >
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                    </svg>
+                                    <span>
+                                        {locCode === 'uk'
+                                            ? 'Копіювати поле'
+                                            : locCode === 'es'
+                                              ? 'Copiar campo'
+                                              : 'Copy field'}
+                                    </span>
+                                </button>
+                            )}
+
+                            {savedFields.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => openImportTool('pull_single')}
+                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                                        importToolMode === 'pull_single'
+                                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-emerald-400 dark:hover:border-emerald-600 hover:text-emerald-700 dark:hover:text-emerald-300'
+                                    }`}
+                                >
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />
+                                    </svg>
+                                    <span>
+                                        {locCode === 'uk'
+                                            ? 'Витягнути аналіз для нового поля'
+                                            : locCode === 'es'
+                                              ? 'Copiar análisis para nuevo campo'
+                                              : 'Pull analysis for new field'}
+                                    </span>
+                                </button>
+                            )}
 
                             {savedFields.length >= 2 && (
                                 <button
@@ -1250,26 +1518,38 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                     <div>
                                         <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                                            {importToolMode === 'pull_single'
+                                            {importToolMode === 'copy_field'
                                                 ? locCode === 'uk'
-                                                    ? 'Витягнути аналіз із Паспорта поля для нового поля'
+                                                    ? 'Копіювати поле з усіма даними в конструктор'
                                                     : locCode === 'es'
-                                                      ? 'Importar análisis desde Pasaporte para un nuevo campo'
-                                                      : 'Pull Soil Analysis from Field Passport for a New Field'
-                                                : locCode === 'uk'
-                                                  ? 'Розрахунок середнього аналізу з кількох полів / проб'
-                                                  : locCode === 'es'
-                                                    ? 'Calcular análisis promedio de varios campos'
-                                                    : 'Calculate Average Soil Analysis from Multiple Fields'}
+                                                      ? 'Copiar campo con todos los datos al constructor'
+                                                      : 'Copy Field with All Data into Constructor'
+                                                : importToolMode === 'pull_single'
+                                                  ? locCode === 'uk'
+                                                      ? 'Витягнути аналіз із Паспорта поля для нового поля'
+                                                      : locCode === 'es'
+                                                        ? 'Importar análisis desde Pasaporte para un nuevo campo'
+                                                        : 'Pull Soil Analysis from Field Passport for a New Field'
+                                                  : locCode === 'uk'
+                                                    ? 'Розрахунок середнього аналізу з кількох полів / проб'
+                                                    : locCode === 'es'
+                                                      ? 'Calcular análisis promedio de varios campos'
+                                                      : 'Calculate Average Soil Analysis from Multiple Fields'}
                                         </h3>
                                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                            {importToolMode === 'pull_single'
+                                            {importToolMode === 'copy_field'
                                                 ? locCode === 'uk'
-                                                    ? 'Оберіть поле-джерело — показники аналізу скопіюються у форму, а вихідний запис у Паспорті поля залишиться без змін.'
-                                                    : 'Select a source field — soil metrics will copy into the form without modifying the original passport.'
-                                                : locCode === 'uk'
-                                                  ? 'Позначте 2 або більше полів/проб — програма автоматично обчислить середнє арифметичне для всіх макро-, мезо- та мікроелементів.'
-                                                  : 'Check 2 or more fields/samples — the app calculates the arithmetic mean across all macro-, meso-, and micronutrients.'}
+                                                    ? 'Оберіть поле — у конструктор підтягнуться всі дані (аналіз ґрунту, культура, площа, врожайність та система добрив) як нове поле для редагування та збереження.'
+                                                    : locCode === 'es'
+                                                      ? 'Seleccione un campo para cargar todos sus datos (suelo, cultivo, área, rendimiento y plan de fertilización) como un nuevo campo editable.'
+                                                      : 'Select a field to pull all of its data (soil analysis, crop, area, yield & fertilizer plan) as a new field ready to edit and save.'
+                                                : importToolMode === 'pull_single'
+                                                  ? locCode === 'uk'
+                                                      ? 'Оберіть поле-джерело — показники аналізу скопіюються у форму, а вихідний запис у Паспорті поля залишиться без змін.'
+                                                      : 'Select a source field — soil metrics will copy into the form without modifying the original passport.'
+                                                  : locCode === 'uk'
+                                                    ? 'Позначте 2 або більше полів/проб — програма автоматично обчислить середнє арифметичне для всіх макро-, мезо- та мікроелементів.'
+                                                    : 'Check 2 or more fields/samples — the app calculates the arithmetic mean across all macro-, meso-, and micronutrients.'}
                                         </p>
                                     </div>
                                     {importToolMode === 'average' && avgSelectedFieldIds.length > 0 && (
@@ -1291,11 +1571,17 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                                             value={importSearch}
                                             onChange={(e) => setImportSearch(e.target.value)}
                                             placeholder={
-                                                locCode === 'uk'
-                                                    ? 'Пошук поля або проби (напр. 1 гонка, Аврамиха)...'
-                                                    : locCode === 'es'
-                                                      ? 'Buscar campo o muestra...'
-                                                      : 'Search field or sample...'
+                                                importToolMode === 'copy_field'
+                                                    ? locCode === 'uk'
+                                                        ? 'Пошук за назвою поля, культурою або гібридом...'
+                                                        : locCode === 'es'
+                                                          ? 'Buscar por campo, cultivo o híbrido...'
+                                                          : 'Search by field name, crop or hybrid...'
+                                                    : locCode === 'uk'
+                                                      ? 'Пошук поля або проби (напр. 1 гонка, Аврамиха)...'
+                                                      : locCode === 'es'
+                                                        ? 'Buscar campo o muestra...'
+                                                        : 'Search field or sample...'
                                             }
                                             className="w-full pl-3 pr-8 py-2 text-xs bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                                         />
@@ -1340,64 +1626,224 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                                     )}
                                 </div>
 
-                                {/* Saved fields list */}
-                                <div className="max-h-60 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/80">
-                                    {filteredImportFields.length === 0 ? (
-                                        <div className="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                                            {locCode === 'uk'
-                                                ? 'Полів за вашим запитом не знайдено.'
-                                                : locCode === 'es'
-                                                  ? 'No se encontraron campos.'
-                                                  : 'No matching fields found.'}
+                                {/* List of fields */}
+                                {importToolMode === 'copy_field' ? (
+                                    <div className="max-h-64 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/80">
+                                        {filteredCopySources.length === 0 ? (
+                                            <div className="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                                                {locCode === 'uk'
+                                                    ? 'Полів за вашим запитом не знайдено.'
+                                                    : locCode === 'es'
+                                                      ? 'No se encontraron campos.'
+                                                      : 'No matching fields found.'}
+                                            </div>
+                                        ) : (
+                                            filteredCopySources.map((source) => {
+                                                const isSelected = copySourceUid === source.uid;
+                                                const cultureDisplay = source.culture
+                                                    ? getCultureDisplayName(source.culture, lang)
+                                                    : '';
+                                                const formattedDate = formatSavedTime(source.timestamp, lang);
+                                                return (
+                                                    <label
+                                                        key={source.uid}
+                                                        className={`flex items-start gap-3 px-3.5 py-2.5 cursor-pointer transition-colors ${
+                                                            isSelected
+                                                                ? 'bg-emerald-50/75 dark:bg-emerald-950/45'
+                                                                : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                                                        }`}
+                                                    >
+                                                        <input
+                                                            type="radio"
+                                                            name="step1-copy-field"
+                                                            checked={isSelected}
+                                                            onChange={() => handleSelectCopySource(source)}
+                                                            className="mt-0.5 h-4 w-4 accent-emerald-600 cursor-pointer shrink-0"
+                                                        />
+                                                        <div className="min-w-0 flex-1 space-y-1">
+                                                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                                                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                                                    <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                                                        {source.fieldName}
+                                                                    </span>
+                                                                    <span
+                                                                        className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                                                                            source.sourceType === 'report'
+                                                                                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                                                                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                                                        }`}
+                                                                    >
+                                                                        {source.sourceType === 'report'
+                                                                            ? locCode === 'uk'
+                                                                                ? 'Повний розрахунок (1–3)'
+                                                                                : locCode === 'es'
+                                                                                  ? 'Cálculo completo (1–3)'
+                                                                                  : 'Full plan (Steps 1–3)'
+                                                                            : locCode === 'uk'
+                                                                              ? 'Паспорт поля (1–2)'
+                                                                              : locCode === 'es'
+                                                                                ? 'Pasaporte (1–2)'
+                                                                                : 'Field passport (1–2)'}
+                                                                    </span>
+                                                                </div>
+                                                                {formattedDate && (
+                                                                    <span className="text-[10px] text-slate-400 dark:text-slate-500 tabular-nums shrink-0">
+                                                                        {formattedDate}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            {(cultureDisplay || source.fieldArea || source.plannedYield) && (
+                                                                <div className="text-[11px] font-medium text-slate-700 dark:text-slate-300 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                                                    {cultureDisplay && <span>{cultureDisplay}</span>}
+                                                                    {source.hybridName && (
+                                                                        <span className="text-slate-500 dark:text-slate-400">· {source.hybridName}</span>
+                                                                    )}
+                                                                    {source.plannedYield && (
+                                                                        <span className="tabular-nums text-emerald-700 dark:text-emerald-400">
+                                                                            · {source.plannedYield} {locCode === 'uk' ? 'т/га' : 't/ha'}
+                                                                        </span>
+                                                                    )}
+                                                                    {source.fieldArea && (
+                                                                        <span className="tabular-nums text-slate-600 dark:text-slate-300">
+                                                                            · {source.fieldArea} {locCode === 'uk' ? 'га' : 'ha'}
+                                                                        </span>
+                                                                    )}
+                                                                    {source.irrigationMode && (
+                                                                        <span className="text-slate-500 dark:text-slate-400">
+                                                                            ·{' '}
+                                                                            {source.irrigationMode === 'non-irrigated'
+                                                                                ? locCode === 'uk'
+                                                                                    ? 'Богара'
+                                                                                    : locCode === 'es'
+                                                                                      ? 'Secano'
+                                                                                      : 'Rainfed'
+                                                                                : locCode === 'uk'
+                                                                                  ? 'Зрошення'
+                                                                                  : locCode === 'es'
+                                                                                    ? 'Riego'
+                                                                                    : 'Irrigated'}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums flex flex-wrap gap-x-2.5 gap-y-0.5">
+                                                                <span>pH {source.soil.ph || '—'}</span>
+                                                                <span>{locCode === 'uk' ? 'ЄКО' : 'CEC'} {source.soil.cec || '—'}</span>
+                                                                {source.soil.organicMatter && <span>SOM {source.soil.organicMatter}%</span>}
+                                                                <span>N {source.soil.nitrogenAnalysis || '—'}</span>
+                                                                <span>P {source.soil.phosphorus || '—'}</span>
+                                                                <span>K {source.soil.potassium || '—'}</span>
+                                                                <span>Ca {source.soil.calcium || '—'}</span>
+                                                                <span>Mg {source.soil.magnesium || '—'}</span>
+                                                            </div>
+                                                        </div>
+                                                    </label>
+                                                );
+                                            })
+                                        )}
+                                    </div>
+                                ) : (
+                                    <div className="max-h-60 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/80">
+                                        {filteredImportFields.length === 0 ? (
+                                            <div className="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                                                {locCode === 'uk'
+                                                    ? 'Полів за вашим запитом не знайдено.'
+                                                    : locCode === 'es'
+                                                      ? 'No se encontraron campos.'
+                                                      : 'No matching fields found.'}
+                                            </div>
+                                        ) : (
+                                            filteredImportFields.map((field) => {
+                                                const isSelected =
+                                                    importToolMode === 'pull_single'
+                                                        ? pullSourceFieldId === field.id
+                                                        : avgSelectedFieldIds.includes(field.id);
+                                                return (
+                                                    <label
+                                                        key={field.id}
+                                                        className={`flex items-start gap-3 px-3.5 py-2.5 cursor-pointer transition-colors ${
+                                                            isSelected
+                                                                ? 'bg-emerald-50/75 dark:bg-emerald-950/45'
+                                                                : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                                                        }`}
+                                                    >
+                                                        <input
+                                                            type={importToolMode === 'pull_single' ? 'radio' : 'checkbox'}
+                                                            name="step1-import-field"
+                                                            checked={isSelected}
+                                                            onChange={() => {
+                                                                if (importToolMode === 'pull_single') {
+                                                                    setPullSourceFieldId(field.id);
+                                                                } else {
+                                                                    toggleAvgFieldId(field.id);
+                                                                }
+                                                            }}
+                                                            className="mt-0.5 h-4 w-4 accent-emerald-600 cursor-pointer shrink-0"
+                                                        />
+                                                        <div className="min-w-0 flex-1">
+                                                            <div className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                                                {field.fieldName}
+                                                            </div>
+                                                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums mt-0.5 flex flex-wrap gap-x-2.5 gap-y-0.5">
+                                                                <span>pH {field.ph || '—'}</span>
+                                                                <span>ЄКО {field.cec || '—'}</span>
+                                                                {field.organicMatter && <span>SOM {field.organicMatter}%</span>}
+                                                                <span>N {field.nitrogenAnalysis || '—'}</span>
+                                                                <span>P {field.phosphorus || '—'}</span>
+                                                                <span>K {field.potassium || '—'}</span>
+                                                                <span>Ca {field.calcium || '—'}</span>
+                                                                <span>Mg {field.magnesium || '—'}</span>
+                                                            </div>
+                                                        </div>
+                                                    </label>
+                                                );
+                                            })
+                                        )}
+                                    </div>
+                                )}
+
+                                {/* Preview of what will be copied for Copy Field */}
+                                {importToolMode === 'copy_field' && selectedCopySource && (
+                                    <div className="rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/60 dark:bg-emerald-950/40 p-3 space-y-2">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="text-[11px] font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
+                                                {locCode === 'uk'
+                                                    ? 'Дані, які підтягнуться в конструктор'
+                                                    : locCode === 'es'
+                                                      ? 'Datos que se copiarán al constructor'
+                                                      : 'Data to be copied into constructor'}
+                                            </span>
+                                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                                                <span className="px-2 py-0.5 rounded bg-white/90 dark:bg-slate-900/80 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300">
+                                                    {locCode === 'uk' ? '1. Ґрунт' : locCode === 'es' ? '1. Suelo' : '1. Soil'}
+                                                </span>
+                                                {(selectedCopySource.culture || selectedCopySource.fieldArea || selectedCopySource.plannedYield) && (
+                                                    <span className="px-2 py-0.5 rounded bg-white/90 dark:bg-slate-900/80 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300">
+                                                        {locCode === 'uk' ? '2. Культура і площа' : locCode === 'es' ? '2. Cultivo y área' : '2. Crop & area'}
+                                                    </span>
+                                                )}
+                                                {selectedCopySource.sourceType === 'report' && (
+                                                    <span className="px-2 py-0.5 rounded bg-white/90 dark:bg-slate-900/80 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300">
+                                                        {locCode === 'uk'
+                                                            ? `3. Добрива${selectedCopySource.hasWeeklyPlan ? ' + графік' : ''}`
+                                                            : locCode === 'es'
+                                                              ? `3. Fertilizantes${selectedCopySource.hasWeeklyPlan ? ' + plan' : ''}`
+                                                              : `3. Fertilizers${selectedCopySource.hasWeeklyPlan ? ' + schedule' : ''}`}
+                                                    </span>
+                                                )}
+                                            </div>
                                         </div>
-                                    ) : (
-                                        filteredImportFields.map((field) => {
-                                            const isSelected =
-                                                importToolMode === 'pull_single'
-                                                    ? pullSourceFieldId === field.id
-                                                    : avgSelectedFieldIds.includes(field.id);
-                                            return (
-                                                <label
-                                                    key={field.id}
-                                                    className={`flex items-start gap-3 px-3.5 py-2.5 cursor-pointer transition-colors ${
-                                                        isSelected
-                                                            ? 'bg-emerald-50/75 dark:bg-emerald-950/45'
-                                                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                                                    }`}
-                                                >
-                                                    <input
-                                                        type={importToolMode === 'pull_single' ? 'radio' : 'checkbox'}
-                                                        name="step1-import-field"
-                                                        checked={isSelected}
-                                                        onChange={() => {
-                                                            if (importToolMode === 'pull_single') {
-                                                                setPullSourceFieldId(field.id);
-                                                            } else {
-                                                                toggleAvgFieldId(field.id);
-                                                            }
-                                                        }}
-                                                        className="mt-0.5 h-4 w-4 accent-emerald-600 cursor-pointer shrink-0"
-                                                    />
-                                                    <div className="min-w-0 flex-1">
-                                                        <div className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
-                                                            {field.fieldName}
-                                                        </div>
-                                                        <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums mt-0.5 flex flex-wrap gap-x-2.5 gap-y-0.5">
-                                                            <span>pH {field.ph || '—'}</span>
-                                                            <span>ЄКО {field.cec || '—'}</span>
-                                                            {field.organicMatter && <span>SOM {field.organicMatter}%</span>}
-                                                            <span>N {field.nitrogenAnalysis || '—'}</span>
-                                                            <span>P {field.phosphorus || '—'}</span>
-                                                            <span>K {field.potassium || '—'}</span>
-                                                            <span>Ca {field.calcium || '—'}</span>
-                                                            <span>Mg {field.magnesium || '—'}</span>
-                                                        </div>
-                                                    </div>
-                                                </label>
-                                            );
-                                        })
-                                    )}
-                                </div>
+                                        {selectedCopySource.sourceType === 'report' && (
+                                            <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                                                {locCode === 'uk'
+                                                    ? 'Усі підібрані добрива та норми (основне, стартове, фертигація/підживлення) збережуться в новій копії — вихідне поле залишиться без змін.'
+                                                    : locCode === 'es'
+                                                      ? 'Todos los fertilizantes y dosis (base, arranque, fertirrigación) se copiarán sin modificar el campo original.'
+                                                      : 'All selected fertilizers and rates (basic, starter, fertigation/topdressing) will be copied while keeping the original field untouched.'}
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
 
                                 {/* Live Average Preview when 2+ fields selected */}
                                 {importToolMode === 'average' && avgSelectedFields.length >= 2 && (
@@ -1452,11 +1898,17 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                                             htmlFor="step1-new-field-target-name"
                                             className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
                                         >
-                                            {locCode === 'uk'
-                                                ? 'Назва нового поля (можна змінити)'
-                                                : locCode === 'es'
-                                                  ? 'Nombre del nuevo campo (editable)'
-                                                  : 'New field name (editable)'}
+                                            {importToolMode === 'copy_field'
+                                                ? locCode === 'uk'
+                                                    ? 'Назва скопійованого поля (можна змінити)'
+                                                    : locCode === 'es'
+                                                      ? 'Nombre del campo copiado (editable)'
+                                                      : 'Copied field name (editable)'
+                                                : locCode === 'uk'
+                                                  ? 'Назва нового поля (можна змінити)'
+                                                  : locCode === 'es'
+                                                    ? 'Nombre del nuevo campo (editable)'
+                                                    : 'New field name (editable)'}
                                         </label>
                                         <input
                                             id="step1-new-field-target-name"
@@ -1467,20 +1919,37 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                                                 setHasCustomNewFieldName(true);
                                             }}
                                             placeholder={
-                                                importToolMode === 'pull_single'
+                                                importToolMode === 'copy_field'
                                                     ? locCode === 'uk'
-                                                        ? 'Напр.: Аврамиха (капуста 2027)'
-                                                        : 'e.g. North Field 2027'
-                                                    : locCode === 'uk'
-                                                      ? 'Напр.: 1 гонка (середнє)'
-                                                      : 'e.g. Field 1 (average)'
+                                                        ? 'Напр.: Аврамиха (копія)'
+                                                        : 'e.g. North Field (copy)'
+                                                    : importToolMode === 'pull_single'
+                                                      ? locCode === 'uk'
+                                                          ? 'Напр.: Аврамиха (капуста 2027)'
+                                                          : 'e.g. North Field 2027'
+                                                      : locCode === 'uk'
+                                                        ? 'Напр.: 1 гонка (середнє)'
+                                                        : 'e.g. Field 1 (average)'
                                             }
                                             maxLength={120}
                                             className="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 dark:bg-slate-800/70 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                                         />
                                     </div>
 
-                                    {importToolMode === 'pull_single' ? (
+                                    {importToolMode === 'copy_field' ? (
+                                        <button
+                                            type="button"
+                                            onClick={handleApplyCopyField}
+                                            disabled={!selectedCopySource}
+                                            className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                        >
+                                            {locCode === 'uk'
+                                                ? 'Копіювати в конструктор'
+                                                : locCode === 'es'
+                                                  ? 'Copiar al constructor'
+                                                  : 'Copy into constructor'}
+                                        </button>
+                                    ) : importToolMode === 'pull_single' ? (
                                         <button
                                             type="button"
                                             onClick={handleApplyPulledAnalysisForNewField}

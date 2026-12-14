@@ -14,7 +14,11 @@ import type {
     IrrigationMode,
 } from './types';
 import { Stepper } from './components/Stepper';
-import { Step1SoilAnalysis, type SaveFieldSoilPayload } from './components/Step1SoilAnalysis';
+import {
+    Step1SoilAnalysis,
+    type CopyFieldToConstructorPayload,
+    type SaveFieldSoilPayload,
+} from './components/Step1SoilAnalysis';
 import { Step2CropYield } from './components/Step2CropYield';
 import { Step4Results } from './components/Step4Results';
 import { LiveNutrientTrackerBar } from './components/LiveNutrientTrackerBar';
@@ -369,6 +373,7 @@ function App() {
     const suppressNextAutoSaveRef = useRef<boolean>(false);
     const syncManualSavedOnLoadRef = useRef<boolean>(false);
     const pendingSaveFnRef = useRef<(() => void) | null>(null);
+    const copiedPlanCultureRef = useRef<string | null>(null);
 
     const currentFormData = analyses[activeAnalysisIndex] || { ...INITIAL_FORM_DATA };
     const loc = language === 'uk' ? 'uk' : language === 'es' ? 'es' : 'en';
@@ -792,6 +797,7 @@ function App() {
             baseSatCa: passport.baseSatCa || '',
             baseSatMg: passport.baseSatMg || '',
         };
+        copiedPlanCultureRef.current = null;
         setEditingReportId(null);
         setAnalysisMode('single');
         setActiveAnalysisIndex(0);
@@ -809,6 +815,280 @@ function App() {
                 : `Loaded field passport "${passport.fieldName}"`,
             'success'
         );
+    };
+
+    const cloneReportSelections = (report: SavedReport): FertilizerSelections => {
+        const deepClone = <T,>(val: T): T => JSON.parse(JSON.stringify(val));
+        const restoredSpring: SpringFertilizer = report.springFertilizer
+            ? deepClone(report.springFertilizer)
+            : createInitialSpringFertilizer();
+        const restoredN = report.manualMode
+            ? (report.nitrogenFertilizer ?? '')
+            : (report.nitrogenFertilizer || 'ammonium-nitrate');
+        const restoredK = report.manualMode
+            ? (report.potassiumFertilizer ?? '')
+            : (report.potassiumFertilizer || 'potassium-sulfate');
+        const restoredBasic: BasicFertilizerSelections = report.basicFertilizers
+            ? deepClone(report.basicFertilizers)
+            : {};
+        const restoredAmendment = report.selectedAmendment || '';
+        const restoredComplex: ComplexFertilizer = report.complexFertilizer
+            ? deepClone(report.complexFertilizer)
+            : createInitialComplexFertilizer();
+        const restoredSpringRate = report.springFertilizerRate ?? null;
+
+        let restoredFertRates: FertigationManualRates = report.fertigationRates
+            ? deepClone(report.fertigationRates)
+            : {};
+
+        if (!report.manualMode && !report.fertigationRates && report.calculationType !== 'basic') {
+            const isRainfed = isNonIrrigatedTopdressingCrop(report.formData.culture);
+            if (isRainfed) {
+                const np = calculateNonIrrigatedNitrogenPlan(restoredN);
+                restoredFertRates = {
+                    nitrogen: Math.round(np.physicalRateKgPerHa * 10) / 10,
+                    manualOverrides: { nitrogen: true },
+                };
+            } else {
+                const cKey = findScheduleKeyForCulture(report.formData.culture);
+                const baseParams =
+                    getEffectiveCultureParams(report.formData.culture, ratioSettings) ||
+                    getEffectiveBaseCultureParams(report.formData.culture);
+                const effParams =
+                    baseParams && report.fertigationRatios
+                        ? { ...baseParams, ...report.fertigationRatios }
+                        : baseParams;
+                if (effParams) {
+                    let effNeeds = report.results.fertigation;
+                    if (report.calculationType === 'full') {
+                        const basicSup = calculateBasicSuppliedNutrients({
+                            basicNeeds: report.results.basic,
+                            formData: report.formData,
+                            selectedAmendment: restoredAmendment,
+                            complexFertilizer: restoredComplex,
+                            basicFertilizers: restoredBasic,
+                        });
+                        const dynamicAdjusted = getAdjustedFertigationNeedsForFullMode(
+                            report.results.fertigation,
+                            report.results.basic,
+                            getEffectiveSoilUtilization(ratioSettings),
+                            basicSup,
+                            report.formData.soilType
+                        );
+                        const basicSurp = calculateBasicSurplus(report.results.basic, basicSup);
+                        effNeeds = subtractBasicSuppliedFromFertigationNeeds(dynamicAdjusted, basicSurp);
+                    }
+                    const carryover =
+                        report.calculationType === 'full'
+                            ? calculateBasicCarryoverToStarter({
+                                  basicNeeds: report.results.basic,
+                                  formData: report.formData,
+                                  selectedAmendment: restoredAmendment,
+                                  complexFertilizer: restoredComplex,
+                                  basicFertilizers: restoredBasic,
+                              })
+                            : undefined;
+                    const legacyPlan = calculateFertigationPlan({
+                        initialNeeds: effNeeds,
+                        cultureKey: cKey,
+                        cultureParams: effParams,
+                        springFertilizer: restoredSpring,
+                        nitrogenFertilizer: restoredN,
+                        potassiumFertilizer: restoredK,
+                        manualRate: restoredSpringRate,
+                        basicCarryover: carryover,
+                    });
+                    restoredFertRates = {
+                        nitrogen:
+                            legacyPlan.totals.nitrogen > 0.05
+                                ? Math.round(legacyPlan.totals.nitrogen * 10) / 10
+                                : null,
+                        phosphorus:
+                            legacyPlan.totals.phosphorus > 0.05
+                                ? Math.round(legacyPlan.totals.phosphorus * 10) / 10
+                                : null,
+                        potassium:
+                            legacyPlan.totals.potassium > 0.05
+                                ? Math.round(legacyPlan.totals.potassium * 10) / 10
+                                : null,
+                        calcium:
+                            legacyPlan.totals.calcium > 0.05
+                                ? Math.round(legacyPlan.totals.calcium * 10) / 10
+                                : null,
+                        magnesium:
+                            legacyPlan.totals.magnesium > 0.05
+                                ? Math.round(legacyPlan.totals.magnesium * 10) / 10
+                                : null,
+                        manualOverrides: {
+                            nitrogen: true,
+                            phosphorus: true,
+                            potassium: true,
+                            calcium: true,
+                            magnesium: true,
+                        },
+                    };
+                }
+            }
+        }
+
+        return {
+            springFertilizer: restoredSpring,
+            nitrogenFertilizer: restoredN,
+            potassiumFertilizer: restoredK,
+            basicFertilizers: restoredBasic,
+            selectedAmendment: restoredAmendment,
+            complexFertilizer: restoredComplex,
+            springFertilizerRate: restoredSpringRate,
+            fertigationRates: restoredFertRates,
+        };
+    };
+
+    const handleCopyFieldToConstructor = (payload: CopyFieldToConstructorPayload) => {
+        if (autoSaveTimerRef.current !== null) {
+            window.clearTimeout(autoSaveTimerRef.current);
+            autoSaveTimerRef.current = null;
+        }
+        pendingSaveFnRef.current = null;
+        suppressNextAutoSaveRef.current = true;
+        syncManualSavedOnLoadRef.current = false;
+        setAutoSaveStatus('idle');
+        setLastSavedTime(null);
+        setManualSavedSig(null);
+        setEditingReportId(null);
+
+        if (payload.sourceType === 'report' && payload.report) {
+            const sourceReport = payload.report;
+            const clonedFormData: FormData = {
+                ...INITIAL_FORM_DATA,
+                ...sourceReport.formData,
+                fieldName: payload.targetFieldName,
+            };
+            const clonedSelections = cloneReportSelections(sourceReport);
+            const clonedResults: CalculationResults | null =
+                calculateNutrientNeeds(clonedFormData, ratioSettings) ||
+                (sourceReport.results ? JSON.parse(JSON.stringify(sourceReport.results)) : null);
+
+            if (analysisMode === 'group') {
+                setAnalyses(prev => {
+                    const next = [...prev];
+                    next[activeAnalysisIndex] = clonedFormData;
+                    return next;
+                });
+                setGroupResults(prev => {
+                    const next = [...prev];
+                    next[activeAnalysisIndex] = clonedResults;
+                    return next;
+                });
+                setGroupFertilizerSelections(prev => {
+                    const next = [...prev];
+                    next[activeAnalysisIndex] = clonedSelections;
+                    return next;
+                });
+            } else {
+                copiedPlanCultureRef.current = clonedFormData.culture || '';
+                setAnalyses([clonedFormData]);
+                setActiveAnalysisIndex(0);
+                setResults(clonedResults);
+                setGroupResults([]);
+                setCalculationType(sourceReport.calculationType || 'full');
+                setSpringFertilizer(clonedSelections.springFertilizer);
+                setNitrogenFertilizer(clonedSelections.nitrogenFertilizer);
+                setPotassiumFertilizer(clonedSelections.potassiumFertilizer);
+                setBasicFertilizers(clonedSelections.basicFertilizers);
+                setSelectedAmendment(clonedSelections.selectedAmendment);
+                setComplexFertilizer(clonedSelections.complexFertilizer);
+                setSpringFertilizerRate(clonedSelections.springFertilizerRate);
+                setFertigationRates(clonedSelections.fertigationRates);
+            }
+
+            showToast(
+                language === 'uk'
+                    ? `Скопійовано всі дані поля «${sourceReport.formData.fieldName || payload.targetFieldName}» у конструктор`
+                    : language === 'es'
+                      ? `Todos los datos de "${sourceReport.formData.fieldName || payload.targetFieldName}" copiados al constructor`
+                      : `Copied all data from "${sourceReport.formData.fieldName || payload.targetFieldName}" into constructor`,
+                'success'
+            );
+            return;
+        }
+
+        if (payload.passport) {
+            const passport = payload.passport;
+            const clonedFormData: FormData = {
+                ...INITIAL_FORM_DATA,
+                irrigationMode: currentFormData.irrigationMode || defaultIrrigationMode,
+                autoCalcMode: currentFormData.autoCalcMode || 'optimum',
+                fieldName: payload.targetFieldName,
+                fieldArea: passport.fieldArea?.trim() || '1',
+                culture: passport.currentCulture?.trim() || '',
+                hybridName: passport.hybridName?.trim() || '',
+                sowingDate: passport.sowingDate?.trim() || '',
+                soilType: passport.soilType || INITIAL_FORM_DATA.soilType,
+                organicMatter: passport.organicMatter ?? '',
+                weatherLocation: passport.weatherLocation?.trim() || '',
+                weatherLat: passport.weatherLat?.trim() || '',
+                weatherLon: passport.weatherLon?.trim() || '',
+                nitrogenAnalysis: passport.nitrogenAnalysis,
+                phosphorus: passport.phosphorus,
+                potassium: passport.potassium,
+                calcium: passport.calcium,
+                magnesium: passport.magnesium,
+                ph: passport.ph,
+                cec: passport.cec,
+                boron: passport.boron || '',
+                zinc: passport.zinc || '',
+                manganese: passport.manganese || '',
+                copper: passport.copper || '',
+                iron: passport.iron || '',
+                sulfur: passport.sulfur || '',
+                molybdenum: passport.molybdenum || '',
+                baseSatK: passport.baseSatK || '',
+                baseSatCa: passport.baseSatCa || '',
+                baseSatMg: passport.baseSatMg || '',
+            };
+
+            copiedPlanCultureRef.current = null;
+            if (analysisMode === 'group') {
+                setAnalyses(prev => {
+                    const next = [...prev];
+                    next[activeAnalysisIndex] = clonedFormData;
+                    return next;
+                });
+                setGroupResults(prev => {
+                    const next = [...prev];
+                    next[activeAnalysisIndex] = null;
+                    return next;
+                });
+                setGroupFertilizerSelections(prev => {
+                    const next = [...prev];
+                    next[activeAnalysisIndex] = createInitialSelections();
+                    return next;
+                });
+            } else {
+                setAnalyses([clonedFormData]);
+                setActiveAnalysisIndex(0);
+                setResults(null);
+                setGroupResults([]);
+                setCalculationType('full');
+                setSpringFertilizer(createInitialSpringFertilizer());
+                setNitrogenFertilizer('ammonium-nitrate');
+                setPotassiumFertilizer('');
+                setBasicFertilizers({});
+                setSelectedAmendment('');
+                setComplexFertilizer(createInitialComplexFertilizer());
+                setSpringFertilizerRate(null);
+                setFertigationRates({});
+            }
+
+            showToast(
+                language === 'uk'
+                    ? `Скопійовано паспорт поля «${passport.fieldName}» у конструктор`
+                    : language === 'es'
+                      ? `Pasaporte del campo "${passport.fieldName}" copiado al constructor`
+                      : `Copied field passport "${passport.fieldName}" into constructor`,
+                'success'
+            );
+        }
     };
 
     const handleNext = () => {
@@ -833,6 +1113,10 @@ function App() {
     const handleCalculate = () => {
         persistFieldPassportSilently(currentFormData);
         const computedResults = calculateNutrientNeeds(currentFormData, ratioSettings);
+        const preserveCopiedPlan =
+            copiedPlanCultureRef.current !== null &&
+            copiedPlanCultureRef.current === (currentFormData.culture || '');
+
         if (!editingReportId) {
             suppressNextAutoSaveRef.current = true;
             syncManualSavedOnLoadRef.current = false;
@@ -840,23 +1124,26 @@ function App() {
             setLastSavedTime(null);
             setManualSavedSig(null);
 
-            if (computedResults) {
-                const optimized = optimizeNutritionSystem({
-                    formData: currentFormData,
-                    results: computedResults,
-                    calculationType: 'full',
-                    ratioSettings,
-                    farmId: activeFarmId,
-                    autoCalcMode: currentFormData.autoCalcMode || 'optimum',
-                });
-                setSelectedAmendment(optimized.selectedAmendment);
-                setComplexFertilizer(optimized.complexFertilizer);
-                setBasicFertilizers(optimized.basicFertilizers);
-                setSpringFertilizer(optimized.springFertilizer);
-                setSpringFertilizerRate(optimized.springFertilizerRate);
-                setNitrogenFertilizer(optimized.nitrogenFertilizer);
-                setPotassiumFertilizer(optimized.potassiumFertilizer);
-                setFertigationRates(optimized.fertigationRates);
+            if (!preserveCopiedPlan) {
+                copiedPlanCultureRef.current = null;
+                if (computedResults) {
+                    const optimized = optimizeNutritionSystem({
+                        formData: currentFormData,
+                        results: computedResults,
+                        calculationType: 'full',
+                        ratioSettings,
+                        farmId: activeFarmId,
+                        autoCalcMode: currentFormData.autoCalcMode || 'optimum',
+                    });
+                    setSelectedAmendment(optimized.selectedAmendment);
+                    setComplexFertilizer(optimized.complexFertilizer);
+                    setBasicFertilizers(optimized.basicFertilizers);
+                    setSpringFertilizer(optimized.springFertilizer);
+                    setSpringFertilizerRate(optimized.springFertilizerRate);
+                    setNitrogenFertilizer(optimized.nitrogenFertilizer);
+                    setPotassiumFertilizer(optimized.potassiumFertilizer);
+                    setFertigationRates(optimized.fertigationRates);
+                }
             }
         }
         setResults(computedResults);
@@ -936,6 +1223,7 @@ function App() {
             autoSaveTimerRef.current = null;
         }
         pendingSaveFnRef.current = null;
+        copiedPlanCultureRef.current = null;
         lastAutoSavedSigRef.current = '';
         suppressNextAutoSaveRef.current = true;
         syncManualSavedOnLoadRef.current = false;
@@ -1468,6 +1756,7 @@ function App() {
             autoSaveTimerRef.current = null;
         }
         pendingSaveFnRef.current = null;
+        copiedPlanCultureRef.current = null;
         suppressNextAutoSaveRef.current = true;
         syncManualSavedOnLoadRef.current = true;
         setAutoSaveStatus('idle');
@@ -1482,93 +1771,16 @@ function App() {
         setActiveAnalysisIndex(0);
         setResults(report.results);
         setCalculationType('full');
-        const restoredSpring = report.springFertilizer || createInitialSpringFertilizer();
-        const restoredN = report.manualMode ? (report.nitrogenFertilizer ?? '') : (report.nitrogenFertilizer || 'ammonium-nitrate');
-        const restoredK = report.manualMode ? (report.potassiumFertilizer ?? '') : (report.potassiumFertilizer || 'potassium-sulfate');
-        const restoredBasic = report.basicFertilizers || {};
-        const restoredAmendment = report.selectedAmendment || '';
-        const restoredComplex = report.complexFertilizer || createInitialComplexFertilizer();
-        const restoredSpringRate = report.springFertilizerRate ?? null;
 
-        // Hydrate legacy (pre-manual-mode) reports so editing preserves their saved fertigation totals
-        let restoredFertRates: FertigationManualRates = report.fertigationRates || {};
-        if (!report.manualMode && !report.fertigationRates && report.calculationType !== 'basic') {
-            const isRainfed = isNonIrrigatedTopdressingCrop(report.formData.culture);
-            if (isRainfed) {
-                const np = calculateNonIrrigatedNitrogenPlan(restoredN);
-                restoredFertRates = {
-                    nitrogen: Math.round(np.physicalRateKgPerHa * 10) / 10,
-                    manualOverrides: { nitrogen: true },
-                };
-            } else {
-                const cKey = findScheduleKeyForCulture(report.formData.culture);
-                const baseParams = getEffectiveCultureParams(report.formData.culture, ratioSettings) || getEffectiveBaseCultureParams(report.formData.culture);
-                const effParams = baseParams && report.fertigationRatios ? { ...baseParams, ...report.fertigationRatios } : baseParams;
-                if (effParams) {
-                    let effNeeds = report.results.fertigation;
-                    if (report.calculationType === 'full') {
-                        const basicSup = calculateBasicSuppliedNutrients({
-                            basicNeeds: report.results.basic,
-                            formData: report.formData,
-                            selectedAmendment: restoredAmendment,
-                            complexFertilizer: restoredComplex,
-                            basicFertilizers: restoredBasic,
-                        });
-                        const dynamicAdjusted = getAdjustedFertigationNeedsForFullMode(
-                            report.results.fertigation,
-                            report.results.basic,
-                            getEffectiveSoilUtilization(ratioSettings),
-                            basicSup,
-                            report.formData.soilType
-                        );
-                        const basicSurp = calculateBasicSurplus(report.results.basic, basicSup);
-                        effNeeds = subtractBasicSuppliedFromFertigationNeeds(dynamicAdjusted, basicSurp);
-                    }
-                    const carryover = report.calculationType === 'full'
-                        ? calculateBasicCarryoverToStarter({
-                            basicNeeds: report.results.basic,
-                            formData: report.formData,
-                            selectedAmendment: restoredAmendment,
-                            complexFertilizer: restoredComplex,
-                            basicFertilizers: restoredBasic,
-                        })
-                        : undefined;
-                    const legacyPlan = calculateFertigationPlan({
-                        initialNeeds: effNeeds,
-                        cultureKey: cKey,
-                        cultureParams: effParams,
-                        springFertilizer: restoredSpring,
-                        nitrogenFertilizer: restoredN,
-                        potassiumFertilizer: restoredK,
-                        manualRate: restoredSpringRate,
-                        basicCarryover: carryover,
-                    });
-                    restoredFertRates = {
-                        nitrogen: legacyPlan.totals.nitrogen > 0.05 ? Math.round(legacyPlan.totals.nitrogen * 10) / 10 : null,
-                        phosphorus: legacyPlan.totals.phosphorus > 0.05 ? Math.round(legacyPlan.totals.phosphorus * 10) / 10 : null,
-                        potassium: legacyPlan.totals.potassium > 0.05 ? Math.round(legacyPlan.totals.potassium * 10) / 10 : null,
-                        calcium: legacyPlan.totals.calcium > 0.05 ? Math.round(legacyPlan.totals.calcium * 10) / 10 : null,
-                        magnesium: legacyPlan.totals.magnesium > 0.05 ? Math.round(legacyPlan.totals.magnesium * 10) / 10 : null,
-                        manualOverrides: {
-                            nitrogen: true,
-                            phosphorus: true,
-                            potassium: true,
-                            calcium: true,
-                            magnesium: true,
-                        },
-                    };
-                }
-            }
-        }
-
-        setSpringFertilizer(restoredSpring);
-        setNitrogenFertilizer(restoredN);
-        setPotassiumFertilizer(restoredK);
-        setBasicFertilizers(restoredBasic);
-        setSelectedAmendment(restoredAmendment);
-        setComplexFertilizer(restoredComplex);
-        setSpringFertilizerRate(restoredSpringRate);
-        setFertigationRates(restoredFertRates);
+        const restored = cloneReportSelections(report);
+        setSpringFertilizer(restored.springFertilizer);
+        setNitrogenFertilizer(restored.nitrogenFertilizer);
+        setPotassiumFertilizer(restored.potassiumFertilizer);
+        setBasicFertilizers(restored.basicFertilizers);
+        setSelectedAmendment(restored.selectedAmendment);
+        setComplexFertilizer(restored.complexFertilizer);
+        setSpringFertilizerRate(restored.springFertilizerRate);
+        setFertigationRates(restored.fertigationRates);
         setCurrentStep(3);
         setSelectedReport(null);
         pushHistory({ mainView: 'calculator', analysisMode: 'single', calculatorStep: 3, selectedReportId: null });
@@ -2875,6 +3087,8 @@ function App() {
                                 <Step1SoilAnalysis
                                     key={activeFarm.id}
                                     farmId={activeFarm.id}
+                                    savedReports={reports}
+                                    onCopyFieldToConstructor={handleCopyFieldToConstructor}
                                     onNext={handleNext}
                                     data={currentFormData}
                                     onDataChange={updateCurrentAnalysis}
