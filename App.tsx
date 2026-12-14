@@ -2805,7 +2805,11 @@ function App() {
                                 ))}
                                 <button
                                     type="button"
-                                    onClick={() => setAnalyses([...analyses, { ...INITIAL_FORM_DATA, irrigationMode: currentFormData.irrigationMode || defaultIrrigationMode }])}
+                                    onClick={() => {
+                                        const nextIndex = analyses.length;
+                                        setAnalyses([...analyses, { ...INITIAL_FORM_DATA, irrigationMode: currentFormData.irrigationMode || defaultIrrigationMode }]);
+                                        setActiveAnalysisIndex(nextIndex);
+                                    }}
                                     className="text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 font-bold px-4 py-2 rounded-lg border border-dashed border-emerald-300 dark:border-emerald-700/80"
                                 >
                                     +

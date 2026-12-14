@@ -134,6 +134,173 @@ function areSoilValuesEqual(a: SoilValues, b: SoilValues): boolean {
     return SOIL_KEYS.every((key) => String(a[key] ?? '').trim() === String(b[key] ?? '').trim());
 }
 
+const NUMERIC_SOIL_KEYS_FOR_AVG: NumericSoilKey[] = [
+    'organicMatter',
+    'nitrogenAnalysis',
+    'phosphorus',
+    'potassium',
+    'calcium',
+    'magnesium',
+    'ph',
+    'cec',
+    'boron',
+    'zinc',
+    'manganese',
+    'copper',
+    'iron',
+    'sulfur',
+    'molybdenum',
+    'baseSatK',
+    'baseSatCa',
+    'baseSatMg',
+];
+
+const AVG_DECIMALS_BY_KEY: Record<NumericSoilKey, number> = {
+    ph: 2,
+    cec: 1,
+    organicMatter: 1,
+    nitrogenAnalysis: 1,
+    phosphorus: 1,
+    potassium: 1,
+    calcium: 0,
+    magnesium: 1,
+    baseSatK: 1,
+    baseSatCa: 1,
+    baseSatMg: 1,
+    boron: 2,
+    zinc: 2,
+    manganese: 2,
+    copper: 2,
+    iron: 2,
+    sulfur: 2,
+    molybdenum: 2,
+};
+
+function parseAnyNumericValue(raw: string | undefined): number | null {
+    if (raw === undefined || raw === null) return null;
+    const cleaned = String(raw).trim().replace(/\s+/g, '').replace(',', '.');
+    if (!cleaned) return null;
+    const num = Number(cleaned);
+    return Number.isFinite(num) ? num : null;
+}
+
+function formatAveragedNumber(val: number, decimals: number): string {
+    if (decimals === 0) return String(Math.round(val));
+    return String(Number(val.toFixed(decimals)));
+}
+
+function computeAveragedSoilValues(
+    fields: SavedSoilAnalysis[],
+    fallbackSoilType?: string
+): { values: SoilValues; microCount: number; baseSatCount: number } {
+    const result: SoilValues = {
+        soilType: '',
+        organicMatter: '',
+        nitrogenAnalysis: '',
+        phosphorus: '',
+        potassium: '',
+        calcium: '',
+        magnesium: '',
+        ph: '',
+        cec: '',
+        boron: '',
+        zinc: '',
+        manganese: '',
+        copper: '',
+        iron: '',
+        sulfur: '',
+        molybdenum: '',
+        baseSatK: '',
+        baseSatCa: '',
+        baseSatMg: '',
+    };
+
+    if (fields.length === 0) {
+        return { values: result, microCount: 0, baseSatCount: 0 };
+    }
+
+    // Pick most common valid soilType across selected fields
+    const soilTypeCounts = new Map<string, number>();
+    fields.forEach((f) => {
+        if (isValidSoilTypeId(f.soilType)) {
+            soilTypeCounts.set(f.soilType, (soilTypeCounts.get(f.soilType) || 0) + 1);
+        }
+    });
+    let bestSoilType = isValidSoilTypeId(fallbackSoilType)
+        ? fallbackSoilType
+        : DEFAULT_SOIL_VALUES.soilType;
+    let bestCount = 0;
+    soilTypeCounts.forEach((count, st) => {
+        if (count > bestCount) {
+            bestCount = count;
+            bestSoilType = st;
+        }
+    });
+    result.soilType = bestSoilType;
+
+    NUMERIC_SOIL_KEYS_FOR_AVG.forEach((key) => {
+        const nums: number[] = [];
+        fields.forEach((f) => {
+            const parsed = parseAnyNumericValue(f[key]);
+            if (parsed !== null) nums.push(parsed);
+        });
+        if (nums.length > 0) {
+            const avg = nums.reduce((sum, n) => sum + n, 0) / nums.length;
+            result[key] = formatAveragedNumber(avg, AVG_DECIMALS_BY_KEY[key]);
+        }
+    });
+
+    const microKeys: NumericSoilKey[] = ['boron', 'zinc', 'manganese', 'copper', 'iron', 'sulfur', 'molybdenum'];
+    const baseSatKeys: NumericSoilKey[] = ['baseSatK', 'baseSatCa', 'baseSatMg'];
+    const microCount = microKeys.filter((k) => result[k] !== '').length;
+    const baseSatCount = baseSatKeys.filter((k) => result[k] !== '').length;
+
+    return { values: result, microCount, baseSatCount };
+}
+
+function suggestAveragedFieldName(
+    fields: SavedSoilAnalysis[],
+    loc: 'uk' | 'en' | 'es'
+): string {
+    if (fields.length < 2) return '';
+    const tokenLists = fields.map((f) =>
+        f.fieldName
+            .trim()
+            .split(/\s+/)
+            .filter(Boolean)
+    );
+    const minLen = Math.min(...tokenLists.map((t) => t.length));
+    const commonTokens: string[] = [];
+    for (let i = 0; i < minLen; i++) {
+        const ref = tokenLists[0][i];
+        const refLower = ref.toLowerCase();
+        if (tokenLists.every((t) => t[i].toLowerCase() === refLower)) {
+            commonTokens.push(ref);
+        } else {
+            break;
+        }
+    }
+    const prefix = commonTokens
+        .join(' ')
+        .replace(/[-–—:,(\s]+$/, '')
+        .trim();
+    const n = fields.length;
+    if (prefix.length >= 2) {
+        if (loc === 'uk') {
+            const unit = n >= 2 && n <= 4 ? 'проби' : 'проб';
+            return `${prefix} (середнє, ${n} ${unit})`;
+        }
+        if (loc === 'es') return `${prefix} (promedio, ${n} muestras)`;
+        return `${prefix} (avg, ${n} samples)`;
+    }
+    if (loc === 'uk') {
+        const unit = n >= 2 && n <= 4 ? 'поля' : 'полів';
+        return `Середнє (${n} ${unit})`;
+    }
+    if (loc === 'es') return `Promedio (${n} campos)`;
+    return `Average (${n} fields)`;
+}
+
 function readSavedSnapshot(storageKey: string): SavedSoilSnapshot | null {
     try {
         const raw = localStorage.getItem(storageKey);
@@ -208,6 +375,12 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
     const [confirmDeleteFieldId, setConfirmDeleteFieldId] = useState<string | null>(null);
     const [justSaved, setJustSaved] = useState(false);
     const [feedback, setFeedback] = useState<{ type: FeedbackType; message: string } | null>(null);
+    const [importToolMode, setImportToolMode] = useState<'closed' | 'pull_single' | 'average'>('closed');
+    const [importSearch, setImportSearch] = useState('');
+    const [pullSourceFieldId, setPullSourceFieldId] = useState<string>('');
+    const [avgSelectedFieldIds, setAvgSelectedFieldIds] = useState<string[]>([]);
+    const [targetNewFieldName, setTargetNewFieldName] = useState<string>('');
+    const [hasCustomNewFieldName, setHasCustomNewFieldName] = useState<boolean>(false);
 
     const feedbackTimerRef = useRef<number | null>(null);
     const justSavedTimerRef = useRef<number | null>(null);
@@ -362,6 +535,128 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                 : lang === 'es'
                   ? `Campo guardado "${target?.fieldName || ''}" eliminado de la BD`
                   : `Saved field "${target?.fieldName || ''}" removed from DB`
+        );
+    };
+
+    const locCode: 'uk' | 'en' | 'es' = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
+
+    const filteredImportFields = useMemo(() => {
+        const q = importSearch.trim().toLowerCase();
+        if (!q) return savedFields;
+        return savedFields.filter((f) => f.fieldName.toLowerCase().includes(q));
+    }, [savedFields, importSearch]);
+
+    const avgSelectedFields = useMemo(
+        () => savedFields.filter((f) => avgSelectedFieldIds.includes(f.id)),
+        [savedFields, avgSelectedFieldIds]
+    );
+
+    const avgPreview = useMemo(
+        () => computeAveragedSoilValues(avgSelectedFields, data.soilType),
+        [avgSelectedFields, data.soilType]
+    );
+
+    const pullSourceField = useMemo(
+        () => savedFields.find((f) => f.id === pullSourceFieldId) || null,
+        [savedFields, pullSourceFieldId]
+    );
+
+    const openImportTool = (mode: 'pull_single' | 'average') => {
+        if (importToolMode === mode) {
+            setImportToolMode('closed');
+            return;
+        }
+        setImportToolMode(mode);
+        setImportSearch('');
+        setHasCustomNewFieldName(false);
+        const currentTrimmed = (data.fieldName || '').trim();
+        const isExistingDbName = savedFields.some(
+            (f) => f.fieldName.trim().toLowerCase() === currentTrimmed.toLowerCase()
+        );
+        if (mode === 'pull_single') {
+            setTargetNewFieldName(!isExistingDbName ? currentTrimmed : '');
+        } else {
+            if (avgSelectedFields.length >= 2) {
+                setTargetNewFieldName(suggestAveragedFieldName(avgSelectedFields, locCode));
+            } else {
+                setTargetNewFieldName(!isExistingDbName ? currentTrimmed : '');
+            }
+        }
+    };
+
+    const toggleAvgFieldId = (id: string) => {
+        setAvgSelectedFieldIds((prev) => {
+            const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+            if (!hasCustomNewFieldName) {
+                const nextFields = savedFields.filter((f) => next.includes(f.id));
+                if (nextFields.length >= 2) {
+                    setTargetNewFieldName(suggestAveragedFieldName(nextFields, locCode));
+                }
+            }
+            return next;
+        });
+    };
+
+    const handleSelectAllFilteredForAvg = () => {
+        const visibleIds = filteredImportFields.map((f) => f.id);
+        setAvgSelectedFieldIds((prev) => {
+            const merged = Array.from(new Set([...prev, ...visibleIds]));
+            if (!hasCustomNewFieldName) {
+                const nextFields = savedFields.filter((f) => merged.includes(f.id));
+                if (nextFields.length >= 2) {
+                    setTargetNewFieldName(suggestAveragedFieldName(nextFields, locCode));
+                }
+            }
+            return merged;
+        });
+    };
+
+    const handleApplyPulledAnalysisForNewField = () => {
+        if (!pullSourceField) return;
+        const extracted = extractSoilValues(pullSourceField);
+        const currentTrimmed = (data.fieldName || '').trim();
+        const currentMatchesExisting = savedFields.some(
+            (f) => f.fieldName.trim().toLowerCase() === currentTrimmed.toLowerCase()
+        );
+        const desiredName = targetNewFieldName.trim() || (!currentMatchesExisting ? currentTrimmed : '');
+
+        setSelectedFieldId('');
+        onDataChange({
+            fieldName: desiredName,
+            ...extracted,
+            soilType: isValidSoilTypeId(extracted.soilType) ? extracted.soilType : undefined,
+        });
+        setImportToolMode('closed');
+        showFeedback(
+            'loaded',
+            locCode === 'uk'
+                ? `Аналіз ґрунту підтягнуто з «${pullSourceField.fieldName}» для нового поля${desiredName ? ` «${desiredName}»` : ''}`
+                : locCode === 'es'
+                  ? `Análisis copiado de "${pullSourceField.fieldName}" para un nuevo campo${desiredName ? ` "${desiredName}"` : ''}`
+                  : `Soil analysis pulled from "${pullSourceField.fieldName}" for new field${desiredName ? ` "${desiredName}"` : ''}`
+        );
+    };
+
+    const handleApplyAveragedAnalysis = () => {
+        if (avgSelectedFields.length < 2) return;
+        const desiredName =
+            targetNewFieldName.trim() || suggestAveragedFieldName(avgSelectedFields, locCode);
+        const { values } = avgPreview;
+
+        setSelectedFieldId('');
+        onDataChange({
+            fieldName: desiredName,
+            ...values,
+            soilType: isValidSoilTypeId(values.soilType) ? values.soilType : undefined,
+        });
+        setImportToolMode('closed');
+        showFeedback(
+            'loaded',
+            locCode === 'uk'
+                ? `Розраховано середній аналіз з ${avgSelectedFields.length} полів${desiredName ? ` → «${desiredName}»` : ''}`
+                : locCode === 'es'
+                  ? `Promedio calculado de ${avgSelectedFields.length} campos${desiredName ? ` → "${desiredName}"` : ''}`
+                  : `Averaged soil analysis calculated from ${avgSelectedFields.length} fields${desiredName ? ` → "${desiredName}"` : ''}`
         );
     };
 
@@ -890,6 +1185,339 @@ export const Step1SoilAnalysis: React.FC<Step1Props> = ({
                         </p>
                     </div>
                 </div>
+
+                {/* Pull soil analysis for new field OR compute average from multiple fields */}
+                {savedFields.length > 0 && (
+                    <div className="pt-3.5 border-t border-slate-200/80 dark:border-slate-700/70 space-y-3.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => openImportTool('pull_single')}
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                                    importToolMode === 'pull_single'
+                                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-emerald-400 dark:hover:border-emerald-600 hover:text-emerald-700 dark:hover:text-emerald-300'
+                                }`}
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />
+                                </svg>
+                                <span>
+                                    {locCode === 'uk'
+                                        ? 'Витягнути аналіз для нового поля'
+                                        : locCode === 'es'
+                                          ? 'Copiar análisis para nuevo campo'
+                                          : 'Pull analysis for new field'}
+                                </span>
+                            </button>
+
+                            {savedFields.length >= 2 && (
+                                <button
+                                    type="button"
+                                    onClick={() => openImportTool('average')}
+                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                                        importToolMode === 'average'
+                                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-emerald-400 dark:hover:border-emerald-600 hover:text-emerald-700 dark:hover:text-emerald-300'
+                                    }`}
+                                >
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                                    </svg>
+                                    <span>
+                                        {locCode === 'uk'
+                                            ? 'Середнє значення з кількох полів'
+                                            : locCode === 'es'
+                                              ? 'Promedio de varios campos'
+                                              : 'Average from multiple fields'}
+                                    </span>
+                                </button>
+                            )}
+
+                            {importToolMode !== 'closed' && (
+                                <button
+                                    type="button"
+                                    onClick={() => setImportToolMode('closed')}
+                                    className="ml-auto text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 px-2 py-1 rounded cursor-pointer"
+                                >
+                                    {locCode === 'uk' ? 'Згорнути' : locCode === 'es' ? 'Cerrar' : 'Close'}
+                                </button>
+                            )}
+                        </div>
+
+                        {importToolMode !== 'closed' && (
+                            <div className="rounded-xl border border-emerald-200/90 dark:border-emerald-800/70 bg-white dark:bg-slate-900 p-4 space-y-3.5 shadow-sm">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <div>
+                                        <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                                            {importToolMode === 'pull_single'
+                                                ? locCode === 'uk'
+                                                    ? 'Витягнути аналіз із Паспорта поля для нового поля'
+                                                    : locCode === 'es'
+                                                      ? 'Importar análisis desde Pasaporte para un nuevo campo'
+                                                      : 'Pull Soil Analysis from Field Passport for a New Field'
+                                                : locCode === 'uk'
+                                                  ? 'Розрахунок середнього аналізу з кількох полів / проб'
+                                                  : locCode === 'es'
+                                                    ? 'Calcular análisis promedio de varios campos'
+                                                    : 'Calculate Average Soil Analysis from Multiple Fields'}
+                                        </h3>
+                                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                            {importToolMode === 'pull_single'
+                                                ? locCode === 'uk'
+                                                    ? 'Оберіть поле-джерело — показники аналізу скопіюються у форму, а вихідний запис у Паспорті поля залишиться без змін.'
+                                                    : 'Select a source field — soil metrics will copy into the form without modifying the original passport.'
+                                                : locCode === 'uk'
+                                                  ? 'Позначте 2 або більше полів/проб — програма автоматично обчислить середнє арифметичне для всіх макро-, мезо- та мікроелементів.'
+                                                  : 'Check 2 or more fields/samples — the app calculates the arithmetic mean across all macro-, meso-, and micronutrients.'}
+                                        </p>
+                                    </div>
+                                    {importToolMode === 'average' && avgSelectedFieldIds.length > 0 && (
+                                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-300 tabular-nums shrink-0 self-start">
+                                            {locCode === 'uk'
+                                                ? `Обрано: ${avgSelectedFieldIds.length}`
+                                                : locCode === 'es'
+                                                  ? `Seleccionados: ${avgSelectedFieldIds.length}`
+                                                  : `Selected: ${avgSelectedFieldIds.length}`}
+                                        </span>
+                                    )}
+                                </div>
+
+                                {/* Search & bulk helpers */}
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <div className="relative flex-1 min-w-[200px]">
+                                        <input
+                                            type="text"
+                                            value={importSearch}
+                                            onChange={(e) => setImportSearch(e.target.value)}
+                                            placeholder={
+                                                locCode === 'uk'
+                                                    ? 'Пошук поля або проби (напр. 1 гонка, Аврамиха)...'
+                                                    : locCode === 'es'
+                                                      ? 'Buscar campo o muestra...'
+                                                      : 'Search field or sample...'
+                                            }
+                                            className="w-full pl-3 pr-8 py-2 text-xs bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                                        />
+                                        {importSearch && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setImportSearch('')}
+                                                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-xs px-1"
+                                                aria-label="Clear"
+                                            >
+                                                ✕
+                                            </button>
+                                        )}
+                                    </div>
+                                    {importToolMode === 'average' && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={handleSelectAllFilteredForAvg}
+                                                disabled={filteredImportFields.length === 0}
+                                                className="px-2.5 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 hover:border-emerald-300 dark:hover:border-emerald-700 disabled:opacity-40 transition-colors cursor-pointer"
+                                            >
+                                                {locCode === 'uk'
+                                                    ? `Обрати знайдені (${filteredImportFields.length})`
+                                                    : locCode === 'es'
+                                                      ? `Seleccionar (${filteredImportFields.length})`
+                                                      : `Select shown (${filteredImportFields.length})`}
+                                            </button>
+                                            {avgSelectedFieldIds.length > 0 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setAvgSelectedFieldIds([]);
+                                                        if (!hasCustomNewFieldName) setTargetNewFieldName('');
+                                                    }}
+                                                    className="px-2.5 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-800 transition-colors cursor-pointer"
+                                                >
+                                                    {locCode === 'uk' ? 'Очистити' : locCode === 'es' ? 'Limpiar' : 'Clear'}
+                                                </button>
+                                            )}
+                                        </>
+                                    )}
+                                </div>
+
+                                {/* Saved fields list */}
+                                <div className="max-h-60 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/80">
+                                    {filteredImportFields.length === 0 ? (
+                                        <div className="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                                            {locCode === 'uk'
+                                                ? 'Полів за вашим запитом не знайдено.'
+                                                : locCode === 'es'
+                                                  ? 'No se encontraron campos.'
+                                                  : 'No matching fields found.'}
+                                        </div>
+                                    ) : (
+                                        filteredImportFields.map((field) => {
+                                            const isSelected =
+                                                importToolMode === 'pull_single'
+                                                    ? pullSourceFieldId === field.id
+                                                    : avgSelectedFieldIds.includes(field.id);
+                                            return (
+                                                <label
+                                                    key={field.id}
+                                                    className={`flex items-start gap-3 px-3.5 py-2.5 cursor-pointer transition-colors ${
+                                                        isSelected
+                                                            ? 'bg-emerald-50/75 dark:bg-emerald-950/45'
+                                                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                                                    }`}
+                                                >
+                                                    <input
+                                                        type={importToolMode === 'pull_single' ? 'radio' : 'checkbox'}
+                                                        name="step1-import-field"
+                                                        checked={isSelected}
+                                                        onChange={() => {
+                                                            if (importToolMode === 'pull_single') {
+                                                                setPullSourceFieldId(field.id);
+                                                            } else {
+                                                                toggleAvgFieldId(field.id);
+                                                            }
+                                                        }}
+                                                        className="mt-0.5 h-4 w-4 accent-emerald-600 cursor-pointer shrink-0"
+                                                    />
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                                            {field.fieldName}
+                                                        </div>
+                                                        <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums mt-0.5 flex flex-wrap gap-x-2.5 gap-y-0.5">
+                                                            <span>pH {field.ph || '—'}</span>
+                                                            <span>ЄКО {field.cec || '—'}</span>
+                                                            {field.organicMatter && <span>SOM {field.organicMatter}%</span>}
+                                                            <span>N {field.nitrogenAnalysis || '—'}</span>
+                                                            <span>P {field.phosphorus || '—'}</span>
+                                                            <span>K {field.potassium || '—'}</span>
+                                                            <span>Ca {field.calcium || '—'}</span>
+                                                            <span>Mg {field.magnesium || '—'}</span>
+                                                        </div>
+                                                    </div>
+                                                </label>
+                                            );
+                                        })
+                                    )}
+                                </div>
+
+                                {/* Live Average Preview when 2+ fields selected */}
+                                {importToolMode === 'average' && avgSelectedFields.length >= 2 && (
+                                    <div className="rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/60 dark:bg-emerald-950/40 p-3 space-y-2">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="text-[11px] font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
+                                                {locCode === 'uk'
+                                                    ? `Попередній перегляд середнього (${avgSelectedFields.length} полів)`
+                                                    : locCode === 'es'
+                                                      ? `Vista previa del promedio (${avgSelectedFields.length} campos)`
+                                                      : `Calculated Average Preview (${avgSelectedFields.length} fields)`}
+                                            </span>
+                                            {(avgPreview.microCount > 0 || avgPreview.baseSatCount > 0) && (
+                                                <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                                                    {locCode === 'uk'
+                                                        ? `+ усереднено мікроелементів: ${avgPreview.microCount}, насичення: ${avgPreview.baseSatCount}`
+                                                        : `+ averaged micros: ${avgPreview.microCount}, base sat: ${avgPreview.baseSatCount}`}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 text-center font-mono tabular-nums">
+                                            {[
+                                                { label: 'pH', val: avgPreview.values.ph },
+                                                { label: locCode === 'uk' ? 'ЄКО' : 'CEC', val: avgPreview.values.cec },
+                                                { label: 'SOM%', val: avgPreview.values.organicMatter || '—' },
+                                                { label: 'N', val: avgPreview.values.nitrogenAnalysis },
+                                                { label: 'P₂O₅', val: avgPreview.values.phosphorus },
+                                                { label: 'K₂O', val: avgPreview.values.potassium },
+                                                { label: 'CaO', val: avgPreview.values.calcium },
+                                                { label: 'MgO', val: avgPreview.values.magnesium },
+                                            ].map((metric) => (
+                                                <div
+                                                    key={metric.label}
+                                                    className="rounded-md bg-white/90 dark:bg-slate-900/80 border border-emerald-200/70 dark:border-emerald-800/60 px-1.5 py-1.5"
+                                                >
+                                                    <div className="text-[10px] font-sans font-semibold text-slate-500 dark:text-slate-400">
+                                                        {metric.label}
+                                                    </div>
+                                                    <div className="text-xs font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                                                        {metric.val || '—'}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* New Field Name + Apply Action */}
+                                <div className="flex flex-col sm:flex-row sm:items-end gap-3 pt-1">
+                                    <div className="flex-1 space-y-1">
+                                        <label
+                                            htmlFor="step1-new-field-target-name"
+                                            className="block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                                        >
+                                            {locCode === 'uk'
+                                                ? 'Назва нового поля (можна змінити)'
+                                                : locCode === 'es'
+                                                  ? 'Nombre del nuevo campo (editable)'
+                                                  : 'New field name (editable)'}
+                                        </label>
+                                        <input
+                                            id="step1-new-field-target-name"
+                                            type="text"
+                                            value={targetNewFieldName}
+                                            onChange={(e) => {
+                                                setTargetNewFieldName(e.target.value);
+                                                setHasCustomNewFieldName(true);
+                                            }}
+                                            placeholder={
+                                                importToolMode === 'pull_single'
+                                                    ? locCode === 'uk'
+                                                        ? 'Напр.: Аврамиха (капуста 2027)'
+                                                        : 'e.g. North Field 2027'
+                                                    : locCode === 'uk'
+                                                      ? 'Напр.: 1 гонка (середнє)'
+                                                      : 'e.g. Field 1 (average)'
+                                            }
+                                            maxLength={120}
+                                            className="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 dark:bg-slate-800/70 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                                        />
+                                    </div>
+
+                                    {importToolMode === 'pull_single' ? (
+                                        <button
+                                            type="button"
+                                            onClick={handleApplyPulledAnalysisForNewField}
+                                            disabled={!pullSourceField}
+                                            className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                        >
+                                            {locCode === 'uk'
+                                                ? 'Підтягнути аналіз у нове поле'
+                                                : locCode === 'es'
+                                                  ? 'Aplicar al nuevo campo'
+                                                  : 'Pull into new field'}
+                                        </button>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            onClick={handleApplyAveragedAnalysis}
+                                            disabled={avgSelectedFields.length < 2}
+                                            className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                        >
+                                            {avgSelectedFields.length < 2
+                                                ? locCode === 'uk'
+                                                    ? 'Оберіть щонайменше 2 поля'
+                                                    : locCode === 'es'
+                                                      ? 'Seleccione al menos 2 campos'
+                                                      : 'Select at least 2 fields'
+                                                : locCode === 'uk'
+                                                  ? `Застосувати середнє (${avgSelectedFields.length})`
+                                                  : locCode === 'es'
+                                                    ? `Aplicar promedio (${avgSelectedFields.length})`
+                                                    : `Apply average (${avgSelectedFields.length})`}
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
             </div>
 
             {/* Soil Type & Organic Matter (SOM) for N mineralization */}
