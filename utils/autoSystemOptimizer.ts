@@ -1212,6 +1212,7 @@ export function optimizeNutritionSystem({
                     catalogId: cat.id,
                     fertilizerName: cat.name,
                     rateKgPerHa: rateKg,
+                    isManualRate: false,
                     composition: {
                         n: cat.composition.n,
                         p2o5: cat.composition.p2o5,

@@ -180,6 +180,7 @@ export interface TopdressingItem {
     catalogId: string;
     fertilizerName: string;
     rateKgPerHa: number | null;
+    isManualRate?: boolean;
     composition: {
         n: number;
         p2o5: number;

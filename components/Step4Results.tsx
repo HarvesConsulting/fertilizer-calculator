@@ -21,11 +21,15 @@ import {
     calculateStarterFertilizerAutoRate,
     calculateStarterSuppliedNutrients,
     calculateTopdressingSupplied,
+    expandAffectedFertigationKeys,
     getAdjustedFertigationNeedsForFullMode,
     getEffectiveAmendmentSuppliedForForm,
     getEffectiveTopdressingPhysicalKg,
+    getPrimaryTopdressingElement,
     isManualTopdressingMode,
     isNonIrrigatedTopdressingCrop,
+    reconcileTopdressingItems,
+    type NutrientElementKey,
     type SuppliedNutrients,
 } from '../utils/fertigationCalculator';
 import {
@@ -768,6 +772,109 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
         fertigationRates,
         setFertigationRates,
     ]);
+
+    // Keep auto-linked non-irrigated topdressing items synced when Basic or Starter changes
+    useEffect(() => {
+        if (!showFertigation || !isNonIrrigated) return;
+        const items = fertigationRates.topdressingItems;
+        if (!Array.isArray(items) || items.length === 0) return;
+        if (!items.some((item) => item.isManualRate === false)) return;
+
+        const reconciled = reconcileTopdressingItems(items, remainingBeforeFertigation);
+        const changed = reconciled.some((nextItem, idx) => {
+            const currVal = items[idx].rateKgPerHa ?? 0;
+            const nextVal = nextItem.rateKgPerHa ?? 0;
+            return Math.abs(currVal - nextVal) > 0.05;
+        });
+        if (changed) {
+            setFertigationRates((prev) => {
+                const base = prev.topdressingItems;
+                if (!Array.isArray(base) || base.length === 0) return prev;
+                return {
+                    ...prev,
+                    topdressingItems: reconcileTopdressingItems(base, remainingBeforeFertigation),
+                };
+            });
+        }
+    }, [showFertigation, isNonIrrigated, fertigationRates.topdressingItems, remainingBeforeFertigation, setFertigationRates]);
+
+    // Cross-stage automatic interaction handlers:
+    // Changing one fertilizer releases manual locks on downstream interacting fertilizers so they auto-rebalance
+    const releaseStage3ForElements = (affectedElements: NutrientElementKey[]) => {
+        if (!showFertigation || affectedElements.length === 0) return;
+        if (isNonIrrigated) {
+            const affectedSet = new Set<NutrientElementKey>(affectedElements);
+            setFertigationRates((prev) => {
+                const items = prev.topdressingItems;
+                if (!Array.isArray(items) || items.length === 0) return prev;
+                let changed = false;
+                const nextItems = items.map((item) => {
+                    const primary = getPrimaryTopdressingElement(item.composition);
+                    if (primary && affectedSet.has(primary.element) && item.isManualRate !== false) {
+                        changed = true;
+                        return { ...item, isManualRate: false };
+                    }
+                    return item;
+                });
+                return changed ? { ...prev, topdressingItems: nextItems } : prev;
+            });
+            return;
+        }
+
+        const fertKeys = expandAffectedFertigationKeys(affectedElements, potassiumFertilizer);
+        if (fertKeys.length === 0) return;
+        setFertigationRates((prev) => {
+            const currOverrides = prev.manualOverrides;
+            if (!currOverrides) return prev;
+            let changed = false;
+            const nextOverrides = { ...currOverrides };
+            fertKeys.forEach((k) => {
+                if (nextOverrides[k]) {
+                    delete nextOverrides[k];
+                    changed = true;
+                }
+            });
+            if (!changed) return prev;
+            return {
+                ...prev,
+                manualOverrides: Object.keys(nextOverrides).length > 0 ? nextOverrides : undefined,
+            };
+        });
+    };
+
+    const handleBasicInteraction = (affectedElements: NutrientElementKey[]) => {
+        if (affectedElements.length === 0) return;
+        const downstream = new Set<NutrientElementKey>(affectedElements);
+        const starterHasK = springFertilizer.enabled && (parseFloat(springFertilizer.k || '0') || 0) > 0;
+        const shouldUnlockStarter =
+            starterHasK &&
+            affectedElements.includes('K2O') &&
+            (!showFertigation || isNonIrrigated) &&
+            springFertilizer.isManualRate !== false;
+
+        if (shouldUnlockStarter) {
+            setSpringFertilizer((prev) => ({ ...prev, isManualRate: false }));
+        }
+
+        const starterWillAutoSync =
+            starterHasK &&
+            affectedElements.includes('K2O') &&
+            (springFertilizer.isManualRate === false || shouldUnlockStarter);
+
+        if (starterWillAutoSync) {
+            if ((parseFloat(springFertilizer.n || '0') || 0) > 0) downstream.add('N');
+            if ((parseFloat(springFertilizer.p || '0') || 0) > 0) downstream.add('P2O5');
+            if ((parseFloat(springFertilizer.k || '0') || 0) > 0) downstream.add('K2O');
+            if ((parseFloat(springFertilizer.ca || '0') || 0) > 0) downstream.add('CaO');
+            if ((parseFloat(springFertilizer.mg || '0') || 0) > 0) downstream.add('MgO');
+        }
+
+        releaseStage3ForElements(Array.from(downstream));
+    };
+
+    const handleStarterInteraction = (affectedElements: NutrientElementKey[]) => {
+        releaseStage3ForElements(affectedElements);
+    };
 
     // Physical totals per stage
     const basicPhysicalKg = useMemo(() => {
@@ -2351,6 +2458,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                     onAmendmentRateChange={(rate) => onFormDataChange({ amendmentRate: rate })}
                                     complexFertilizer={complexFertilizer}
                                     onComplexFertilizerChange={setComplexFertilizer}
+                                    onBasicInteraction={handleBasicInteraction}
                                     manualMode={true}
                                     lang={lang}
                                 />
@@ -2455,6 +2563,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                 setSpringFertilizerRate={setSpringFertilizerRate}
                                 fertigationRates={fertigationRates}
                                 setFertigationRates={setFertigationRates}
+                                onStarterInteraction={handleStarterInteraction}
                                 manualMode={true}
                                 lang={lang}
                                 onOpenSettings={onOpenSettings}

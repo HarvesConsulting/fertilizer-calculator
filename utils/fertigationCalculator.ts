@@ -785,6 +785,156 @@ export function getEffectiveTopdressingPhysicalKg(
     return items.reduce((sum, item) => sum + Math.max(0, Number(item.rateKgPerHa ?? 0) || 0), 0);
 }
 
+export type NutrientElementKey = 'N' | 'P2O5' | 'K2O' | 'CaO' | 'MgO';
+export type FertigationRateKey = 'nitrogen' | 'phosphorus' | 'potassium' | 'calcium' | 'magnesium';
+
+export const ELEMENT_TO_FERT_KEY: Record<NutrientElementKey, FertigationRateKey> = {
+    N: 'nitrogen',
+    P2O5: 'phosphorus',
+    K2O: 'potassium',
+    CaO: 'calcium',
+    MgO: 'magnesium',
+};
+
+/**
+ * Given a list of nutrient elements whose supply changed in an earlier stage or fertilizer,
+ * returns all fertigation rate keys that interact with them (including secondary-N coupling
+ * from Ca(NO3)2 and KNO3 into nitrogen).
+ */
+export function expandAffectedFertigationKeys(
+    elements: NutrientElementKey[],
+    potassiumFertilizer?: string
+): FertigationRateKey[] {
+    const keys = new Set<FertigationRateKey>();
+    elements.forEach((el) => {
+        const mapped = ELEMENT_TO_FERT_KEY[el];
+        if (mapped) keys.add(mapped);
+    });
+    if (keys.has('calcium')) {
+        keys.add('nitrogen');
+    }
+    if (keys.has('potassium') && potassiumFertilizer === 'potassium-nitrate') {
+        keys.add('nitrogen');
+    }
+    return Array.from(keys);
+}
+
+export function getTopdressingElements(
+    composition: TopdressingItem['composition'] | undefined
+): NutrientElementKey[] {
+    if (!composition) return [];
+    const result: NutrientElementKey[] = [];
+    if ((Number(composition.n) || 0) > 0) result.push('N');
+    if ((Number(composition.p2o5) || 0) > 0) result.push('P2O5');
+    if ((Number(composition.k2o) || 0) > 0) result.push('K2O');
+    if ((Number(composition.cao) || 0) > 0) result.push('CaO');
+    if ((Number(composition.mgo) || 0) > 0) result.push('MgO');
+    return result;
+}
+
+export function getPrimaryTopdressingElement(
+    composition: TopdressingItem['composition'] | undefined
+): { element: NutrientElementKey; pct: number } | null {
+    if (!composition) return null;
+    const allEntries: { element: NutrientElementKey; pct: number }[] = [
+        { element: 'N', pct: Number(composition.n) || 0 },
+        { element: 'P2O5', pct: Number(composition.p2o5) || 0 },
+        { element: 'K2O', pct: Number(composition.k2o) || 0 },
+        { element: 'CaO', pct: Number(composition.cao) || 0 },
+        { element: 'MgO', pct: Number(composition.mgo) || 0 },
+    ];
+    const entries = allEntries.filter((e) => e.pct > 0);
+    if (entries.length === 0) return null;
+    entries.sort((a, b) => b.pct - a.pct);
+    return entries[0];
+}
+
+/**
+ * Automatically recalculates non-edited / interacting topdressing items (non-irrigated mode)
+ * so changes in Basic, Starter, or another topdressing fertilizer (e.g. Ca(NO3)2 supplying side N)
+ * keep the remaining nutrient balance synchronized.
+ */
+export function reconcileTopdressingItems(
+    items: TopdressingItem[],
+    remainingNeeds: SuppliedNutrients,
+    options?: {
+        editedItemId?: string;
+        affectedElements?: NutrientElementKey[];
+    }
+): TopdressingItem[] {
+    if (!Array.isArray(items) || items.length === 0) return items;
+    const editedId = options?.editedItemId;
+    const affectedSet = options?.affectedElements ? new Set(options.affectedElements) : null;
+
+    // Determine which items should be recalculated
+    const autoIndices = new Set<number>();
+    items.forEach((item, idx) => {
+        if (editedId && item.id === editedId) return;
+        const primary = getPrimaryTopdressingElement(item.composition);
+        if (!primary) return;
+        const isAuto = item.isManualRate === false;
+        const isAffected = affectedSet ? affectedSet.has(primary.element) : false;
+        if (isAuto || isAffected) {
+            autoIndices.add(idx);
+        }
+    });
+
+    if (autoIndices.size === 0) return items;
+
+    // Sum nutrients supplied by fixed (non-auto) items first
+    const fixedSupplied: SuppliedNutrients = { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
+    items.forEach((item, idx) => {
+        if (autoIndices.has(idx)) return;
+        const rate = Math.max(0, Number(item.rateKgPerHa ?? 0) || 0);
+        if (rate <= 0) return;
+        const c = item.composition;
+        fixedSupplied.N += rate * ((Number(c.n) || 0) / 100);
+        fixedSupplied.P2O5 += rate * ((Number(c.p2o5) || 0) / 100);
+        fixedSupplied.K2O += rate * ((Number(c.k2o) || 0) / 100);
+        fixedSupplied.CaO += rate * ((Number(c.cao) || 0) / 100);
+        fixedSupplied.MgO += rate * ((Number(c.mgo) || 0) / 100);
+    });
+
+    const runningRem: SuppliedNutrients = {
+        N: Math.max(0, remainingNeeds.N - fixedSupplied.N),
+        P2O5: Math.max(0, remainingNeeds.P2O5 - fixedSupplied.P2O5),
+        K2O: Math.max(0, remainingNeeds.K2O - fixedSupplied.K2O),
+        CaO: Math.max(0, remainingNeeds.CaO - fixedSupplied.CaO),
+        MgO: Math.max(0, remainingNeeds.MgO - fixedSupplied.MgO),
+    };
+
+    // Process multi-nutrient / non-N items before pure N items so side N is accounted for first
+    const orderedAutoIndices = Array.from(autoIndices).sort((a, b) => {
+        const pa = getPrimaryTopdressingElement(items[a].composition)?.element === 'N' ? 1 : 0;
+        const pb = getPrimaryTopdressingElement(items[b].composition)?.element === 'N' ? 1 : 0;
+        return pa - pb || a - b;
+    });
+
+    const nextItems = items.map((item) => ({ ...item }));
+    orderedAutoIndices.forEach((idx) => {
+        const item = nextItems[idx];
+        const primary = getPrimaryTopdressingElement(item.composition);
+        if (!primary || primary.pct <= 0) return;
+        const targetActive = runningRem[primary.element];
+        const nextRate = targetActive > 0.05 ? Math.round((targetActive / primary.pct) * 100) : 0;
+        nextItems[idx] = {
+            ...item,
+            rateKgPerHa: nextRate,
+            isManualRate: false,
+        };
+        if (nextRate > 0) {
+            const c = item.composition;
+            runningRem.N = Math.max(0, runningRem.N - nextRate * ((Number(c.n) || 0) / 100));
+            runningRem.P2O5 = Math.max(0, runningRem.P2O5 - nextRate * ((Number(c.p2o5) || 0) / 100));
+            runningRem.K2O = Math.max(0, runningRem.K2O - nextRate * ((Number(c.k2o) || 0) / 100));
+            runningRem.CaO = Math.max(0, runningRem.CaO - nextRate * ((Number(c.cao) || 0) / 100));
+            runningRem.MgO = Math.max(0, runningRem.MgO - nextRate * ((Number(c.mgo) || 0) / 100));
+        }
+    });
+
+    return nextItems;
+}
+
 export function calculateNonIrrigatedNitrogenPlan(
     nitrogenFertilizer: string,
     manualPhysicalRate?: number | null
