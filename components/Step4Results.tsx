@@ -1309,307 +1309,317 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
     return (
         <div className="space-y-6">
             {/* 1. Clean Executive Header & Action Bar */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
-                <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                        <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight truncate">
-                            {formData.fieldName?.trim()
-                                ? `${formData.fieldName.trim()} — ${cultureName}`
-                                : cultureName}
-                        </h2>
-                        <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-md border text-[11px] font-semibold ${
-                                isNonIrrigated
-                                    ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70'
-                                    : 'bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-800/70'
-                            }`}
-                        >
-                            {irrigationLabel}
-                        </span>
+            <div className="flex flex-col gap-3.5 pb-4 border-b border-slate-200 dark:border-slate-800">
+                {/* Row 1: Field Title, Agronomic Metadata & Primary Actions */}
+                <div className="flex flex-col md:flex-row md:items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight break-words">
+                                {formData.fieldName?.trim()
+                                    ? `${formData.fieldName.trim()} — ${cultureName}`
+                                    : cultureName}
+                            </h2>
+                            <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-md border text-[11px] font-semibold shrink-0 ${
+                                    isNonIrrigated
+                                        ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70'
+                                        : 'bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-800/70'
+                                }`}
+                            >
+                                {irrigationLabel}
+                            </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400 mt-1.5 tabular-nums">
+                            {formData.hybridName?.trim() && (
+                                <>
+                                    <span className="font-medium text-slate-700 dark:text-slate-200">{formData.hybridName.trim()}</span>
+                                    <span aria-hidden="true">·</span>
+                                </>
+                            )}
+                            <span>
+                                {loc === 'uk' ? 'Площа:' : 'Area:'}{' '}
+                                <strong className="text-slate-700 dark:text-slate-200">
+                                    {fieldArea} {loc === 'uk' ? 'га' : 'ha'}
+                                </strong>
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                                {loc === 'uk' ? 'Врожайність:' : 'Yield:'}{' '}
+                                <strong className="text-slate-700 dark:text-slate-200">
+                                    {formData.plannedYield} {loc === 'uk' ? 'т/га' : 't/ha'}
+                                </strong>
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                                pH <strong className="text-slate-700 dark:text-slate-200">{formData.ph || '7.0'}</strong>
+                            </span>
+                            {(() => {
+                                const minInfo = calculateSoilNitrogenMineralization(
+                                    formData,
+                                    cultureParams.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION
+                                );
+                                if (!minInfo.soilTypeDef && minInfo.mode === 'missing_som') return null;
+                                return (
+                                    <>
+                                        {minInfo.soilTypeDef && (
+                                            <>
+                                                <span aria-hidden="true">·</span>
+                                                <span className="text-slate-600 dark:text-slate-300">
+                                                    {minInfo.soilTypeDef.shortLabel[loc]}
+                                                    {minInfo.somPct !== null ? ` (SOM ${minInfo.somPct}%)` : ''}
+                                                </span>
+                                            </>
+                                        )}
+                                        <span aria-hidden="true">·</span>
+                                        <span
+                                            className={
+                                                minInfo.mode === 'practical_som'
+                                                    ? 'font-semibold text-emerald-700 dark:text-emerald-400'
+                                                    : 'text-slate-600 dark:text-slate-300'
+                                            }
+                                            title={
+                                                minInfo.mode === 'practical_som' && minInfo.nMinRaw !== null
+                                                    ? `N_min_adj = min(${minInfo.somPct}×22=${minInfo.nMinRaw}, ${minInfo.nCap}) × K_soil ${minInfo.kSoil.toFixed(2)} × K_irr ${minInfo.kIrr.toFixed(2)} × K_pH ${minInfo.kPh.toFixed(2)}`
+                                                    : undefined
+                                            }
+                                        >
+                                            {loc === 'uk' ? 'Мінералізація N:' : 'N min.:'}{' '}
+                                            <strong>{minInfo.nitrogenKgPerHa} {loc === 'uk' ? 'кг/га' : 'kg/ha'}</strong>
+                                        </span>
+                                    </>
+                                );
+                            })()}
+                        </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 mt-1.5 tabular-nums">
-                        {formData.hybridName?.trim() && (
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {showFertigation && !isNonIrrigated && (
+                            <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5">
+                                <span className="font-medium whitespace-nowrap">
+                                    {loc === 'uk' ? 'Посів:' : 'Sowing:'}
+                                </span>
+                                <input
+                                    type="date"
+                                    value={formData.sowingDate || ''}
+                                    onChange={(e) => onFormDataChange({ sowingDate: e.target.value })}
+                                    className="bg-transparent text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none tabular-nums"
+                                />
+                            </label>
+                        )}
+
+                        {!isGroupMode ? (
                             <>
-                                <span className="font-medium text-slate-700 dark:text-slate-200">{formData.hybridName.trim()}</span>
-                                <span aria-hidden="true">·</span>
+                                <button
+                                    type="button"
+                                    onClick={onSaveToHistory}
+                                    className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 tabular-nums cursor-pointer ${
+                                        isSavedToHistory
+                                            ? 'bg-sky-100 dark:bg-sky-900/45 text-sky-800 dark:text-sky-300 border border-sky-300 dark:border-sky-700/80 hover:bg-sky-200 dark:hover:bg-sky-800/60'
+                                            : 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs'
+                                    }`}
+                                >
+                                    {isSavedToHistory
+                                        ? isEditingSavedReport
+                                            ? `${loc === 'uk' ? '✓ Зміни збережено' : loc === 'es' ? '✓ Cambios guardados' : '✓ Changes saved'}${lastSavedTime ? ` · ${lastSavedTime}` : ''}`
+                                            : `${loc === 'uk' ? '✓ Збережено' : loc === 'es' ? '✓ Guardado' : '✓ Saved'}${lastSavedTime ? ` · ${lastSavedTime}` : ''}`
+                                        : isEditingSavedReport
+                                          ? t('saveChanges', lang)
+                                          : t('saveToHistory', lang)}
+                                </button>
+                                {onOpenAnalysis && (
+                                    <button
+                                        type="button"
+                                        onClick={onOpenAnalysis}
+                                        className="px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                    >
+                                        {t('navAnalysis', lang)}
+                                    </button>
+                                )}
+                            </>
+                        ) : (
+                            <>
+                                {onRecord && (
+                                    <button
+                                        type="button"
+                                        onClick={onRecord}
+                                        className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                            isRecorded
+                                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70'
+                                                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70'
+                                        }`}
+                                    >
+                                        {isRecorded ? `✓ ${t('recordedButton', lang)}` : t('recordButton', lang)}
+                                    </button>
+                                )}
+                                {onContinue && (
+                                    <button
+                                        type="button"
+                                        onClick={onContinue}
+                                        className="px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                    >
+                                        + {t('continueButton', lang)}
+                                    </button>
+                                )}
+                                {onOpenSaveModal && (
+                                    <button
+                                        type="button"
+                                        onClick={onOpenSaveModal}
+                                        className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                    >
+                                        {loc === 'uk' ? 'Експорт XLSX' : 'Export XLSX'}
+                                    </button>
+                                )}
                             </>
                         )}
-                        <span>
-                            {loc === 'uk' ? 'Площа:' : 'Area:'}{' '}
-                            <strong className="text-slate-700 dark:text-slate-200">
-                                {fieldArea} {loc === 'uk' ? 'га' : 'ha'}
-                            </strong>
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                            {loc === 'uk' ? 'Врожайність:' : 'Yield:'}{' '}
-                            <strong className="text-slate-700 dark:text-slate-200">
-                                {formData.plannedYield} {loc === 'uk' ? 'т/га' : 't/ha'}
-                            </strong>
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                            pH <strong className="text-slate-700 dark:text-slate-200">{formData.ph || '7.0'}</strong>
-                        </span>
-                        {(() => {
-                            const minInfo = calculateSoilNitrogenMineralization(
-                                formData,
-                                cultureParams.nitrogenMineralization ?? DEFAULT_NITROGEN_MINERALIZATION
-                            );
-                            if (!minInfo.soilTypeDef && minInfo.mode === 'missing_som') return null;
-                            return (
-                                <>
-                                    {minInfo.soilTypeDef && (
-                                        <>
-                                            <span aria-hidden="true">·</span>
-                                            <span className="text-slate-600 dark:text-slate-300">
-                                                {minInfo.soilTypeDef.shortLabel[loc]}
-                                                {minInfo.somPct !== null ? ` (SOM ${minInfo.somPct}%)` : ''}
-                                            </span>
-                                        </>
-                                    )}
-                                    <span aria-hidden="true">·</span>
-                                    <span
-                                        className={
-                                            minInfo.mode === 'practical_som'
-                                                ? 'font-semibold text-emerald-700 dark:text-emerald-400'
-                                                : 'text-slate-600 dark:text-slate-300'
-                                        }
-                                        title={
-                                            minInfo.mode === 'practical_som' && minInfo.nMinRaw !== null
-                                                ? `N_min_adj = min(${minInfo.somPct}×22=${minInfo.nMinRaw}, ${minInfo.nCap}) × K_soil ${minInfo.kSoil.toFixed(2)} × K_irr ${minInfo.kIrr.toFixed(2)} × K_pH ${minInfo.kPh.toFixed(2)}`
-                                                : undefined
-                                        }
-                                    >
-                                        {loc === 'uk' ? 'Мінералізація N:' : 'N min.:'}{' '}
-                                        <strong>{minInfo.nitrogenKgPerHa} {loc === 'uk' ? 'кг/га' : 'kg/ha'}</strong>
-                                    </span>
-                                </>
-                            );
-                        })()}
                     </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {showFertigation && !isNonIrrigated && (
-                        <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5">
-                            <span className="font-medium whitespace-nowrap">
-                                {loc === 'uk' ? 'Посів:' : 'Sowing:'}
-                            </span>
-                            <input
-                                type="date"
-                                value={formData.sowingDate || ''}
-                                onChange={(e) => onFormDataChange({ sowingDate: e.target.value })}
-                                className="bg-transparent text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none tabular-nums"
-                            />
-                        </label>
-                    )}
-
-                    <button
-                        type="button"
-                        onClick={onBack}
-                        className="px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                        ← {t('backButton', lang)}
-                    </button>
-
-                    <div
-                        role="group"
-                        aria-label={loc === 'uk' ? 'Режим авторозрахунку' : 'Auto-calculation mode'}
-                        className="inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800 p-0.5 shrink-0"
-                    >
+                {/* Row 2: Navigation, Auto-Optimization & Editing Controls */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+                    <div className="flex flex-wrap items-center gap-2">
                         <button
                             type="button"
-                            onClick={() => handleSelectAutoCalcMode('optimum')}
-                            title={
-                                loc === 'uk'
-                                    ? 'Оптимум: лише безхлорні стартові комплексні добрива'
-                                    : 'Optimum: chloride-free starter fertilizers only'
-                            }
-                            className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                                autoCalcMode === 'optimum'
-                                    ? 'bg-emerald-600 text-white shadow-xs'
-                                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                            }`}
+                            onClick={onBack}
+                            className="px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                         >
-                            {loc === 'uk' ? 'Оптимум' : loc === 'es' ? 'Óptimo' : 'Optimum'}
+                            ← {t('backButton', lang)}
                         </button>
+
+                        <div
+                            role="group"
+                            aria-label={loc === 'uk' ? 'Режим авторозрахунку' : 'Auto-calculation mode'}
+                            className="inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800 p-0.5 shrink-0"
+                        >
+                            <button
+                                type="button"
+                                onClick={() => handleSelectAutoCalcMode('optimum')}
+                                title={
+                                    loc === 'uk'
+                                        ? 'Оптимум: лише безхлорні стартові комплексні добрива'
+                                        : 'Optimum: chloride-free starter fertilizers only'
+                                }
+                                className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                                    autoCalcMode === 'optimum'
+                                        ? 'bg-emerald-600 text-white shadow-xs'
+                                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                                }`}
+                            >
+                                {loc === 'uk' ? 'Оптимум' : loc === 'es' ? 'Óptimo' : 'Optimum'}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleSelectAutoCalcMode('budget')}
+                                title={
+                                    loc === 'uk'
+                                        ? 'Бюджет: допускає хлорвмісні комплексні добрива у старті'
+                                        : 'Budget: allows chloride-containing complex starter fertilizers'
+                                }
+                                className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                                    autoCalcMode === 'budget'
+                                        ? 'bg-amber-500 text-white shadow-xs'
+                                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                                }`}
+                            >
+                                {loc === 'uk' ? 'Бюджет' : loc === 'es' ? 'Económico' : 'Budget'}
+                            </button>
+                        </div>
+
                         <button
                             type="button"
-                            onClick={() => handleSelectAutoCalcMode('budget')}
+                            onClick={handleToggleStockPriority}
+                            aria-pressed={prioritizeStock}
                             title={
                                 loc === 'uk'
-                                    ? 'Бюджет: допускає хлорвмісні комплексні добрива у старті'
-                                    : 'Budget: allows chloride-containing complex starter fertilizers'
+                                    ? 'При автопідборі надавати перевагу добривам, що вже є на складі господарства, щоб зменшити бюджет закупівлі'
+                                    : 'Prioritize fertilizers currently available in farm warehouse stock during auto-optimization'
                             }
-                            className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                                autoCalcMode === 'budget'
-                                    ? 'bg-amber-500 text-white shadow-xs'
-                                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                prioritizeStock
+                                    ? 'bg-teal-600 text-white border-teal-600 shadow-xs'
+                                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70'
                             }`}
                         >
-                            {loc === 'uk' ? 'Бюджет' : loc === 'es' ? 'Económico' : 'Budget'}
+                            <span
+                                className={`w-2 h-2 rounded-full ${
+                                    prioritizeStock ? 'bg-teal-200 dark:bg-teal-900/60' : 'bg-slate-300 dark:bg-slate-600'
+                                }`}
+                            />
+                            <span>
+                                {loc === 'uk'
+                                    ? 'Пріоритет складу'
+                                    : loc === 'es'
+                                      ? 'Priorizar almacén'
+                                      : 'Stock first'}
+                            </span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={handleAutoOptimize}
+                            title={
+                                loc === 'uk'
+                                    ? 'Автоматично підібрати добрива за принципом: оптимальний баланс у ґрунті + найнижча ціна'
+                                    : 'Auto-select fertilizers for optimal soil balance and lowest cost'
+                            }
+                            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                autoAppliedFlash
+                                    ? 'bg-emerald-600 text-white border-emerald-600'
+                                    : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
+                            }`}
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                            </svg>
+                            <span>
+                                {autoAppliedFlash
+                                    ? loc === 'uk'
+                                        ? 'Підібрано ✓'
+                                        : 'Optimized ✓'
+                                    : loc === 'uk'
+                                      ? 'Автопідбір'
+                                      : loc === 'es'
+                                        ? 'Auto-optimizar'
+                                        : 'Auto-optimize'}
+                            </span>
                         </button>
                     </div>
 
-                    <button
-                        type="button"
-                        onClick={handleToggleStockPriority}
-                        aria-pressed={prioritizeStock}
-                        title={
-                            loc === 'uk'
-                                ? 'При автопідборі надавати перевагу добривам, що вже є на складі господарства, щоб зменшити бюджет закупівлі'
-                                : 'Prioritize fertilizers currently available in farm warehouse stock during auto-optimization'
-                        }
-                        className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                            prioritizeStock
-                                ? 'bg-teal-600 text-white border-teal-600 shadow-xs'
-                                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70'
-                        }`}
-                    >
-                        <span
-                            className={`w-2 h-2 rounded-full ${
-                                prioritizeStock ? 'bg-teal-200 dark:bg-teal-900/60' : 'bg-slate-300 dark:bg-slate-600'
-                            }`}
-                        />
-                        <span>
-                            {loc === 'uk'
-                                ? 'Пріоритет складу'
-                                : loc === 'es'
-                                  ? 'Priorizar almacén'
-                                  : 'Stock first'}
-                        </span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={handleUndo}
+                            disabled={!canUndo}
+                            title={
+                                loc === 'uk'
+                                    ? 'Скасувати останню дію (Ctrl+Z)'
+                                    : loc === 'es'
+                                      ? 'Deshacer la última acción (Ctrl+Z)'
+                                      : 'Undo last action (Ctrl+Z)'
+                            }
+                            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l5-5M3 10l5 5" />
+                            </svg>
+                            <span>
+                                {loc === 'uk'
+                                    ? 'Відмінити'
+                                    : loc === 'es'
+                                      ? 'Deshacer'
+                                      : 'Undo'}
+                                {undoStack.length > 1 ? ` (${undoStack.length})` : ''}
+                            </span>
+                        </button>
 
-                    <button
-                        type="button"
-                        onClick={handleAutoOptimize}
-                        title={
-                            loc === 'uk'
-                                ? 'Автоматично підібрати добрива за принципом: оптимальний баланс у ґрунті + найнижча ціна'
-                                : 'Auto-select fertilizers for optimal soil balance and lowest cost'
-                        }
-                        className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                            autoAppliedFlash
-                                ? 'bg-emerald-600 text-white border-emerald-600'
-                                : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
-                        }`}
-                    >
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                        </svg>
-                        <span>
-                            {autoAppliedFlash
-                                ? loc === 'uk'
-                                    ? 'Підібрано ✓'
-                                    : 'Optimized ✓'
-                                : loc === 'uk'
-                                  ? 'Автопідбір'
-                                  : loc === 'es'
-                                    ? 'Auto-optimizar'
-                                    : 'Auto-optimize'}
-                        </span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={handleUndo}
-                        disabled={!canUndo}
-                        title={
-                            loc === 'uk'
-                                ? 'Скасувати останню дію (Ctrl+Z)'
-                                : loc === 'es'
-                                  ? 'Deshacer la última acción (Ctrl+Z)'
-                                  : 'Undo last action (Ctrl+Z)'
-                        }
-                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
-                    >
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l5-5M3 10l5 5" />
-                        </svg>
-                        <span>
-                            {loc === 'uk'
-                                ? 'Відмінити'
-                                : loc === 'es'
-                                  ? 'Deshacer'
-                                  : 'Undo'}
-                            {undoStack.length > 1 ? ` (${undoStack.length})` : ''}
-                        </span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={handleClearAll}
-                        disabled={!hasAnySelection}
-                        className="px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-400 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800/70 hover:bg-rose-50 dark:hover:bg-rose-950/60 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                        {loc === 'uk' ? 'Очистити все' : loc === 'es' ? 'Limpiar todo' : 'Clear all'}
-                    </button>
-
-                    {!isGroupMode ? (
-                        <>
-                            <button
-                                type="button"
-                                onClick={onSaveToHistory}
-                                className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 tabular-nums cursor-pointer ${
-                                    isSavedToHistory
-                                        ? 'bg-sky-100 dark:bg-sky-900/45 text-sky-800 dark:text-sky-300 border border-sky-300 dark:border-sky-700/80 hover:bg-sky-200 dark:hover:bg-sky-800/60'
-                                        : 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs'
-                                }`}
-                            >
-                                {isSavedToHistory
-                                    ? isEditingSavedReport
-                                        ? `${loc === 'uk' ? '✓ Зміни збережено' : loc === 'es' ? '✓ Cambios guardados' : '✓ Changes saved'}${lastSavedTime ? ` · ${lastSavedTime}` : ''}`
-                                        : `${loc === 'uk' ? '✓ Збережено' : loc === 'es' ? '✓ Guardado' : '✓ Saved'}${lastSavedTime ? ` · ${lastSavedTime}` : ''}`
-                                    : isEditingSavedReport
-                                      ? t('saveChanges', lang)
-                                      : t('saveToHistory', lang)}
-                            </button>
-                            {onOpenAnalysis && (
-                                <button
-                                    type="button"
-                                    onClick={onOpenAnalysis}
-                                    className="px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                                >
-                                    {t('navAnalysis', lang)}
-                                </button>
-                            )}
-                        </>
-                    ) : (
-                        <>
-                            {onRecord && (
-                                <button
-                                    type="button"
-                                    onClick={onRecord}
-                                    className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                                        isRecorded
-                                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70'
-                                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70'
-                                    }`}
-                                >
-                                    {isRecorded ? `✓ ${t('recordedButton', lang)}` : t('recordButton', lang)}
-                                </button>
-                            )}
-                            {onContinue && (
-                                <button
-                                    type="button"
-                                    onClick={onContinue}
-                                    className="px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                                >
-                                    + {t('continueButton', lang)}
-                                </button>
-                            )}
-                            {onOpenSaveModal && (
-                                <button
-                                    type="button"
-                                    onClick={onOpenSaveModal}
-                                    className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                                >
-                                    {loc === 'uk' ? 'Експорт XLSX' : 'Export XLSX'}
-                                </button>
-                            )}
-                        </>
-                    )}
+                        <button
+                            type="button"
+                            onClick={handleClearAll}
+                            disabled={!hasAnySelection}
+                            className="px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-400 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800/70 hover:bg-rose-50 dark:hover:bg-rose-950/60 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                            {loc === 'uk' ? 'Очистити все' : loc === 'es' ? 'Limpiar todo' : 'Clear all'}
+                        </button>
+                    </div>
                 </div>
             </div>
 
