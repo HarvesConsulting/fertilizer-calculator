@@ -20,7 +20,6 @@ import {
     calculateBasicComplexAutoRate,
     getAutoAmendmentRateTons,
     getEffectiveAmendmentRateTons,
-    type NutrientElementKey,
 } from '../utils/fertigationCalculator';
 
 interface BasicApplicationCalculatorProps {
@@ -33,7 +32,6 @@ interface BasicApplicationCalculatorProps {
     onAmendmentRateChange?: (rate: string | undefined) => void;
     complexFertilizer: ComplexFertilizer;
     onComplexFertilizerChange: React.Dispatch<React.SetStateAction<ComplexFertilizer>>;
-    onBasicInteraction?: (affectedElements: NutrientElementKey[]) => void;
     readOnly?: boolean;
     manualMode?: boolean;
     lang: Language;
@@ -73,7 +71,6 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
     onAmendmentRateChange,
     complexFertilizer,
     onComplexFertilizerChange,
-    onBasicInteraction,
     readOnly = false,
     manualMode = true,
     lang,
@@ -269,26 +266,6 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
         };
     }, [complexFertilizer, displayNeedsAfterAmendment, hasBasicN]);
 
-    // Keep non-overridden complex fertilizer rate synced if amendment/needs change
-    useEffect(() => {
-        if (readOnly || !complexFertilizer.enabled || complexFertilizer.isManualRate !== false) return;
-        const nextRateStr = autoComplexRate > 0 ? String(autoComplexRate) : '';
-        if ((complexFertilizer.rate || '') !== nextRateStr) {
-            onComplexFertilizerChange((prev) => {
-                if (!prev.enabled || prev.isManualRate !== false) return prev;
-                if ((prev.rate || '') === nextRateStr) return prev;
-                return { ...prev, rate: nextRateStr };
-            });
-        }
-    }, [
-        readOnly,
-        complexFertilizer.enabled,
-        complexFertilizer.isManualRate,
-        complexFertilizer.rate,
-        autoComplexRate,
-        onComplexFertilizerChange,
-    ]);
-
     // Complex fertilizer contribution
     const complexRateNum = useMemo(() => {
         if (!complexFertilizer.enabled) return 0;
@@ -355,91 +332,26 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
         return res;
     };
 
-    const getComplexElements = (cf: ComplexFertilizer): NutrientElementKey[] => {
-        const res: NutrientElementKey[] = [];
-        if ((parseFloat(cf.n || '0') || 0) > 0) res.push('N');
-        if ((parseFloat(cf.p2o5 || '0') || 0) > 0) res.push('P2O5');
-        if ((parseFloat(cf.k2o || '0') || 0) > 0) res.push('K2O');
-        if ((parseFloat(cf.cao || '0') || 0) > 0) res.push('CaO');
-        if ((parseFloat(cf.mg || '0') || 0) > 0) res.push('MgO');
-        return res;
-    };
-
-    const getSimpleAffectedElements = (
-        element: SimpleBasicElement,
-        sel?: BasicFertilizerSelections[string]
-    ): NutrientElementKey[] => {
-        const set = new Set<NutrientElementKey>([element]);
-        if (sel && !sel.skipBasic && sel.selectedFertilizer) {
-            const side = getSimpleSidePcts(element, sel.selectedFertilizer, sel.catalogId);
-            if (side.N > 0) set.add('N');
-            if (side.P2O5 > 0) set.add('P2O5');
-            if (side.K2O > 0) set.add('K2O');
-            if (side.CaO > 0) set.add('CaO');
-            if (side.MgO > 0) set.add('MgO');
-        }
-        return Array.from(set);
-    };
-
-    /**
-     * Releases manual-rate locks on other Basic simple rows whose primary nutrient overlaps
-     * with `affected` (and transitively any side-nutrients of those unlocked rows), so they
-     * automatically recalculate when a linked fertilizer changes.
-     */
-    const releaseInteractingSimpleLocks = (
-        prev: BasicFertilizerSelections,
-        affected: NutrientElementKey[],
-        excludeElement?: SimpleBasicElement
-    ): { next: BasicFertilizerSelections; expandedAffected: NutrientElementKey[]; changed: boolean } => {
-        const visited = new Set<NutrientElementKey>(affected);
-        const queue: NutrientElementKey[] = [...affected];
-        let changed = false;
-        const next: BasicFertilizerSelections = { ...prev };
-
-        while (queue.length > 0) {
-            const el = queue.shift()!;
-            if (el === excludeElement) continue;
-            const curr = next[el];
-            if (curr && !curr.skipBasic && curr.selectedFertilizer) {
-                if (curr.isManualRate !== false) {
-                    next[el] = { ...curr, isManualRate: false };
-                    changed = true;
-                }
-                const side = getSimpleSidePcts(el, curr.selectedFertilizer, curr.catalogId);
-                (['N', 'P2O5', 'K2O', 'CaO', 'MgO'] as NutrientElementKey[]).forEach((sEl) => {
-                    if (sEl !== el && side[sEl] > 0 && !visited.has(sEl)) {
-                        visited.add(sEl);
-                        queue.push(sEl);
-                    }
-                });
-            }
-        }
-
-        return { next: changed ? next : prev, expandedAffected: Array.from(visited), changed };
-    };
-
-    // Simple fertilizer rows calculation:
-    // Pass 1: deduct side nutrients from manually-fixed simple rows first (works in any element direction, e.g. K2O -> MgO, K2O -> P2O5, P2O5 -> N).
-    // Pass 2: compute remaining auto-synced simple rows in topological order (P2O5, K2O, CaO, MgO, N).
+    // Simple fertilizer rows calculation (strictly manual rates during editing — no auto-picking)
     const simpleRows = useMemo(() => {
         const calcOrder: SimpleBasicElement[] = hasBasicN
             ? ['P2O5', 'K2O', 'CaO', 'MgO', 'N']
             : ['P2O5', 'K2O', 'CaO', 'MgO'];
 
-        // Precompute fixed manual side-nutrient contributions per element
-        const manualSideContribBySource = new Map<
+        // Precompute side-nutrient contributions from all currently entered simple rows (for informational remaining-need display)
+        const sideContribBySource = new Map<
             SimpleBasicElement,
             { N: number; P2O5: number; K2O: number; CaO: number; MgO: number }
         >();
         calcOrder.forEach((element) => {
             const sel = selections[element];
-            if (!sel || sel.skipBasic || sel.isManualRate !== true) return;
+            if (!sel || sel.skipBasic) return;
             const selectedPctStr = sel.selectedFertilizer || '';
             const pct = parseFloat(selectedPctStr) || 0;
             const physRate = Math.max(0, sel.manualRate ?? 0);
             if (pct <= 0 || physRate <= 0) return;
             const sidePcts = getSimpleSidePcts(element, selectedPctStr, sel.catalogId);
-            manualSideContribBySource.set(element, {
+            sideContribBySource.set(element, {
                 N: element !== 'N' ? physRate * (sidePcts.N / 100) : 0,
                 P2O5: element !== 'P2O5' ? physRate * (sidePcts.P2O5 / 100) : 0,
                 K2O: element !== 'K2O' ? physRate * (sidePcts.K2O / 100) : 0,
@@ -447,14 +359,6 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                 MgO: element !== 'MgO' ? physRate * (sidePcts.MgO / 100) : 0,
             });
         });
-
-        const autoSideAccum: Record<SimpleBasicElement, number> = {
-            N: 0,
-            P2O5: 0,
-            K2O: 0,
-            CaO: 0,
-            MgO: 0,
-        };
 
         const computedByEl = new Map<
             SimpleBasicElement,
@@ -479,25 +383,23 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
             const selectedPctStr = sel?.selectedFertilizer || '';
             const pct = parseFloat(selectedPctStr) || 0;
 
-            let manualSideIntoEl = 0;
-            manualSideContribBySource.forEach((contrib, srcEl) => {
+            let sideIntoEl = 0;
+            sideContribBySource.forEach((contrib, srcEl) => {
                 if (srcEl !== element) {
-                    manualSideIntoEl += contrib[element];
+                    sideIntoEl += contrib[element];
                 }
             });
 
             const remainingSoilNeed = Math.max(
                 0,
-                Math.round(soilNeedsMap.afterComplex[element] - manualSideIntoEl - autoSideAccum[element])
+                Math.round(soilNeedsMap.afterComplex[element] - sideIntoEl)
             );
             const autoSimpleRate =
                 pct > 0 && remainingSoilNeed > 0 ? Math.round((remainingSoilNeed / pct) * 100) : 0;
 
             let physRate = 0;
             if (!sel?.skipBasic && pct > 0) {
-                if (sel?.isManualRate === false) {
-                    physRate = autoSimpleRate;
-                } else if (manualMode) {
+                if (manualMode) {
                     physRate = Math.max(0, sel?.manualRate ?? 0);
                 } else if (sel && sel.manualRate !== undefined) {
                     physRate = Math.max(0, sel.manualRate ?? 0);
@@ -512,14 +414,6 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                     ? getSimpleSidePcts(element, selectedPctStr, sel?.catalogId)
                     : { N: 0, P2O5: 0, K2O: 0, CaO: 0, MgO: 0 };
             const secondaryN = physRate * (sidePcts.N / 100);
-
-            if (physRate > 0 && sel?.isManualRate !== true) {
-                if (element !== 'N' && sidePcts.N > 0) autoSideAccum.N += physRate * (sidePcts.N / 100);
-                if (element !== 'P2O5' && sidePcts.P2O5 > 0) autoSideAccum.P2O5 += physRate * (sidePcts.P2O5 / 100);
-                if (element !== 'K2O' && sidePcts.K2O > 0) autoSideAccum.K2O += physRate * (sidePcts.K2O / 100);
-                if (element !== 'CaO' && sidePcts.CaO > 0) autoSideAccum.CaO += physRate * (sidePcts.CaO / 100);
-                if (element !== 'MgO' && sidePcts.MgO > 0) autoSideAccum.MgO += physRate * (sidePcts.MgO / 100);
-            }
 
             const selectValue = sel?.catalogId
                 ? `cat:${sel.catalogId}`
@@ -549,39 +443,6 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
         return displayOrder.map((el) => computedByEl.get(el)!);
     }, [selections, soilNeedsMap, manualMode, catalog, fieldArea, hasBasicN]);
 
-    // Keep non-overridden simple fertilizer rates synced when amendment, complex rate, or earlier side-nutrients change
-    useEffect(() => {
-        if (readOnly) return;
-        let hasUpdates = false;
-        const updates: BasicFertilizerSelections = {};
-
-        simpleRows.forEach((row) => {
-            const sel = row.sel;
-            if (!sel || sel.skipBasic || sel.isManualRate !== false) return;
-            if (row.pct <= 0) return;
-            const expectedRate = row.autoSimpleRate;
-            if ((sel.manualRate ?? 0) !== expectedRate) {
-                hasUpdates = true;
-                updates[row.element] = { ...sel, manualRate: expectedRate };
-            }
-        });
-
-        if (hasUpdates) {
-            onSelectionsChange((prev) => {
-                let changed = false;
-                const next = { ...prev };
-                Object.entries(updates).forEach(([el, val]) => {
-                    const curr = prev[el];
-                    if (curr && curr.isManualRate === false && (curr.manualRate ?? 0) !== val.manualRate) {
-                        next[el] = { ...curr, manualRate: val.manualRate };
-                        changed = true;
-                    }
-                });
-                return changed ? next : prev;
-            });
-        }
-    }, [readOnly, simpleRows, onSelectionsChange]);
-
     // Total active nutrients supplied by entire Basic stage
     const stageTotals = useMemo(() => {
         const totals = {
@@ -605,53 +466,23 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
         return totals;
     }, [complexSupplied, amendmentEffect, complexRateNum, simpleRows]);
 
-    // Handlers
-    const triggerBasicCascade = (
-        affected: NutrientElementKey[],
-        excludeSimpleElement?: SimpleBasicElement
-    ) => {
-        if (affected.length === 0) return;
-        const { expandedAffected, changed } = releaseInteractingSimpleLocks(
-            selections,
-            affected,
-            excludeSimpleElement
-        );
-        if (changed) {
-            onSelectionsChange((prev) => releaseInteractingSimpleLocks(prev, affected, excludeSimpleElement).next);
-        }
-        onBasicInteraction?.(expandedAffected);
-    };
-
+    // Handlers (strictly manual during editing — never auto-pick or cascade rates)
     const handleAmendmentSelectionChange = (nextAmendment: string) => {
         onAmendmentChange(nextAmendment);
-        triggerBasicCascade(['CaO', 'MgO']);
+        if (!nextAmendment) {
+            onAmendmentRateChange?.(undefined);
+        } else if (!amendment && formData.amendmentRate === undefined) {
+            onAmendmentRateChange?.('0');
+        }
     };
 
     const handleAmendmentRateUpdate = (nextRate: string | undefined) => {
         onAmendmentRateChange?.(nextRate);
-        triggerBasicCascade(['CaO', 'MgO']);
     };
 
     const handleComplexFieldChange = (field: keyof ComplexFertilizer, value: string | boolean) => {
-        const prevElements = getComplexElements(complexFertilizer);
-        const nextDraft: ComplexFertilizer = { ...complexFertilizer, [field]: value };
-        const nextElements = getComplexElements(nextDraft);
-        const affected = Array.from(new Set<NutrientElementKey>([...prevElements, ...nextElements]));
-
         onComplexFertilizerChange((prev) => {
-            const next: ComplexFertilizer = { ...prev, [field]: value };
-            if (field === 'rate') {
-                next.isManualRate = true;
-                return next;
-            }
-            if (field === 'enabled') {
-                if (value === true && (!prev.isManualRate || !prev.rate)) {
-                    const calc = calculateBasicComplexAutoRate(next, displayNeedsAfterAmendment);
-                    next.rate = calc > 0 ? String(calc) : '';
-                    next.isManualRate = false;
-                }
-                return next;
-            }
+            const next: ComplexFertilizer = { ...prev, [field]: value, isManualRate: true };
             if (field === 'n' || field === 'p2o5' || field === 'k2o' || field === 'cao' || field === 'mg') {
                 const matched = findMatchingCatalogFertilizer(
                     {
@@ -665,29 +496,9 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                 );
                 next.catalogId = matched?.id;
                 next.name = matched?.name;
-                if (next.enabled && (prev.isManualRate === false || !prev.rate)) {
-                    const calc = calculateBasicComplexAutoRate(next, displayNeedsAfterAmendment);
-                    next.rate = calc > 0 ? String(calc) : '';
-                    next.isManualRate = false;
-                }
             }
             return next;
         });
-
-        triggerBasicCascade(affected);
-    };
-
-    const handleResetComplexAutoRate = () => {
-        const affected = getComplexElements(complexFertilizer);
-        onComplexFertilizerChange((prev) => {
-            const calc = calculateBasicComplexAutoRate(prev, displayNeedsAfterAmendment);
-            return {
-                ...prev,
-                rate: calc > 0 ? String(calc) : '',
-                isManualRate: false,
-            };
-        });
-        triggerBasicCascade(affected);
     };
 
     const handleSelectComplexFromCatalog = (catalogId: string) => {
@@ -710,14 +521,14 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                 ...prev,
                 catalogId: undefined,
                 name: undefined,
+                isManualRate: true,
             }));
             return;
         }
         const item = catalog.find((c) => c.id === catalogId);
         if (!item) return;
-        const prevElements = getComplexElements(complexFertilizer);
-        const nextTemplate: ComplexFertilizer = {
-            ...complexFertilizer,
+        onComplexFertilizerChange((prev) => ({
+            ...prev,
             enabled: true,
             catalogId: item.id,
             name: item.name,
@@ -726,38 +537,16 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
             k2o: String(item.composition.k2o || 0),
             cao: String(item.composition.cao || 0),
             mg: String(item.composition.mgo || 0),
-            isManualRate: false,
-        };
-        const affected = Array.from(
-            new Set<NutrientElementKey>([...prevElements, ...getComplexElements(nextTemplate)])
-        );
-        onComplexFertilizerChange((prev) => {
-            const next: ComplexFertilizer = {
-                ...prev,
-                enabled: true,
-                catalogId: item.id,
-                name: item.name,
-                n: String(item.composition.n || 0),
-                p2o5: String(item.composition.p2o5 || 0),
-                k2o: String(item.composition.k2o || 0),
-                cao: String(item.composition.cao || 0),
-                mg: String(item.composition.mgo || 0),
-                isManualRate: false,
-            };
-            const calc = calculateBasicComplexAutoRate(next, displayNeedsAfterAmendment);
-            next.rate = calc > 0 ? String(calc) : '';
-            return next;
-        });
-        triggerBasicCascade(affected);
+            isManualRate: true,
+        }));
     };
 
     const applyPreset = (
         preset: { id: string; n: string; p2o5: string; k2o: string; cao: string; mg: string }
     ) => {
         const cat = catalog.find((c) => c.id === preset.id);
-        const prevElements = getComplexElements(complexFertilizer);
-        const nextDraft: ComplexFertilizer = {
-            ...complexFertilizer,
+        onComplexFertilizerChange((prev) => ({
+            ...prev,
             enabled: true,
             n: preset.n,
             p2o5: preset.p2o5,
@@ -766,29 +555,8 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
             mg: preset.mg,
             catalogId: cat?.id || preset.id,
             name: cat?.name,
-            isManualRate: false,
-        };
-        const affected = Array.from(
-            new Set<NutrientElementKey>([...prevElements, ...getComplexElements(nextDraft)])
-        );
-        onComplexFertilizerChange((prev) => {
-            const next: ComplexFertilizer = {
-                ...prev,
-                enabled: true,
-                n: preset.n,
-                p2o5: preset.p2o5,
-                k2o: preset.k2o,
-                cao: preset.cao,
-                mg: preset.mg,
-                catalogId: cat?.id || preset.id,
-                name: cat?.name,
-                isManualRate: false,
-            };
-            const calc = calculateBasicComplexAutoRate(next, displayNeedsAfterAmendment);
-            next.rate = calc > 0 ? String(calc) : '';
-            return next;
-        });
-        triggerBasicCascade(affected);
+            isManualRate: true,
+        }));
     };
 
     const handleSimpleSelectChange = (element: SimpleBasicElement, value: string) => {
@@ -806,100 +574,58 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
             });
             return;
         }
-        const prevAffected = getSimpleAffectedElements(element, selections[element]);
         if (!value) {
             onSelectionsChange((prev) => {
                 const next = { ...prev };
                 delete next[element];
-                return releaseInteractingSimpleLocks(next, prevAffected, element).next;
+                return next;
             });
-            onBasicInteraction?.(releaseInteractingSimpleLocks(selections, prevAffected, element).expandedAffected);
             return;
         }
-        const remNeed =
-            simpleRows.find((r) => r.element === element)?.remainingSoilNeed ??
-            soilNeedsMap.afterComplex[element];
         if (value.startsWith('cat:')) {
             const catId = value.slice(4);
             const catItem = catalog.find((c) => c.id === catId);
             if (!catItem) return;
             const pct = getElementPctFromCatalog(catItem, element);
-            const autoRate = remNeed > 0 && pct > 0 ? Math.round((remNeed / pct) * 100) : 0;
-            const newSel = {
-                selectedFertilizer: String(pct),
-                catalogId: catItem.id,
-                fertilizerName: catItem.name,
-                manualRate: autoRate,
-                isManualRate: false,
-                skipBasic: false,
-            };
-            const affected = Array.from(
-                new Set<NutrientElementKey>([...prevAffected, ...getSimpleAffectedElements(element, newSel)])
-            );
-            onSelectionsChange((prev) => {
-                const updated = { ...prev, [element]: newSel };
-                return releaseInteractingSimpleLocks(updated, affected, element).next;
-            });
-            onBasicInteraction?.(releaseInteractingSimpleLocks(selections, affected, element).expandedAffected);
+            onSelectionsChange((prev) => ({
+                ...prev,
+                [element]: {
+                    selectedFertilizer: String(pct),
+                    catalogId: catItem.id,
+                    fertilizerName: catItem.name,
+                    manualRate: prev[element]?.manualRate ?? null,
+                    isManualRate: true,
+                    skipBasic: false,
+                },
+            }));
             return;
         }
         const simpleObj = (SIMPLE_FERTILIZERS[element] || []).find((f) => String(f.value) === value);
-        const pct = parseFloat(value) || 0;
-        const autoRate = remNeed > 0 && pct > 0 ? Math.round((remNeed / pct) * 100) : 0;
-        const newSel = {
-            selectedFertilizer: value,
-            catalogId: undefined,
-            fertilizerName: simpleObj?.label[lang],
-            manualRate: autoRate,
-            isManualRate: false,
-            skipBasic: false,
-        };
-        const affected = Array.from(
-            new Set<NutrientElementKey>([...prevAffected, ...getSimpleAffectedElements(element, newSel)])
-        );
-        onSelectionsChange((prev) => {
-            const updated = { ...prev, [element]: newSel };
-            return releaseInteractingSimpleLocks(updated, affected, element).next;
-        });
-        onBasicInteraction?.(releaseInteractingSimpleLocks(selections, affected, element).expandedAffected);
+        onSelectionsChange((prev) => ({
+            ...prev,
+            [element]: {
+                selectedFertilizer: value,
+                catalogId: undefined,
+                fertilizerName: simpleObj?.label[lang],
+                manualRate: prev[element]?.manualRate ?? null,
+                isManualRate: true,
+                skipBasic: false,
+            },
+        }));
     };
 
     const handleSimpleRateChange = (element: SimpleBasicElement, raw: string) => {
         const trimmed = raw.trim();
         const parsed = trimmed === '' ? null : Math.max(0, parseFloat(trimmed));
-        const affected = getSimpleAffectedElements(element, selections[element]);
-        onSelectionsChange((prev) => {
-            const updated: BasicFertilizerSelections = {
-                ...prev,
-                [element]: {
-                    ...(prev[element] || { selectedFertilizer: '' }),
-                    manualRate: parsed !== null && !isNaN(parsed) ? parsed : null,
-                    isManualRate: true,
-                    skipBasic: false,
-                },
-            };
-            return releaseInteractingSimpleLocks(updated, affected, element).next;
-        });
-        onBasicInteraction?.(releaseInteractingSimpleLocks(selections, affected, element).expandedAffected);
-    };
-
-    const handleResetSimpleAutoRate = (element: SimpleBasicElement, autoRate: number) => {
-        const affected = getSimpleAffectedElements(element, selections[element]);
-        onSelectionsChange((prev) => {
-            const curr = prev[element];
-            if (!curr) return prev;
-            const updated: BasicFertilizerSelections = {
-                ...prev,
-                [element]: {
-                    ...curr,
-                    manualRate: autoRate,
-                    isManualRate: false,
-                    skipBasic: false,
-                },
-            };
-            return releaseInteractingSimpleLocks(updated, affected, element).next;
-        });
-        onBasicInteraction?.(releaseInteractingSimpleLocks(selections, affected, element).expandedAffected);
+        onSelectionsChange((prev) => ({
+            ...prev,
+            [element]: {
+                ...(prev[element] || { selectedFertilizer: '' }),
+                manualRate: parsed !== null && !isNaN(parsed) ? parsed : null,
+                isManualRate: true,
+                skipBasic: false,
+            },
+        }));
     };
 
     const handleClearBasic = () => {
@@ -914,9 +640,8 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
             mg: '',
             rate: '',
             enabled: false,
-            isManualRate: false,
+            isManualRate: true,
         });
-        onBasicInteraction?.(['N', 'P2O5', 'K2O', 'CaO', 'MgO']);
     };
 
     const hasAnyBasicInput =
@@ -938,8 +663,8 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                         {loc === 'uk'
-                            ? 'Оберіть комплексне та/або прості добрива — норма розрахується автоматично з можливістю зміни вручну (кг/га).'
-                            : 'Select complex and/or simple fertilizers — rates auto-calculate with full manual override (kg/ha).'}
+                            ? 'Оберіть комплексне та/або прості добрива та вкажіть норми внесення вручну (кг/га) — автопідбір під час редагування вимкнено.'
+                            : 'Select complex and/or simple fertilizers and enter application rates manually (kg/ha) — auto-selection is disabled during manual editing.'}
                     </p>
                 </div>
                 {!readOnly && hasAnyBasicInput && (
@@ -1047,27 +772,11 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                 }}
                                 onBlur={() => {
                                     if (formData.amendmentRate !== undefined && formData.amendmentRate.trim() === '') {
-                                        handleAmendmentRateUpdate(undefined);
+                                        handleAmendmentRateUpdate('0');
                                     }
                                 }}
-                                placeholder={String(autoAmendmentRateTons)}
+                                placeholder="0"
                                 ariaLabel={loc === 'uk' ? 'Норма меліоранту, т/га' : 'Amendment rate, t/ha'}
-                                resetAction={
-                                    !readOnly && hasManualAmendmentRate && onAmendmentRateChange ? (
-                                        <button
-                                            type="button"
-                                            onClick={() => handleAmendmentRateUpdate(undefined)}
-                                            title={
-                                                loc === 'uk'
-                                                    ? `Повернути автонорму (${autoAmendmentRateTons} т/га)`
-                                                    : `Reset to auto rate (${autoAmendmentRateTons} t/ha)`
-                                            }
-                                            className="px-2.5 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 bg-white dark:bg-slate-900 hover:bg-amber-100 dark:hover:bg-amber-900/60 border border-amber-300 dark:border-amber-700/80 rounded-lg transition-colors whitespace-nowrap"
-                                        >
-                                            ↺ {loc === 'uk' ? 'Авто' : 'Auto'}
-                                        </button>
-                                    ) : undefined
-                                }
                             />
                         </div>
                     )}
@@ -1222,24 +931,9 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                                           ? 'Máx. sin exceso:'
                                                           : 'Max needed (no overdose):'}
                                                 </span>
-                                                <button
-                                                    type="button"
-                                                    disabled={readOnly}
-                                                    onClick={() =>
-                                                        handleComplexFieldChange(
-                                                            'rate',
-                                                            String(complexRateGuidance.maxSafeRate)
-                                                        )
-                                                    }
-                                                    title={
-                                                        loc === 'uk'
-                                                            ? `Застосувати ${complexRateGuidance.maxSafeRate} кг/га (${formatNum(complexRateGuidance.maxSafeRate * fieldArea, 0)} кг на поле)`
-                                                            : `Apply ${complexRateGuidance.maxSafeRate} kg/ha`
-                                                    }
-                                                    className="font-bold text-emerald-800 dark:text-emerald-300 bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700/80 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 px-1.5 py-0.5 rounded transition-colors disabled:pointer-events-none"
-                                                >
+                                                <span className="font-bold text-emerald-800 dark:text-emerald-300 bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700/80 px-1.5 py-0.5 rounded">
                                                     {complexRateGuidance.maxSafeRate} кг/га
-                                                </button>
+                                                </span>
                                                 <span className="text-slate-500 dark:text-slate-400">
                                                     ({loc === 'uk' ? 'лімітує' : 'limited by'}{' '}
                                                     {complexRateGuidance.limitingEntry.label}
@@ -1274,21 +968,6 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                 onChange={(raw) => handleComplexFieldChange('rate', raw)}
                                 placeholder="0"
                                 ariaLabel={loc === 'uk' ? 'Норма комплексного добрива, кг/га' : 'Complex fertilizer rate, kg/ha'}
-                                resetAction={
-                                    !readOnly &&
-                                    complexFertilizer.isManualRate &&
-                                    autoComplexRate > 0 &&
-                                    Math.abs(complexRateNum - autoComplexRate) >= 1 ? (
-                                        <button
-                                            type="button"
-                                            onClick={handleResetComplexAutoRate}
-                                            className="px-2.5 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-white dark:bg-slate-900 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-300 dark:border-emerald-700/80 rounded-lg transition-colors whitespace-nowrap tabular-nums"
-                                            title={loc === 'uk' ? 'Повернути автоматичну норму' : 'Reset to auto rate'}
-                                        >
-                                            ↺ {loc === 'uk' ? 'Авто' : 'Auto'} ({autoComplexRate})
-                                        </button>
-                                    ) : undefined
-                                }
                             />
 
                             {/* Per-element max needed breakdown & overdose hint */}
@@ -1514,22 +1193,6 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                                                 onChange={(raw) => handleSimpleRateChange(row.element, raw)}
                                                 placeholder={isSelected ? '0' : '—'}
                                                 ariaLabel={`${ELEMENT_META[row.element].label} ${loc === 'uk' ? 'норма кг/га' : 'rate kg/ha'}`}
-                                                resetAction={
-                                                    !readOnly &&
-                                                    isSelected &&
-                                                    row.sel?.isManualRate &&
-                                                    row.autoSimpleRate !== row.physRate ? (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                                handleResetSimpleAutoRate(row.element, row.autoSimpleRate)
-                                                            }
-                                                            className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-200 hover:underline whitespace-nowrap tabular-nums"
-                                                        >
-                                                            ↺ {loc === 'uk' ? 'Авто' : 'Auto'} ({row.autoSimpleRate})
-                                                        </button>
-                                                    ) : undefined
-                                                }
                                             />
                                             {isSelected && (
                                                 <div className="mt-1 text-[11px] leading-tight text-right tabular-nums">
@@ -1621,9 +1284,8 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                     const updated = loadCatalogFromStorage();
                     setCatalog(updated);
                     if (addModalState.target === 'complex') {
-                        const prevElements = getComplexElements(complexFertilizer);
-                        const nextDraft: ComplexFertilizer = {
-                            ...complexFertilizer,
+                        onComplexFertilizerChange((prev) => ({
+                            ...prev,
                             enabled: true,
                             catalogId: newItem.id,
                             name: newItem.name,
@@ -1632,56 +1294,23 @@ export const BasicApplicationCalculator: React.FC<BasicApplicationCalculatorProp
                             k2o: String(newItem.composition.k2o || 0),
                             cao: String(newItem.composition.cao || 0),
                             mg: String(newItem.composition.mgo || 0),
-                            isManualRate: false,
-                        };
-                        const affected = Array.from(
-                            new Set<NutrientElementKey>([...prevElements, ...getComplexElements(nextDraft)])
-                        );
-                        onComplexFertilizerChange((prev) => {
-                            const next: ComplexFertilizer = {
-                                ...prev,
-                                enabled: true,
-                                catalogId: newItem.id,
-                                name: newItem.name,
-                                n: String(newItem.composition.n || 0),
-                                p2o5: String(newItem.composition.p2o5 || 0),
-                                k2o: String(newItem.composition.k2o || 0),
-                                cao: String(newItem.composition.cao || 0),
-                                mg: String(newItem.composition.mgo || 0),
-                                isManualRate: false,
-                            };
-                            const calc = calculateBasicComplexAutoRate(next, displayNeedsAfterAmendment);
-                            next.rate = calc > 0 ? String(calc) : '';
-                            return next;
-                        });
-                        triggerBasicCascade(affected);
+                            isManualRate: true,
+                        }));
                     } else {
                         const targetEl = addModalState.target as SimpleBasicElement;
                         const pct = getElementPctFromCatalog(newItem, targetEl);
                         if (pct > 0) {
-                            const remNeed = soilNeedsMap.afterComplex[targetEl] || 0;
-                            const autoRate = remNeed > 0 ? Math.round((remNeed / pct) * 100) : 0;
-                            const newSel = {
-                                selectedFertilizer: String(pct),
-                                catalogId: newItem.id,
-                                fertilizerName: newItem.name,
-                                manualRate: autoRate,
-                                isManualRate: false,
-                                skipBasic: false,
-                            };
-                            const affected = Array.from(
-                                new Set<NutrientElementKey>([
-                                    ...getSimpleAffectedElements(targetEl, selections[targetEl]),
-                                    ...getSimpleAffectedElements(targetEl, newSel),
-                                ])
-                            );
-                            onSelectionsChange((prev) => {
-                                const nextMap = { ...prev, [targetEl]: newSel };
-                                return releaseInteractingSimpleLocks(nextMap, affected, targetEl).next;
-                            });
-                            onBasicInteraction?.(
-                                releaseInteractingSimpleLocks(selections, affected, targetEl).expandedAffected
-                            );
+                            onSelectionsChange((prev) => ({
+                                ...prev,
+                                [targetEl]: {
+                                    selectedFertilizer: String(pct),
+                                    catalogId: newItem.id,
+                                    fertilizerName: newItem.name,
+                                    manualRate: prev[targetEl]?.manualRate ?? null,
+                                    isManualRate: true,
+                                    skipBasic: false,
+                                },
+                            }));
                         }
                     }
                     setAddModalState((prev) => ({ ...prev, open: false }));

@@ -20,15 +20,11 @@ import {
     calculateStarterSuppliedNutrients,
     calculateTopdressingSupplied,
     getEffectiveTopdressingPhysicalKg,
-    getPrimaryTopdressingElement,
-    getTopdressingElements,
     isManualTopdressingMode,
     isNonIrrigatedTopdressingCrop,
-    reconcileTopdressingItems,
     scaleCustomWeeklyColumn,
     sumWeeklyPlanTotals,
     type BasicCarryoverToStarter,
-    type NutrientElementKey,
     type SuppliedNutrients,
 } from '../utils/fertigationCalculator';
 import { findScheduleKeyForCulture } from '../utils/cropReferenceStorage';
@@ -73,7 +69,6 @@ interface FertigationProgramProps {
     setSpringFertilizerRate: (rate: number | null) => void;
     fertigationRates?: FertigationManualRates;
     setFertigationRates?: React.Dispatch<React.SetStateAction<FertigationManualRates>>;
-    onStarterInteraction?: (affectedElements: NutrientElementKey[]) => void;
     manualMode?: boolean;
     readOnly?: boolean;
     lang: Language;
@@ -120,7 +115,6 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
     setSpringFertilizerRate,
     fertigationRates,
     setFertigationRates,
-    onStarterInteraction,
     manualMode = true,
     readOnly = false,
     lang,
@@ -241,16 +235,6 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         return Math.max(0, totalRemK - (basicCarryover?.K2O ?? 0));
     }, [remainingFertigationK2O, remainingBeforeStarter, initialNeeds, basicCarryover]);
 
-    const computeStarterAuto = (sf: SpringFertilizer) =>
-        calculateStarterFertilizerAutoRate({
-            springFertilizer: sf,
-            remainingFertigationK2O: resolvedRemainingFertK2O,
-            fallbackBaseFertigationK2O,
-            isNonIrrigated: isLegacyRainfedCarrot,
-            basicCarryover,
-            includeFertigationCompensation: !starterOnly,
-        });
-
     const starterAutoResult = useMemo(
         () =>
             calculateStarterFertilizerAutoRate({
@@ -272,54 +256,17 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
     );
     const autoStarterRate = starterAutoResult.rate;
 
-    // Keep non-overridden starter rate synced if basic stage / compensation changes
-    useEffect(() => {
-        if (readOnly || !springFertilizer.enabled || springFertilizer.isManualRate !== false) return;
-        if (springFertilizerRate !== autoStarterRate) {
-            setSpringFertilizerRate(autoStarterRate);
-        }
-    }, [
-        readOnly,
-        springFertilizer.enabled,
-        springFertilizer.isManualRate,
-        springFertilizerRate,
-        autoStarterRate,
-        setSpringFertilizerRate,
-    ]);
-
     const starterRateNum = springFertilizer.enabled && springFertilizerRate && springFertilizerRate > 0 ? springFertilizerRate : 0;
     const starterSupplied = useMemo(
         () => calculateStarterSuppliedNutrients(springFertilizer, starterRateNum),
         [springFertilizer, starterRateNum]
     );
 
-    const getStarterElements = (sf: SpringFertilizer): NutrientElementKey[] => {
-        const res: NutrientElementKey[] = [];
-        if ((parseFloat(sf.n || '0') || 0) > 0) res.push('N');
-        if ((parseFloat(sf.p || '0') || 0) > 0) res.push('P2O5');
-        if ((parseFloat(sf.k || '0') || 0) > 0) res.push('K2O');
-        if ((parseFloat(sf.ca || '0') || 0) > 0) res.push('CaO');
-        if ((parseFloat(sf.mg || '0') || 0) > 0) res.push('MgO');
-        return res;
-    };
-
-    // Starter handlers (auto-calculate on selection, manual override supported)
+    // Starter handlers (strictly manual during editing — never auto-pick or cascade rates)
     const handleStarterFieldChange = (field: keyof SpringFertilizer, value: string | boolean | number) => {
-        const prevElements = getStarterElements(springFertilizer);
-        const next: SpringFertilizer = { ...springFertilizer, [field]: value };
-        let nextRateToSet: number | null | undefined = undefined;
+        const next: SpringFertilizer = { ...springFertilizer, [field]: value, isManualRate: true };
 
-        if (field === 'enabled') {
-            if (value === true && (springFertilizer.isManualRate === false || springFertilizerRate === null)) {
-                next.isManualRate = false;
-                nextRateToSet = computeStarterAuto(next).rate;
-            }
-        } else if (field === 'kCompensation') {
-            next.isManualRate = false;
-            if (next.enabled) {
-                nextRateToSet = computeStarterAuto(next).rate;
-            }
-        } else if (field === 'n' || field === 'p' || field === 'k' || field === 'ca' || field === 'mg') {
+        if (field === 'n' || field === 'p' || field === 'k' || field === 'ca' || field === 'mg') {
             const matched = findMatchingCatalogFertilizer(
                 {
                     n: parseFloat(next.n || '0') || 0,
@@ -332,20 +279,9 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             );
             next.catalogId = matched?.id;
             next.name = matched?.name;
-            if (next.enabled && (springFertilizer.isManualRate === false || springFertilizerRate === null)) {
-                next.isManualRate = false;
-                nextRateToSet = computeStarterAuto(next).rate;
-            }
         }
 
         setSpringFertilizer(next);
-        if (nextRateToSet !== undefined) {
-            setSpringFertilizerRate(nextRateToSet);
-        }
-        const affected = Array.from(new Set<NutrientElementKey>([...prevElements, ...getStarterElements(next)]));
-        if (affected.length > 0) {
-            onStarterInteraction?.(affected);
-        }
     };
 
     const handleManualStarterRateChange = (raw: string) => {
@@ -356,19 +292,6 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         } else {
             const num = Math.max(0, parseFloat(v));
             setSpringFertilizerRate(!isNaN(num) ? num : null);
-        }
-        const affected = getStarterElements(springFertilizer);
-        if (affected.length > 0) {
-            onStarterInteraction?.(affected);
-        }
-    };
-
-    const handleResetStarterAutoRate = () => {
-        setSpringFertilizer((prev) => ({ ...prev, isManualRate: false }));
-        setSpringFertilizerRate(autoStarterRate);
-        const affected = getStarterElements(springFertilizer);
-        if (affected.length > 0) {
-            onStarterInteraction?.(affected);
         }
     };
 
@@ -383,14 +306,14 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                 ...prev,
                 catalogId: undefined,
                 name: undefined,
+                isManualRate: true,
             }));
             return;
         }
         const item = catalog.find((c) => c.id === catalogId);
         if (!item) return;
-        const prevElements = getStarterElements(springFertilizer);
-        const next: SpringFertilizer = {
-            ...springFertilizer,
+        setSpringFertilizer((prev) => ({
+            ...prev,
             enabled: true,
             catalogId: item.id,
             name: item.name,
@@ -399,23 +322,16 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             k: String(item.composition.k2o || 0),
             ca: String(item.composition.cao || 0),
             mg: String(item.composition.mgo || 0),
-            isManualRate: false,
-        };
-        setSpringFertilizer(next);
-        setSpringFertilizerRate(computeStarterAuto(next).rate);
-        const affected = Array.from(new Set<NutrientElementKey>([...prevElements, ...getStarterElements(next)]));
-        if (affected.length > 0) {
-            onStarterInteraction?.(affected);
-        }
+            isManualRate: true,
+        }));
     };
 
     const applyStarterPreset = (
         preset: { id: string; n: string; p: string; k: string; ca: string; mg: string }
     ) => {
         const cat = catalog.find((c) => c.id === preset.id);
-        const prevElements = getStarterElements(springFertilizer);
-        const next: SpringFertilizer = {
-            ...springFertilizer,
+        setSpringFertilizer((prev) => ({
+            ...prev,
             enabled: true,
             n: preset.n,
             p: preset.p,
@@ -424,18 +340,11 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             mg: preset.mg,
             catalogId: cat?.id || preset.id,
             name: cat?.name,
-            isManualRate: false,
-        };
-        setSpringFertilizer(next);
-        setSpringFertilizerRate(computeStarterAuto(next).rate);
-        const affected = Array.from(new Set<NutrientElementKey>([...prevElements, ...getStarterElements(next)]));
-        if (affected.length > 0) {
-            onStarterInteraction?.(affected);
-        }
+            isManualRate: true,
+        }));
     };
 
     const handleClearStarter = () => {
-        const prevElements = getStarterElements(springFertilizer);
         setSpringFertilizer({
             n: '',
             p: '',
@@ -444,10 +353,9 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             mg: '',
             enabled: false,
             kCompensation: 50,
-            isManualRate: false,
+            isManualRate: true,
         });
         setSpringFertilizerRate(null);
-        onStarterInteraction?.(prevElements.length > 0 ? prevElements : ['N', 'P2O5', 'K2O', 'CaO', 'MgO']);
     };
 
     // Fertigation calculations
@@ -582,31 +490,19 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             mgo: catItem.composition.mgo || 0,
         };
         const newItemId = `td-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-        const newElements = getTopdressingElements(composition);
-        const primary = getPrimaryTopdressingElement(composition);
         setFertigationRates((prev) => {
             const base = prev.topdressingItems ?? topdressingItems;
-            const existingSupplied = calculateTopdressingSupplied(base);
-            const initialActiveRem = primary ? Math.max(0, remFert[primary.element] - existingSupplied[primary.element]) : 0;
-            const initialRate = primary && primary.pct > 0 && initialActiveRem > 0.05
-                ? Math.round((initialActiveRem / primary.pct) * 100)
-                : 0;
             const newItem: TopdressingItem = {
                 id: newItemId,
                 catalogId: catItem.id,
                 fertilizerName: catItem.name,
-                rateKgPerHa: initialRate,
-                isManualRate: false,
+                rateKgPerHa: null,
+                isManualRate: true,
                 composition,
             };
-            const appended = [...base, newItem];
-            const reconciled = reconcileTopdressingItems(appended, remFert, {
-                editedItemId: newItemId,
-                affectedElements: newElements,
-            });
             return {
                 ...prev,
-                topdressingItems: reconciled,
+                topdressingItems: [...base, newItem],
             };
         });
     };
@@ -624,29 +520,19 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         };
         setFertigationRates((prev) => {
             const base = prev.topdressingItems ?? topdressingItems;
-            const prevRow = base.find((r) => r.id === itemId);
-            const affected = Array.from(
-                new Set<NutrientElementKey>([
-                    ...getTopdressingElements(prevRow?.composition),
-                    ...getTopdressingElements(newComposition),
-                ])
-            );
-            const updated = base.map((row) =>
-                row.id === itemId
-                    ? {
-                          ...row,
-                          catalogId: catItem.id,
-                          fertilizerName: catItem.name,
-                          isManualRate: false,
-                          composition: newComposition,
-                      }
-                    : row
-            );
             return {
                 ...prev,
-                topdressingItems: reconcileTopdressingItems(updated, remFert, {
-                    affectedElements: affected,
-                }),
+                topdressingItems: base.map((row) =>
+                    row.id === itemId
+                        ? {
+                              ...row,
+                              catalogId: catItem.id,
+                              fertilizerName: catItem.name,
+                              isManualRate: true,
+                              composition: newComposition,
+                          }
+                        : row
+                ),
             };
         });
     };
@@ -658,18 +544,11 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         const nextVal = parsed !== null && Number.isFinite(parsed) ? parsed : null;
         setFertigationRates((prev) => {
             const base = prev.topdressingItems ?? topdressingItems;
-            const editedRow = base.find((r) => r.id === itemId);
-            const affected = getTopdressingElements(editedRow?.composition);
-            const updated = base.map((row) =>
-                row.id === itemId ? { ...row, rateKgPerHa: nextVal, isManualRate: true } : row
-            );
-            const reconciled = reconcileTopdressingItems(updated, remFert, {
-                editedItemId: itemId,
-                affectedElements: affected,
-            });
             return {
                 ...prev,
-                topdressingItems: reconciled,
+                topdressingItems: base.map((row) =>
+                    row.id === itemId ? { ...row, rateKgPerHa: nextVal, isManualRate: true } : row
+                ),
             };
         });
     };
@@ -678,14 +557,9 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         if (readOnly || !setFertigationRates) return;
         setFertigationRates((prev) => {
             const base = prev.topdressingItems ?? topdressingItems;
-            const removedRow = base.find((r) => r.id === itemId);
-            const affected = getTopdressingElements(removedRow?.composition);
-            const filtered = base.filter((row) => row.id !== itemId);
             return {
                 ...prev,
-                topdressingItems: reconcileTopdressingItems(filtered, remFert, {
-                    affectedElements: affected,
-                }),
+                topdressingItems: base.filter((row) => row.id !== itemId),
             };
         });
     };
@@ -729,95 +603,48 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         [remFert, nitrogenFertilizer, potassiumFertilizer, effectiveFertRates]
     );
 
-    // Keep non-overridden irrigated fertigation rates synced when N/K fertilizer or earlier stages change
-    useEffect(() => {
-        if (readOnly || isNonIrrigated || !manualMode || !setFertigationRates) return;
-        const next = autoFert.nextRates;
-        const keys = ['nitrogen', 'phosphorus', 'potassium', 'calcium', 'magnesium'] as const;
-        const isDifferent = keys.some((k) => {
-            const currVal = effectiveFertRates[k] ?? null;
-            const nextVal = next[k] ?? null;
-            if (currVal === null && nextVal === null) return false;
-            if (currVal === null || nextVal === null) return true;
-            return Math.abs(currVal - nextVal) > 0.05;
-        });
-        if (isDifferent) {
-            setFertigationRates((prev) => {
-                const recomputed = calculateAutoFertigationRates({
-                    remainingNeeds: remFert,
-                    nitrogenFertilizer,
-                    potassiumFertilizer,
-                    currentRates: prev,
-                }).nextRates;
-                return recomputed;
-            });
-        }
-    }, [
-        readOnly,
-        isNonIrrigated,
-        manualMode,
-        setFertigationRates,
-        autoFert.nextRates,
-        effectiveFertRates,
-        remFert,
-        nitrogenFertilizer,
-        potassiumFertilizer,
-    ]);
-
     const handleNitrogenFertilizerChange = (val: string) => {
         setNitrogenFertilizer(val);
         if (!setFertigationRates || !manualMode) return;
-
-        if (isNonIrrigated) {
-            if (!val) {
-                setFertigationRates((prev) => ({
+        if (!val) {
+            setFertigationRates((prev) => {
+                const nextCustomWeekly =
+                    Array.isArray(prev.customWeeklyPlan) && prev.customWeeklyPlan.length > 0
+                        ? scaleCustomWeeklyColumn(prev.customWeeklyPlan, 'nitrogen', 0)
+                        : prev.customWeeklyPlan;
+                return {
                     ...prev,
                     nitrogen: null,
-                    manualOverrides: prev.manualOverrides
-                        ? { ...prev.manualOverrides, nitrogen: false }
-                        : undefined,
-                }));
-            } else {
-                const autoRate = calculateNonIrrigatedNitrogenPlan(val).physicalRateKgPerHa;
-                setFertigationRates((prev) => ({
-                    ...prev,
-                    nitrogen: autoRate,
-                    manualOverrides: prev.manualOverrides
-                        ? { ...prev.manualOverrides, nitrogen: false }
-                        : undefined,
-                }));
-            }
-            return;
+                    manualOverrides: {
+                        ...(prev.manualOverrides || {}),
+                        nitrogen: true,
+                    },
+                    ...(nextCustomWeekly ? { customWeeklyPlan: nextCustomWeekly } : {}),
+                };
+            });
         }
-
-        setFertigationRates((prev) => {
-            const nextOverrides = { ...(prev.manualOverrides || {}) };
-            delete nextOverrides.nitrogen;
-            return calculateAutoFertigationRates({
-                remainingNeeds: remFert,
-                nitrogenFertilizer: val,
-                potassiumFertilizer,
-                currentRates: { ...prev, manualOverrides: nextOverrides },
-            }).nextRates;
-        });
     };
 
     const handlePotassiumFertilizerChange = (val: string) => {
         setPotassiumFertilizer(val);
         if (!setFertigationRates || !manualMode || isNonIrrigated) return;
-
-        setFertigationRates((prev) => {
-            const nextOverrides = { ...(prev.manualOverrides || {}) };
-            delete nextOverrides.potassium;
-            // Switching between K2SO4 (0% N) and KNO3 (13.5% N) directly changes secondary N -> rebalance nitrogen
-            delete nextOverrides.nitrogen;
-            return calculateAutoFertigationRates({
-                remainingNeeds: remFert,
-                nitrogenFertilizer,
-                potassiumFertilizer: val,
-                currentRates: { ...prev, manualOverrides: nextOverrides },
-            }).nextRates;
-        });
+        if (!val) {
+            setFertigationRates((prev) => {
+                const nextCustomWeekly =
+                    Array.isArray(prev.customWeeklyPlan) && prev.customWeeklyPlan.length > 0
+                        ? scaleCustomWeeklyColumn(prev.customWeeklyPlan, 'potassium', 0)
+                        : prev.customWeeklyPlan;
+                return {
+                    ...prev,
+                    potassium: null,
+                    manualOverrides: {
+                        ...(prev.manualOverrides || {}),
+                        potassium: true,
+                    },
+                    ...(nextCustomWeekly ? { customWeeklyPlan: nextCustomWeekly } : {}),
+                };
+            });
+        }
     };
 
     type FertRateKey = 'nitrogen' | 'phosphorus' | 'potassium' | 'calcium' | 'magnesium';
@@ -865,25 +692,12 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                 ...(prev.manualOverrides || {}),
                 [key]: true,
             };
-            const impactsNitrogen =
-                key === 'calcium' ||
-                (key === 'potassium' && potassiumFertilizer === 'potassium-nitrate');
-            const draft: FertigationManualRates = {
+            return {
                 ...prev,
                 [key]: nextTotals[key],
                 manualOverrides: nextOverrides,
                 customWeeklyPlan: nextRows,
             };
-            if (impactsNitrogen && !isNonIrrigated) {
-                delete nextOverrides.nitrogen;
-                return calculateAutoFertigationRates({
-                    remainingNeeds: remFert,
-                    nitrogenFertilizer,
-                    potassiumFertilizer,
-                    currentRates: { ...draft, manualOverrides: nextOverrides },
-                }).nextRates;
-            }
-            return draft;
         });
     };
 
@@ -923,38 +737,18 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             const nextOverrides = { ...(prev.manualOverrides || {}) };
             const keys: FertRateKey[] = ['nitrogen', 'phosphorus', 'potassium', 'calcium', 'magnesium'];
             const updatedRates: Partial<FertigationManualRates> = {};
-            let changedCaOrKno3 = false;
             keys.forEach((k) => {
                 if (Math.abs(prevTotals[k] - nextTotals[k]) > 0.01) {
                     updatedRates[k] = nextTotals[k];
                     nextOverrides[k] = true;
-                    if (
-                        k === 'calcium' ||
-                        (k === 'potassium' && potassiumFertilizer === 'potassium-nitrate')
-                    ) {
-                        changedCaOrKno3 = true;
-                    }
                 }
             });
-            const draft: FertigationManualRates = {
+            return {
                 ...prev,
                 ...updatedRates,
                 manualOverrides: Object.keys(nextOverrides).length > 0 ? nextOverrides : undefined,
                 customWeeklyPlan: nextRows,
             };
-            if (changedCaOrKno3 && !isNonIrrigated) {
-                delete nextOverrides.nitrogen;
-                return calculateAutoFertigationRates({
-                    remainingNeeds: remFert,
-                    nitrogenFertilizer,
-                    potassiumFertilizer,
-                    currentRates: {
-                        ...draft,
-                        manualOverrides: Object.keys(nextOverrides).length > 0 ? nextOverrides : undefined,
-                    },
-                }).nextRates;
-            }
-            return draft;
         });
     };
 
@@ -1004,46 +798,12 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                 ...(prev.manualOverrides || {}),
                 [key]: true,
             };
-            const impactsNitrogen =
-                !isNonIrrigated &&
-                (key === 'calcium' ||
-                    (key === 'potassium' && potassiumFertilizer === 'potassium-nitrate'));
-            const draft: FertigationManualRates = {
+            return {
                 ...prev,
                 [key]: cleanVal,
                 manualOverrides: nextOverrides,
                 ...(nextCustomWeekly ? { customWeeklyPlan: nextCustomWeekly } : {}),
             };
-            if (impactsNitrogen) {
-                delete nextOverrides.nitrogen;
-                return calculateAutoFertigationRates({
-                    remainingNeeds: remFert,
-                    nitrogenFertilizer,
-                    potassiumFertilizer,
-                    currentRates: { ...draft, manualOverrides: nextOverrides },
-                }).nextRates;
-            }
-            return draft;
-        });
-    };
-
-    const resetFertRateToAuto = (key: FertRateKey) => {
-        if (!setFertigationRates) return;
-        setFertigationRates((prev) => {
-            const nextOverrides = { ...(prev.manualOverrides || {}) };
-            delete nextOverrides[key];
-            if (
-                key === 'calcium' ||
-                (key === 'potassium' && potassiumFertilizer === 'potassium-nitrate')
-            ) {
-                delete nextOverrides.nitrogen;
-            }
-            return calculateAutoFertigationRates({
-                remainingNeeds: remFert,
-                nitrogenFertilizer,
-                potassiumFertilizer,
-                currentRates: { ...prev, manualOverrides: nextOverrides },
-            }).nextRates;
         });
     };
 
@@ -1354,8 +1114,8 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                             </h3>
                             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                 {loc === 'uk'
-                                    ? 'Оберіть стартове добриво — норма розрахується автоматично за потребою K₂O з можливістю зміни вручну (кг/га).'
-                                    : 'Select a starter fertilizer — the rate auto-calculates by K₂O target with manual override (kg/ha).'}
+                                    ? 'Оберіть стартове добриво та вкажіть норму внесення вручну (кг/га) — автопідбір під час редагування вимкнено.'
+                                    : 'Select a starter fertilizer and enter the application rate manually (kg/ha) — auto-selection is disabled during manual editing.'}
                             </p>
                         </div>
                         {!readOnly && (springFertilizer.enabled || starterRateNum > 0) && (
@@ -1616,20 +1376,6 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                         onChange={(raw) => handleManualStarterRateChange(raw)}
                                         placeholder="0"
                                         ariaLabel={loc === 'uk' ? 'Норма стартового добрива, кг/га' : 'Starter fertilizer rate, kg/ha'}
-                                        resetAction={
-                                            !readOnly &&
-                                            springFertilizer.isManualRate &&
-                                            Math.abs(starterRateNum - (autoStarterRate ?? 0)) >= 1 ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={handleResetStarterAutoRate}
-                                                    className="px-2.5 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-white dark:bg-slate-900 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-300 dark:border-emerald-700/80 rounded-lg transition-colors whitespace-nowrap tabular-nums"
-                                                    title={loc === 'uk' ? 'Повернути автоматичну норму' : 'Reset to auto rate'}
-                                                >
-                                                    ↺ {loc === 'uk' ? 'Авто' : 'Auto'} ({autoStarterRate ?? 0})
-                                                </button>
-                                            ) : undefined
-                                        }
                                     />
                                 </div>
 
@@ -1724,8 +1470,8 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                           ? 'Seleccione manualmente fertilizantes de la base de datos e ingrese la dosis de aplicación (kg/ha).'
                                           : 'Select topdressing fertilizers manually from the database (ammonium nitrate, urea, calcium nitrate, UAN-32, etc.) and enter rates in kg/ha.'
                                     : loc === 'uk'
-                                      ? 'Оберіть азотне та/або калійне добриво — сезонні норми розрахуються автоматично з можливістю ручної корекції.'
-                                      : 'Select nitrogen and/or potassium fertilizers — seasonal rates auto-calculate with manual override.'}
+                                      ? 'Оберіть азотне та/або калійне добриво та вкажіть сезонні норми вручну (кг/га) — автопідбір під час редагування вимкнено.'
+                                      : 'Select nitrogen and/or potassium fertilizers and enter seasonal rates manually (kg/ha) — auto-selection is disabled during manual editing.'}
                             </p>
                         </div>
 
@@ -2153,23 +1899,6 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                     (row.key === 'nitrogen' && !nitrogenFertilizer) ||
                                                                     (row.key === 'potassium' && !potassiumFertilizer);
                                                                 const suggestedVal = autoFert.suggested[row.key];
-                                                                const isOverridden = Boolean(
-                                                                    effectiveFertRates.manualOverrides?.[row.key]
-                                                                );
-                                                                const canResetAuto =
-                                                                    !readOnly &&
-                                                                    manualMode &&
-                                                                    isOverridden &&
-                                                                    (row.key === 'nitrogen'
-                                                                        ? Boolean(nitrogenFertilizer)
-                                                                        : row.key === 'potassium'
-                                                                          ? Boolean(potassiumFertilizer)
-                                                                          : Boolean(
-                                                                                nitrogenFertilizer ||
-                                                                                    potassiumFertilizer ||
-                                                                                    (remFert.N <= 0.5 && remFert.K2O <= 0.5)
-                                                                            )) &&
-                                                                    Math.abs(suggestedVal - row.physRate) > 0.05;
                                                                 const rowBaseMax =
                                                                     row.key === 'phosphorus' || row.key === 'magnesium'
                                                                         ? 200
@@ -2200,20 +1929,6 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                                         }
                                                                         placeholder={isRowDisabled ? '—' : '0'}
                                                                         ariaLabel={`${row.elementLabel} ${loc === 'uk' ? 'норма кг/га' : 'rate kg/ha'}`}
-                                                                        resetAction={
-                                                                            canResetAuto ? (
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={() =>
-                                                                                        resetFertRateToAuto(row.key)
-                                                                                    }
-                                                                                    className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-200 hover:underline whitespace-nowrap tabular-nums"
-                                                                                >
-                                                                                    ↺ {loc === 'uk' ? 'Авто' : 'Auto'} (
-                                                                                    {formatNum(suggestedVal)})
-                                                                                </button>
-                                                                            ) : undefined
-                                                                        }
                                                                     />
                                                                 );
                                                             })()}
@@ -2901,8 +2616,8 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                 ? 'Сезонні норми фертигації розраховано вище. Для цієї культури ще не задано шаблон тижневого розподілу.'
                                                 : 'Seasonal fertigation rates are calculated above. No weekly distribution template is configured for this crop yet.'
                                             : loc === 'uk'
-                                              ? 'Оберіть азотне та/або калійне добриво у таблиці вище, щоб автоматично розрахувати сезонні норми та сформувати тижневий графік.'
-                                              : 'Select nitrogen and/or potassium fertilizers above to auto-calculate seasonal rates and generate the weekly schedule.'}
+                                              ? 'Оберіть азотне та/або калійне добриво і вкажіть сезонні норми у таблиці вище, щоб сформувати тижневий графік.'
+                                              : 'Select nitrogen and/or potassium fertilizers and enter seasonal rates above to generate the weekly schedule.'}
                                     </p>
                                     {canEditWeekly && !cultureKey && totalFertPhysicalKgPerHa > 0.05 && (
                                         <button
@@ -2940,9 +2655,8 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                 onClose={() => setIsAddStarterModalOpen(false)}
                 onSaved={(newItem) => {
                     setCatalog(loadCatalogFromStorage());
-                    const prevElements = getStarterElements(springFertilizer);
-                    const next: SpringFertilizer = {
-                        ...springFertilizer,
+                    setSpringFertilizer((prev) => ({
+                        ...prev,
                         enabled: true,
                         catalogId: newItem.id,
                         name: newItem.name,
@@ -2951,16 +2665,8 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                         k: String(newItem.composition.k2o || 0),
                         ca: String(newItem.composition.cao || 0),
                         mg: String(newItem.composition.mgo || 0),
-                        isManualRate: false,
-                    };
-                    setSpringFertilizer(next);
-                    setSpringFertilizerRate(computeStarterAuto(next).rate);
-                    const affected = Array.from(
-                        new Set<NutrientElementKey>([...prevElements, ...getStarterElements(next)])
-                    );
-                    if (affected.length > 0) {
-                        onStarterInteraction?.(affected);
-                    }
+                        isManualRate: true,
+                    }));
                     setIsAddStarterModalOpen(false);
                 }}
                 role="starter"

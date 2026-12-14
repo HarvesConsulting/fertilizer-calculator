@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import type {
     AutoCalculationMode,
     CalculationResults,
@@ -13,23 +13,17 @@ import { BasicApplicationCalculator } from './BasicApplicationCalculator';
 import { FertigationProgram } from './FertigationProgram';
 import { Language, t } from '../i18n';
 import {
-    calculateAutoFertigationRates,
     calculateBasicSuppliedNutrients,
     calculateBasicSurplus,
     calculateManualFertigationSupplied,
     calculateNonIrrigatedNitrogenPlan,
-    calculateStarterFertilizerAutoRate,
     calculateStarterSuppliedNutrients,
     calculateTopdressingSupplied,
-    expandAffectedFertigationKeys,
     getAdjustedFertigationNeedsForFullMode,
     getEffectiveAmendmentSuppliedForForm,
     getEffectiveTopdressingPhysicalKg,
-    getPrimaryTopdressingElement,
     isManualTopdressingMode,
     isNonIrrigatedTopdressingCrop,
-    reconcileTopdressingItems,
-    type NutrientElementKey,
     type SuppliedNutrients,
 } from '../utils/fertigationCalculator';
 import {
@@ -90,6 +84,157 @@ interface Step4ResultsProps {
     ratioSettings?: FertigationRatioSettings;
     farmId?: string;
     isAdmin?: boolean;
+}
+
+interface Step3UndoSnapshot {
+    selectedAmendment: string;
+    amendmentRate: string | undefined;
+    complexFertilizer: ComplexFertilizer;
+    basicFertilizers: BasicFertilizerSelections;
+    springFertilizer: SpringFertilizer;
+    springFertilizerRate: number | null;
+    nitrogenFertilizer: string;
+    potassiumFertilizer: string;
+    fertigationRates: FertigationManualRates;
+    autoCalcMode: AutoCalculationMode | undefined;
+    sowingDate: string | undefined;
+    prioritizeStock: boolean;
+}
+
+const MAX_UNDO_STEPS = 40;
+const COALESCE_WINDOW_MS = 750;
+
+function cloneStep3Snapshot(snap: Step3UndoSnapshot): Step3UndoSnapshot {
+    return {
+        selectedAmendment: snap.selectedAmendment,
+        amendmentRate: snap.amendmentRate,
+        complexFertilizer: { ...snap.complexFertilizer },
+        basicFertilizers: Object.fromEntries(
+            Object.entries(snap.basicFertilizers).map(([k, v]) => [k, { ...v }])
+        ),
+        springFertilizer: { ...snap.springFertilizer },
+        springFertilizerRate: snap.springFertilizerRate,
+        nitrogenFertilizer: snap.nitrogenFertilizer,
+        potassiumFertilizer: snap.potassiumFertilizer,
+        fertigationRates: {
+            ...snap.fertigationRates,
+            manualOverrides: snap.fertigationRates.manualOverrides
+                ? { ...snap.fertigationRates.manualOverrides }
+                : undefined,
+            customWeeklyPlan: snap.fertigationRates.customWeeklyPlan
+                ? snap.fertigationRates.customWeeklyPlan.map((r) => ({ ...r }))
+                : undefined,
+            topdressingItems: snap.fertigationRates.topdressingItems
+                ? snap.fertigationRates.topdressingItems.map((item) => ({
+                      ...item,
+                      composition: { ...item.composition },
+                  }))
+                : undefined,
+        },
+        autoCalcMode: snap.autoCalcMode,
+        sowingDate: snap.sowingDate,
+        prioritizeStock: snap.prioritizeStock,
+    };
+}
+
+/**
+ * Returns a field key if only a single continuous-edit property (e.g. a slider or numeric input)
+ * changed between two snapshots, allowing rapid slider drags / multi-digit typing to coalesce
+ * into a single logical undo step. Returns null for discrete or multi-field actions.
+ */
+function getCoalesceEditKey(prev: Step3UndoSnapshot, next: Step3UndoSnapshot): string | null {
+    const changedTop: string[] = [];
+    if (prev.selectedAmendment !== next.selectedAmendment) changedTop.push('selectedAmendment');
+    if (prev.amendmentRate !== next.amendmentRate) changedTop.push('amendmentRate');
+    if (JSON.stringify(prev.complexFertilizer) !== JSON.stringify(next.complexFertilizer)) changedTop.push('complex');
+    if (JSON.stringify(prev.basicFertilizers) !== JSON.stringify(next.basicFertilizers)) changedTop.push('basic');
+    if (JSON.stringify(prev.springFertilizer) !== JSON.stringify(next.springFertilizer)) changedTop.push('starter');
+    if (prev.springFertilizerRate !== next.springFertilizerRate) changedTop.push('starterRate');
+    if (prev.nitrogenFertilizer !== next.nitrogenFertilizer) changedTop.push('nFert');
+    if (prev.potassiumFertilizer !== next.potassiumFertilizer) changedTop.push('kFert');
+    if (JSON.stringify(prev.fertigationRates) !== JSON.stringify(next.fertigationRates)) changedTop.push('fert');
+    if (prev.autoCalcMode !== next.autoCalcMode) changedTop.push('autoCalcMode');
+    if (prev.sowingDate !== next.sowingDate) changedTop.push('sowingDate');
+    if (prev.prioritizeStock !== next.prioritizeStock) changedTop.push('prioritizeStock');
+
+    if (
+        changedTop.length === 1 &&
+        (changedTop[0] === 'amendmentRate' || changedTop[0] === 'starterRate')
+    ) {
+        return changedTop[0];
+    }
+    if (
+        changedTop.length === 2 &&
+        changedTop.includes('starterRate') &&
+        changedTop.includes('starter') &&
+        prev.springFertilizer.enabled === next.springFertilizer.enabled &&
+        prev.springFertilizer.catalogId === next.springFertilizer.catalogId &&
+        prev.springFertilizer.n === next.springFertilizer.n &&
+        prev.springFertilizer.p === next.springFertilizer.p &&
+        prev.springFertilizer.k === next.springFertilizer.k &&
+        prev.springFertilizer.ca === next.springFertilizer.ca &&
+        prev.springFertilizer.mg === next.springFertilizer.mg
+    ) {
+        return 'starterRate';
+    }
+    if (changedTop.length !== 1) return null;
+
+    const only = changedTop[0];
+    if (only === 'complex') {
+        if (prev.complexFertilizer.enabled !== next.complexFertilizer.enabled) return null;
+        if (prev.complexFertilizer.catalogId !== next.complexFertilizer.catalogId) return null;
+        const fields = ['rate', 'n', 'p2o5', 'k2o', 'cao', 'mg'] as const;
+        const diff = fields.filter((f) => prev.complexFertilizer[f] !== next.complexFertilizer[f]);
+        return diff.length === 1 ? `complex:${diff[0]}` : null;
+    }
+    if (only === 'starter') {
+        if (prev.springFertilizer.enabled !== next.springFertilizer.enabled) return null;
+        if (prev.springFertilizer.catalogId !== next.springFertilizer.catalogId) return null;
+        const fields = ['n', 'p', 'k', 'ca', 'mg', 'kCompensation'] as const;
+        const diff = fields.filter((f) => prev.springFertilizer[f] !== next.springFertilizer[f]);
+        return diff.length === 1 ? `starter:${diff[0]}` : null;
+    }
+    if (only === 'basic') {
+        const keys = Array.from(
+            new Set([...Object.keys(prev.basicFertilizers), ...Object.keys(next.basicFertilizers)])
+        );
+        const diffKeys = keys.filter(
+            (k) => JSON.stringify(prev.basicFertilizers[k]) !== JSON.stringify(next.basicFertilizers[k])
+        );
+        if (diffKeys.length !== 1) return null;
+        const el = diffKeys[0];
+        const a = prev.basicFertilizers[el];
+        const b = next.basicFertilizers[el];
+        if (!a || !b) return null;
+        if (a.selectedFertilizer === b.selectedFertilizer && a.catalogId === b.catalogId && a.manualRate !== b.manualRate) {
+            return `basic:${el}:rate`;
+        }
+        return null;
+    }
+    if (only === 'fert') {
+        const prevTd = prev.fertigationRates.topdressingItems;
+        const nextTd = next.fertigationRates.topdressingItems;
+        if (Array.isArray(prevTd) && Array.isArray(nextTd) && prevTd.length === nextTd.length) {
+            const diffIdx = prevTd
+                .map((item, idx) => (JSON.stringify(item) !== JSON.stringify(nextTd[idx]) ? idx : -1))
+                .filter((i) => i !== -1);
+            if (diffIdx.length === 1) {
+                const i = diffIdx[0];
+                if (prevTd[i].id === nextTd[i].id && prevTd[i].catalogId === nextTd[i].catalogId) {
+                    return `topdressing:${prevTd[i].id}:rate`;
+                }
+            }
+        }
+        const fertKeys = ['nitrogen', 'phosphorus', 'potassium', 'calcium', 'magnesium'] as const;
+        const diffFert = fertKeys.filter(
+            (k) => prev.fertigationRates[k] !== next.fertigationRates[k]
+        );
+        if (diffFert.length === 1) {
+            return `fert:${diffFert[0]}`;
+        }
+        return null;
+    }
+    return null;
 }
 
 const ELEMENTS = ['N', 'P2O5', 'K2O', 'CaO', 'MgO'] as const;
@@ -436,6 +581,172 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
     const [prioritizeStock, setPrioritizeStock] = useState(false);
     const [stockRevision, setStockRevision] = useState(0);
 
+    // Undo history stack for Step 3 actions
+    const currentSnapshot = useMemo<Step3UndoSnapshot>(
+        () => ({
+            selectedAmendment,
+            amendmentRate: formData.amendmentRate,
+            complexFertilizer,
+            basicFertilizers,
+            springFertilizer,
+            springFertilizerRate,
+            nitrogenFertilizer,
+            potassiumFertilizer,
+            fertigationRates,
+            autoCalcMode: formData.autoCalcMode,
+            sowingDate: formData.sowingDate,
+            prioritizeStock,
+        }),
+        [
+            selectedAmendment,
+            formData.amendmentRate,
+            complexFertilizer,
+            basicFertilizers,
+            springFertilizer,
+            springFertilizerRate,
+            nitrogenFertilizer,
+            potassiumFertilizer,
+            fertigationRates,
+            formData.autoCalcMode,
+            formData.sowingDate,
+            prioritizeStock,
+        ]
+    );
+    const currentSnapshotJson = useMemo(() => JSON.stringify(currentSnapshot), [currentSnapshot]);
+
+    const [undoStack, setUndoStack] = useState<Step3UndoSnapshot[]>([]);
+    const undoStackRef = useRef<Step3UndoSnapshot[]>([]);
+    undoStackRef.current = undoStack;
+    const lastCommittedSnapRef = useRef<Step3UndoSnapshot>(cloneStep3Snapshot(currentSnapshot));
+    const lastCommittedJsonRef = useRef<string>(currentSnapshotJson);
+    const lastPushMetaRef = useRef<{ time: number; key: string | null }>({ time: 0, key: null });
+    const isUndoingRef = useRef(false);
+    const prevAnalysisIndexRef = useRef(activeAnalysisIndex);
+
+    useEffect(() => {
+        if (prevAnalysisIndexRef.current !== activeAnalysisIndex) {
+            prevAnalysisIndexRef.current = activeAnalysisIndex;
+            setUndoStack([]);
+            undoStackRef.current = [];
+            lastCommittedSnapRef.current = cloneStep3Snapshot(currentSnapshot);
+            lastCommittedJsonRef.current = currentSnapshotJson;
+            lastPushMetaRef.current = { time: 0, key: null };
+            isUndoingRef.current = false;
+            return;
+        }
+
+        if (currentSnapshotJson === lastCommittedJsonRef.current) {
+            isUndoingRef.current = false;
+            return;
+        }
+
+        if (isUndoingRef.current) {
+            isUndoingRef.current = false;
+            lastCommittedSnapRef.current = cloneStep3Snapshot(currentSnapshot);
+            lastCommittedJsonRef.current = currentSnapshotJson;
+            return;
+        }
+
+        const prevSnap = lastCommittedSnapRef.current;
+        const now = Date.now();
+        const coalesceKey = getCoalesceEditKey(prevSnap, currentSnapshot);
+        const shouldCoalesce =
+            coalesceKey !== null &&
+            lastPushMetaRef.current.key === coalesceKey &&
+            now - lastPushMetaRef.current.time < COALESCE_WINDOW_MS &&
+            undoStackRef.current.length > 0;
+
+        if (shouldCoalesce) {
+            lastPushMetaRef.current = { time: now, key: coalesceKey };
+        } else {
+            const snapshotToPush = cloneStep3Snapshot(prevSnap);
+            setUndoStack((prev) => {
+                const next = [...prev, snapshotToPush];
+                return next.length > MAX_UNDO_STEPS ? next.slice(next.length - MAX_UNDO_STEPS) : next;
+            });
+            lastPushMetaRef.current = { time: now, key: coalesceKey };
+        }
+
+        lastCommittedSnapRef.current = cloneStep3Snapshot(currentSnapshot);
+        lastCommittedJsonRef.current = currentSnapshotJson;
+    }, [activeAnalysisIndex, currentSnapshot, currentSnapshotJson]);
+
+    const handleUndo = useCallback(() => {
+        const stack = undoStackRef.current;
+        if (stack.length === 0) return;
+        const target = cloneStep3Snapshot(stack[stack.length - 1]);
+        const nextStack = stack.slice(0, -1);
+
+        isUndoingRef.current = true;
+        undoStackRef.current = nextStack;
+        lastCommittedSnapRef.current = target;
+        lastCommittedJsonRef.current = JSON.stringify(target);
+        lastPushMetaRef.current = { time: 0, key: null };
+
+        setUndoStack(nextStack);
+        setSelectedAmendment(target.selectedAmendment);
+        setComplexFertilizer(target.complexFertilizer);
+        setBasicFertilizers(target.basicFertilizers);
+        setSpringFertilizer(target.springFertilizer);
+        setSpringFertilizerRate(target.springFertilizerRate);
+        setNitrogenFertilizer(target.nitrogenFertilizer);
+        setPotassiumFertilizer(target.potassiumFertilizer);
+        setFertigationRates(target.fertigationRates);
+        setPrioritizeStock(target.prioritizeStock);
+
+        const formPatch: Partial<FormData> = {};
+        if (target.amendmentRate !== formData.amendmentRate) {
+            formPatch.amendmentRate = target.amendmentRate;
+        }
+        if (target.autoCalcMode !== formData.autoCalcMode) {
+            formPatch.autoCalcMode = target.autoCalcMode;
+        }
+        if (target.sowingDate !== formData.sowingDate) {
+            formPatch.sowingDate = target.sowingDate;
+        }
+        if (Object.keys(formPatch).length > 0) {
+            onFormDataChange(formPatch);
+        }
+    }, [
+        formData.amendmentRate,
+        formData.autoCalcMode,
+        formData.sowingDate,
+        onFormDataChange,
+        setBasicFertilizers,
+        setComplexFertilizer,
+        setFertigationRates,
+        setNitrogenFertilizer,
+        setPotassiumFertilizer,
+        setSelectedAmendment,
+        setSpringFertilizer,
+        setSpringFertilizerRate,
+    ]);
+
+    const canUndo = undoStack.length > 0;
+
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+                const target = e.target as HTMLElement | null;
+                const tag = target?.tagName;
+                const isTextInput =
+                    tag === 'TEXTAREA' ||
+                    (tag === 'INPUT' &&
+                        !['range', 'checkbox', 'radio', 'button', 'submit'].includes(
+                            (target as HTMLInputElement).type
+                        )) ||
+                    target?.isContentEditable;
+                if (isTextInput) return;
+                if (undoStackRef.current.length > 0) {
+                    e.preventDefault();
+                    handleUndo();
+                }
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [handleUndo]);
+
     useEffect(() => {
         if (!isAdmin && activeTab === 'audit') {
             setActiveTab('builder');
@@ -710,172 +1021,6 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
         [remainingBeforeStarter]
     );
 
-    // Keep non-overridden starter rate synced when basic stage changes
-    useEffect(() => {
-        if (!springFertilizer.enabled || springFertilizer.isManualRate !== false) return;
-        const autoRate = calculateStarterFertilizerAutoRate({
-            springFertilizer,
-            remainingFertigationK2O,
-            fallbackBaseFertigationK2O:
-                plannedAdjustedFertigationNeeds.find((n) => n.element === 'K2O')?.norm ?? 0,
-            isNonIrrigated: isLegacyRainfedCarrot,
-            basicCarryover,
-            includeFertigationCompensation: showFertigation,
-        }).rate;
-        if (springFertilizerRate !== autoRate) {
-            setSpringFertilizerRate(autoRate);
-        }
-    }, [
-        springFertilizer,
-        springFertilizerRate,
-        remainingFertigationK2O,
-        plannedAdjustedFertigationNeeds,
-        isLegacyRainfedCarrot,
-        basicCarryover,
-        showFertigation,
-        setSpringFertilizerRate,
-    ]);
-
-    // Keep non-overridden irrigated fertigation rates synced across all stages
-    useEffect(() => {
-        if (!showFertigation || isNonIrrigated) return;
-        const next = calculateAutoFertigationRates({
-            remainingNeeds: remainingBeforeFertigation,
-            nitrogenFertilizer,
-            potassiumFertilizer,
-            currentRates: fertigationRates,
-        }).nextRates;
-        const keys = ['nitrogen', 'phosphorus', 'potassium', 'calcium', 'magnesium'] as const;
-        const isDifferent = keys.some((k) => {
-            const currVal = fertigationRates[k] ?? null;
-            const nextVal = next[k] ?? null;
-            if (currVal === null && nextVal === null) return false;
-            if (currVal === null || nextVal === null) return true;
-            return Math.abs(currVal - nextVal) > 0.05;
-        });
-        if (isDifferent) {
-            setFertigationRates((prev) =>
-                calculateAutoFertigationRates({
-                    remainingNeeds: remainingBeforeFertigation,
-                    nitrogenFertilizer,
-                    potassiumFertilizer,
-                    currentRates: prev,
-                }).nextRates
-            );
-        }
-    }, [
-        showFertigation,
-        isNonIrrigated,
-        remainingBeforeFertigation,
-        nitrogenFertilizer,
-        potassiumFertilizer,
-        fertigationRates,
-        setFertigationRates,
-    ]);
-
-    // Keep auto-linked non-irrigated topdressing items synced when Basic or Starter changes
-    useEffect(() => {
-        if (!showFertigation || !isNonIrrigated) return;
-        const items = fertigationRates.topdressingItems;
-        if (!Array.isArray(items) || items.length === 0) return;
-        if (!items.some((item) => item.isManualRate === false)) return;
-
-        const reconciled = reconcileTopdressingItems(items, remainingBeforeFertigation);
-        const changed = reconciled.some((nextItem, idx) => {
-            const currVal = items[idx].rateKgPerHa ?? 0;
-            const nextVal = nextItem.rateKgPerHa ?? 0;
-            return Math.abs(currVal - nextVal) > 0.05;
-        });
-        if (changed) {
-            setFertigationRates((prev) => {
-                const base = prev.topdressingItems;
-                if (!Array.isArray(base) || base.length === 0) return prev;
-                return {
-                    ...prev,
-                    topdressingItems: reconcileTopdressingItems(base, remainingBeforeFertigation),
-                };
-            });
-        }
-    }, [showFertigation, isNonIrrigated, fertigationRates.topdressingItems, remainingBeforeFertigation, setFertigationRates]);
-
-    // Cross-stage automatic interaction handlers:
-    // Changing one fertilizer releases manual locks on downstream interacting fertilizers so they auto-rebalance
-    const releaseStage3ForElements = (affectedElements: NutrientElementKey[]) => {
-        if (!showFertigation || affectedElements.length === 0) return;
-        if (isNonIrrigated) {
-            const affectedSet = new Set<NutrientElementKey>(affectedElements);
-            setFertigationRates((prev) => {
-                const items = prev.topdressingItems;
-                if (!Array.isArray(items) || items.length === 0) return prev;
-                let changed = false;
-                const nextItems = items.map((item) => {
-                    const primary = getPrimaryTopdressingElement(item.composition);
-                    if (primary && affectedSet.has(primary.element) && item.isManualRate !== false) {
-                        changed = true;
-                        return { ...item, isManualRate: false };
-                    }
-                    return item;
-                });
-                return changed ? { ...prev, topdressingItems: nextItems } : prev;
-            });
-            return;
-        }
-
-        const fertKeys = expandAffectedFertigationKeys(affectedElements, potassiumFertilizer);
-        if (fertKeys.length === 0) return;
-        setFertigationRates((prev) => {
-            const currOverrides = prev.manualOverrides;
-            if (!currOverrides) return prev;
-            let changed = false;
-            const nextOverrides = { ...currOverrides };
-            fertKeys.forEach((k) => {
-                if (nextOverrides[k]) {
-                    delete nextOverrides[k];
-                    changed = true;
-                }
-            });
-            if (!changed) return prev;
-            return {
-                ...prev,
-                manualOverrides: Object.keys(nextOverrides).length > 0 ? nextOverrides : undefined,
-            };
-        });
-    };
-
-    const handleBasicInteraction = (affectedElements: NutrientElementKey[]) => {
-        if (affectedElements.length === 0) return;
-        const downstream = new Set<NutrientElementKey>(affectedElements);
-        const starterHasK = springFertilizer.enabled && (parseFloat(springFertilizer.k || '0') || 0) > 0;
-        const shouldUnlockStarter =
-            starterHasK &&
-            affectedElements.includes('K2O') &&
-            (!showFertigation || isNonIrrigated) &&
-            springFertilizer.isManualRate !== false;
-
-        if (shouldUnlockStarter) {
-            setSpringFertilizer((prev) => ({ ...prev, isManualRate: false }));
-        }
-
-        const starterWillAutoSync =
-            starterHasK &&
-            affectedElements.includes('K2O') &&
-            (springFertilizer.isManualRate === false || shouldUnlockStarter);
-
-        if (starterWillAutoSync) {
-            if ((parseFloat(springFertilizer.n || '0') || 0) > 0) downstream.add('N');
-            if ((parseFloat(springFertilizer.p || '0') || 0) > 0) downstream.add('P2O5');
-            if ((parseFloat(springFertilizer.k || '0') || 0) > 0) downstream.add('K2O');
-            if ((parseFloat(springFertilizer.ca || '0') || 0) > 0) downstream.add('CaO');
-            if ((parseFloat(springFertilizer.mg || '0') || 0) > 0) downstream.add('MgO');
-        }
-
-        releaseStage3ForElements(Array.from(downstream));
-    };
-
-    const handleStarterInteraction = (affectedElements: NutrientElementKey[]) => {
-        releaseStage3ForElements(affectedElements);
-    };
-
     // Physical totals per stage
     const basicPhysicalKg = useMemo(() => {
         let sum = 0;
@@ -1000,6 +1145,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
             mg: '',
             rate: '',
             enabled: false,
+            isManualRate: true,
         });
         setSpringFertilizer({
             n: '',
@@ -1009,7 +1155,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
             mg: '',
             enabled: false,
             kCompensation: 50,
-            isManualRate: false,
+            isManualRate: true,
         });
         setSpringFertilizerRate(null);
         setNitrogenFertilizer('');
@@ -1017,22 +1163,7 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
         if (isNonIrrigated) {
             setFertigationRates({ topdressingItems: [] });
         } else {
-            const rawN = results.fertigation.find((f) => f.element === 'N')?.norm ?? 0;
-            const rawK = results.fertigation.find((f) => f.element === 'K2O')?.norm ?? 0;
-            if (rawN <= 0.5 && rawK <= 0.5) {
-                setFertigationRates({
-                    phosphorus: null,
-                    calcium: null,
-                    magnesium: null,
-                    manualOverrides: {
-                        phosphorus: true,
-                        calcium: true,
-                        magnesium: true,
-                    },
-                });
-            } else {
-                setFertigationRates({});
-            }
+            setFertigationRates({});
         }
         setCollapsedStages({});
         requestAnimationFrame(() => {
@@ -1377,6 +1508,32 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                   : loc === 'es'
                                     ? 'Auto-optimizar'
                                     : 'Auto-optimize'}
+                        </span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={handleUndo}
+                        disabled={!canUndo}
+                        title={
+                            loc === 'uk'
+                                ? 'Скасувати останню дію (Ctrl+Z)'
+                                : loc === 'es'
+                                  ? 'Deshacer la última acción (Ctrl+Z)'
+                                  : 'Undo last action (Ctrl+Z)'
+                        }
+                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+                    >
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l5-5M3 10l5 5" />
+                        </svg>
+                        <span>
+                            {loc === 'uk'
+                                ? 'Відмінити'
+                                : loc === 'es'
+                                  ? 'Deshacer'
+                                  : 'Undo'}
+                            {undoStack.length > 1 ? ` (${undoStack.length})` : ''}
                         </span>
                     </button>
 
@@ -2458,7 +2615,6 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                     onAmendmentRateChange={(rate) => onFormDataChange({ amendmentRate: rate })}
                                     complexFertilizer={complexFertilizer}
                                     onComplexFertilizerChange={setComplexFertilizer}
-                                    onBasicInteraction={handleBasicInteraction}
                                     manualMode={true}
                                     lang={lang}
                                 />
@@ -2563,7 +2719,6 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                                 setSpringFertilizerRate={setSpringFertilizerRate}
                                 fertigationRates={fertigationRates}
                                 setFertigationRates={setFertigationRates}
-                                onStarterInteraction={handleStarterInteraction}
                                 manualMode={true}
                                 lang={lang}
                                 onOpenSettings={onOpenSettings}
@@ -2702,6 +2857,31 @@ export const Step4Results: React.FC<Step4ResultsProps> = ({
                         className="px-3.5 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                     >
                         ⚡ {loc === 'uk' ? 'Автопідбір' : loc === 'es' ? 'Auto-optimizar' : 'Auto-optimize'}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleUndo}
+                        disabled={!canUndo}
+                        title={
+                            loc === 'uk'
+                                ? 'Скасувати останню дію (Ctrl+Z)'
+                                : loc === 'es'
+                                  ? 'Deshacer la última acción (Ctrl+Z)'
+                                  : 'Undo last action (Ctrl+Z)'
+                        }
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap cursor-pointer tabular-nums"
+                    >
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l5-5M3 10l5 5" />
+                        </svg>
+                        <span>
+                            {loc === 'uk'
+                                ? 'Відмінити'
+                                : loc === 'es'
+                                  ? 'Deshacer'
+                                  : 'Undo'}
+                            {undoStack.length > 1 ? ` (${undoStack.length})` : ''}
+                        </span>
                     </button>
                     <button
                         type="button"
