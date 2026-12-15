@@ -27,7 +27,12 @@ import {
     type BasicCarryoverToStarter,
     type SuppliedNutrients,
 } from '../utils/fertigationCalculator';
-import { findScheduleKeyForCulture } from '../utils/cropReferenceStorage';
+import {
+    findScheduleKeyForCulture,
+    getGrowthStageBadgeClass,
+    getGrowthStageLabel,
+    inferDefaultGrowthStage,
+} from '../utils/cropReferenceStorage';
 import { Language, t } from '../i18n';
 import { FertigationChart } from './FertigationChart';
 import { CompatibilityModal } from './CompatibilityModal';
@@ -660,6 +665,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         }
         return fertPlan.weeklyPlan.map((w) => ({
             week: w.week,
+            phase: w.phase,
             nitrogen: w.nitrogen > 0.05 ? Math.round(w.nitrogen * 10) / 10 : 0,
             phosphorus: w.phosphorus > 0.05 ? Math.round(w.phosphorus * 10) / 10 : 0,
             potassium: w.potassium > 0.05 ? Math.round(w.potassium * 10) / 10 : 0,
@@ -707,10 +713,12 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
             const baseRows = buildWeeklySnapshot(prev);
             const nextWeek =
                 baseRows.length > 0 ? Math.max(...baseRows.map((r) => r.week)) + 1 : 1;
+            const lastPhase = baseRows[baseRows.length - 1]?.phase ?? 'ripening';
             const nextRows: WeeklyFertigationRow[] = [
                 ...baseRows,
                 {
                     week: nextWeek,
+                    phase: lastPhase,
                     nitrogen: 0,
                     phosphorus: 0,
                     potassium: 0,
@@ -767,6 +775,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
         const weeksCount = 6;
         let rows: WeeklyFertigationRow[] = Array.from({ length: weeksCount }, (_, idx) => ({
             week: idx + 1,
+            phase: inferDefaultGrowthStage(idx, weeksCount),
             nitrogen: 0,
             phosphorus: 0,
             potassium: 0,
@@ -2321,6 +2330,13 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                 <thead>
                                                     <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/45 text-slate-500 dark:text-slate-400 font-semibold">
                                                         <th className="py-2.5 px-4 whitespace-nowrap">
+                                                            {loc === 'uk'
+                                                                ? 'Фаза розвитку'
+                                                                : loc === 'es'
+                                                                  ? 'Fase de desarrollo'
+                                                                  : 'Growth stage'}
+                                                        </th>
+                                                        <th className="py-2.5 px-3 whitespace-nowrap">
                                                             {loc === 'uk' ? 'Тиждень' : loc === 'es' ? 'Semana' : 'Week'}
                                                         </th>
                                                         {formData.sowingDate && (
@@ -2429,7 +2445,14 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
 
                                                         return (
                                                             <tr key={w.week} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/70 transition-colors">
-                                                                <td className="py-1.5 px-4 font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                                                                <td className="py-1.5 px-4 whitespace-nowrap">
+                                                                    <span
+                                                                        className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-semibold ${getGrowthStageBadgeClass(w.phase)}`}
+                                                                    >
+                                                                        {getGrowthStageLabel(w.phase, loc)}
+                                                                    </span>
+                                                                </td>
+                                                                <td className="py-1.5 px-3 font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
                                                                     <div className="inline-flex items-center gap-1.5">
                                                                         <span>
                                                                             {loc === 'uk'
@@ -2554,7 +2577,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                 </tbody>
                                                 <tfoot>
                                                     <tr className="border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 font-bold text-slate-900 dark:text-slate-100">
-                                                        <td className="py-2.5 px-4" colSpan={formData.sowingDate ? 2 : 1}>
+                                                        <td className="py-2.5 px-4" colSpan={formData.sowingDate ? 3 : 2}>
                                                             {loc === 'uk'
                                                                 ? 'Всього (кг/га)'
                                                                 : loc === 'es'
@@ -2569,7 +2592,7 @@ export const FertigationProgram: React.FC<FertigationProgramProps> = ({
                                                         {canEditWeekly && <td className="pr-3" />}
                                                     </tr>
                                                     <tr className="border-t border-slate-100 dark:border-slate-800/80 bg-emerald-50/40 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 font-semibold">
-                                                        <td className="py-2 px-4 text-[11px]" colSpan={formData.sowingDate ? 2 : 1}>
+                                                        <td className="py-2 px-4 text-[11px]" colSpan={formData.sowingDate ? 3 : 2}>
                                                             {loc === 'uk'
                                                                 ? `На поле (${formatNum(fieldArea)} га), кг`
                                                                 : loc === 'es'

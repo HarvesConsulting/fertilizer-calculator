@@ -16,10 +16,482 @@ import {
 } from './fertigationCalculator';
 import { getEffectiveSoilUtilization } from './fertigationSettings';
 import { AMENDMENTS, SIMPLE_FERTILIZERS } from '../constants';
-import { findScheduleKeyForCulture, getCultureDisplayName } from './cropReferenceStorage';
+import { findScheduleKeyForCulture, getCultureDisplayName, getGrowthStageLabel } from './cropReferenceStorage';
 import { Language, t, TranslationKey } from '../i18n';
+import {
+    DB_STORAGE_KEYS,
+    INITIAL_PRICE_ITEMS,
+    loadCatalogFromStorage,
+    loadFromDbStorage,
+} from '../data/fertilizerDatabases';
+import type { CurrencyCode, FertilizerCatalogItem, FertilizerPriceItem } from '../types';
+import { CURRENCY_TO_UAH } from './autoSystemOptimizer';
+import {
+    addCalendarDays,
+    buildMonthlyDeliverySchedule,
+    DELIVERY_LEAD_TIME_DAYS,
+    parseApplicationAnchorDate,
+    type DeliveryApplicationEvent,
+    type DeliveryCategoryKey,
+} from './deliverySchedule';
 
 declare const XLSX: any;
+
+const normalizeFertLookupKey = (name: string): string =>
+    name.trim().toLowerCase().replace(/\s+/g, ' ');
+
+const buildPriceResolver = () => {
+    const catalog = loadCatalogFromStorage();
+    const priceItems = loadFromDbStorage<FertilizerPriceItem[]>(
+        DB_STORAGE_KEYS.PRICES,
+        INITIAL_PRICE_ITEMS
+    );
+    const catalogById = new Map<string, FertilizerCatalogItem>();
+    const catalogByNormName = new Map<string, FertilizerCatalogItem>();
+    catalog.forEach((c) => {
+        catalogById.set(c.id, c);
+        catalogByNormName.set(normalizeFertLookupKey(c.name), c);
+    });
+
+    const pickBetter = (
+        existing: FertilizerPriceItem | undefined,
+        next: FertilizerPriceItem
+    ): FertilizerPriceItem => {
+        if (!existing) return next;
+        if (existing.currency !== 'UAH' && next.currency === 'UAH') return next;
+        if (existing.currency === next.currency && next.currentPricePerTon < existing.currentPricePerTon) {
+            return next;
+        }
+        return existing;
+    };
+
+    const priceById = new Map<string, FertilizerPriceItem>();
+    const priceByNormName = new Map<string, FertilizerPriceItem>();
+    priceItems.forEach((p) => {
+        priceById.set(p.fertilizerId, pickBetter(priceById.get(p.fertilizerId), p));
+        const fertName =
+            catalogById.get(p.fertilizerId)?.name ||
+            (p.fertilizerId.startsWith('custom:') ? p.fertilizerId.slice(7) : '');
+        if (fertName) {
+            const k = normalizeFertLookupKey(fertName);
+            priceByNormName.set(k, pickBetter(priceByNormName.get(k), p));
+        }
+    });
+
+    const resolvePrice = (
+        name: string,
+        catalogId?: string
+    ): { pricePerTon: number | null; currency: CurrencyCode; category?: DeliveryCategoryKey } => {
+        const norm = normalizeFertLookupKey(name);
+        const cat = (catalogId ? catalogById.get(catalogId) : undefined) || catalogByNormName.get(norm);
+        const customKey = `custom:${name.trim()}`;
+        const p =
+            (catalogId ? priceById.get(catalogId) : undefined) ||
+            (cat ? priceById.get(cat.id) : undefined) ||
+            priceById.get(customKey) ||
+            priceByNormName.get(norm) ||
+            null;
+        return {
+            pricePerTon: p && p.currentPricePerTon > 0 ? p.currentPricePerTon : null,
+            currency: p?.currency || 'UAH',
+            category: cat?.category,
+        };
+    };
+
+    return { resolvePrice };
+};
+
+const inferCategoryByElement = (
+    el: string,
+    fallback: DeliveryCategoryKey = 'other'
+): DeliveryCategoryKey => {
+    if (el === 'N') return 'nitrogen';
+    if (el === 'P2O5') return 'phosphorus';
+    if (el === 'K2O') return 'potassium';
+    if (el === 'CaO' || el === 'MgO') return 'calcium_magnesium';
+    return fallback;
+};
+
+const collectDeliveryEventsFromReports = (
+    reports: ReportData[],
+    lang: Language
+): DeliveryApplicationEvent[] => {
+    const { resolvePrice } = buildPriceResolver();
+    const events: DeliveryApplicationEvent[] = [];
+
+    const pushEvent = (
+        name: string,
+        fallbackCategory: DeliveryCategoryKey,
+        applicationDate: Date,
+        quantityKg: number,
+        catalogId?: string
+    ) => {
+        if (!name || isNaN(quantityKg) || quantityKg <= 0.01) return;
+        const normName = name.trim();
+        const resolved = resolvePrice(normName, catalogId);
+        events.push({
+            groupKey: catalogId || `name:${normalizeFertLookupKey(normName)}`,
+            name: normName,
+            categoryKey: resolved.category || fallbackCategory,
+            applicationDate,
+            quantityKg: Math.round(quantityKg * 10) / 10,
+            pricePerTon: resolved.pricePerTon,
+            currency: resolved.currency,
+        });
+    };
+
+    reports.forEach((report) => {
+        const {
+            formData,
+            results,
+            cultureParams,
+            springFertilizer,
+            nitrogenFertilizer,
+            potassiumFertilizer,
+            complexFertilizer,
+            basicFertilizers,
+            selectedAmendment,
+            springFertilizerRate,
+        } = report;
+        const area = parseFloat(formData.fieldArea) || 1;
+        const anchorDate = parseApplicationAnchorDate(formData.sowingDate);
+
+        if (report.calculationType !== 'fertigation') {
+            let basicNeeds = [...results.basic];
+
+            if (selectedAmendment && parseFloat(formData.ph) <= 6.8) {
+                const amendmentRateTons = getEffectiveAmendmentRateTons(formData);
+                if (amendmentRateTons > 0) {
+                    const amendName =
+                        AMENDMENTS.find((a) => a.value === selectedAmendment)?.label[lang] ||
+                        selectedAmendment;
+                    pushEvent(
+                        amendName,
+                        'amendment',
+                        addCalendarDays(anchorDate, -14),
+                        amendmentRateTons * 1000 * area
+                    );
+                    const amendSupplied = calculateAmendmentSuppliedNutrients(
+                        selectedAmendment,
+                        amendmentRateTons
+                    );
+                    if (amendSupplied.CaO > 0 || amendSupplied.MgO > 0) {
+                        basicNeeds = basicNeeds.map((n) => {
+                            if (n.element === 'CaO') return { ...n, norm: Math.max(0, n.norm - amendSupplied.CaO) };
+                            if (n.element === 'MgO') return { ...n, norm: Math.max(0, n.norm - amendSupplied.MgO) };
+                            return n;
+                        });
+                    }
+                }
+            }
+
+            if (complexFertilizer?.enabled && parseFloat(complexFertilizer.rate) > 0) {
+                const cName =
+                    complexFertilizer.name ||
+                    getNormalizedFertName(
+                        complexFertilizer.n,
+                        complexFertilizer.p2o5,
+                        complexFertilizer.k2o,
+                        complexFertilizer.cao,
+                        complexFertilizer.mg,
+                        t('complexFertilizer', lang),
+                        lang
+                    );
+                const r = parseFloat(complexFertilizer.rate);
+                pushEvent(cName, 'complex', addCalendarDays(anchorDate, -7), r * area, complexFertilizer.catalogId);
+                const sup = {
+                    N: r * (parseFloat(complexFertilizer.n || '0') / 100),
+                    P2O5: r * (parseFloat(complexFertilizer.p2o5 || '0') / 100),
+                    K2O: r * (parseFloat(complexFertilizer.k2o || '0') / 100),
+                    CaO: r * (parseFloat(complexFertilizer.cao || '0') / 100),
+                    MgO: r * (parseFloat(complexFertilizer.mg || '0') / 100),
+                };
+                basicNeeds = basicNeeds.map((n) => ({
+                    ...n,
+                    norm: Math.max(0, n.norm - (sup[n.element as keyof typeof sup] || 0)),
+                }));
+            }
+
+            Object.keys(basicFertilizers).forEach((el) => {
+                const sel = basicFertilizers[el];
+                if (sel?.skipBasic) return;
+                const fert = SIMPLE_FERTILIZERS[el]?.find((f) => f.value.toString() === sel?.selectedFertilizer);
+                const pct = fert ? fert.value : parseFloat(sel?.selectedFertilizer || '0');
+                const fertLabel = sel?.fertilizerName || fert?.label[lang];
+                const n = basicNeeds.find((bn) => bn.element === el)?.norm || 0;
+                const hasManual = Boolean(sel && sel.manualRate !== undefined);
+                const rateKgPerHa = hasManual
+                    ? Math.max(0, sel.manualRate ?? 0)
+                    : pct > 0 && n > 0
+                      ? (n / pct) * 100
+                      : 0;
+                if (pct > 0 && fertLabel && rateKgPerHa > 0) {
+                    pushEvent(
+                        fertLabel,
+                        inferCategoryByElement(el),
+                        addCalendarDays(anchorDate, -7),
+                        rateKgPerHa * area,
+                        sel?.catalogId
+                    );
+                }
+            });
+        }
+
+        if (springFertilizer?.enabled && springFertilizerRate && springFertilizerRate > 0) {
+            const sName =
+                springFertilizer.name ||
+                getNormalizedFertName(
+                    springFertilizer.n,
+                    springFertilizer.p,
+                    springFertilizer.k,
+                    springFertilizer.ca,
+                    springFertilizer.mg,
+                    t('springFertilizer', lang),
+                    lang
+                );
+            pushEvent(sName, 'complex', anchorDate, springFertilizerRate * area, springFertilizer.catalogId);
+        }
+
+        const isManual = Boolean(report.manualMode);
+        const isLegacyRainfedCarrot = isNonIrrigatedTopdressingCrop(results.culture);
+        const isNonIrrigated = isManualTopdressingMode(formData);
+        if (isNonIrrigated && report.calculationType !== 'basic') {
+            if (report.fertigationRates?.topdressingItems !== undefined) {
+                report.fertigationRates.topdressingItems.forEach((item) => {
+                    const rate = Math.max(0, Number(item.rateKgPerHa ?? 0) || 0);
+                    if (rate > 0 && item.fertilizerName) {
+                        pushEvent(
+                            item.fertilizerName,
+                            'nitrogen',
+                            addCalendarDays(anchorDate, 21),
+                            rate * area,
+                            item.catalogId
+                        );
+                    }
+                });
+            } else if (isLegacyRainfedCarrot) {
+                const nPlan = calculateNonIrrigatedNitrogenPlan(
+                    nitrogenFertilizer,
+                    isManual || report.fertigationRates !== undefined
+                        ? (report.fertigationRates?.nitrogen ?? 0)
+                        : undefined
+                );
+                const nFertName = nPlan.fertilizerId === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang);
+                if (nPlan.physicalRateKgPerHa > 0) {
+                    pushEvent(
+                        nFertName,
+                        'nitrogen',
+                        addCalendarDays(anchorDate, 21),
+                        nPlan.physicalRateKgPerHa * area,
+                        nPlan.fertilizerId
+                    );
+                }
+            }
+        }
+
+        const cKey = isNonIrrigated ? undefined : findScheduleKeyForCulture(results.culture);
+        if (!isNonIrrigated && cultureParams && report.calculationType !== 'basic') {
+            let effectiveFertigationNeeds = results.fertigation;
+            if (report.calculationType === 'full') {
+                const amendSupplied = getEffectiveAmendmentSuppliedForForm(formData, selectedAmendment);
+                const basicSupplied = calculateBasicSuppliedNutrients({
+                    basicNeeds: results.basic,
+                    formData,
+                    selectedAmendment,
+                    complexFertilizer,
+                    basicFertilizers,
+                    manualMode: isManual,
+                });
+                const dynamicAdjustedFert = getAdjustedFertigationNeedsForFullMode(
+                    results.fertigation,
+                    results.basic,
+                    getEffectiveSoilUtilization(),
+                    basicSupplied,
+                    formData.soilType
+                );
+                const basicSurplus = calculateBasicSurplus(results.basic, basicSupplied, amendSupplied);
+                effectiveFertigationNeeds = subtractBasicSuppliedFromFertigationNeeds(
+                    dynamicAdjustedFert,
+                    basicSurplus
+                );
+            }
+            const basicCarryover =
+                !isManual && report.calculationType === 'full'
+                    ? calculateBasicCarryoverToStarter({
+                          basicNeeds: results.basic,
+                          formData,
+                          selectedAmendment,
+                          complexFertilizer,
+                          basicFertilizers,
+                      })
+                    : undefined;
+            const { weeklyPlan, totals } = calculateFertigationPlan({
+                initialNeeds: effectiveFertigationNeeds,
+                cultureKey: cKey,
+                cultureParams,
+                springFertilizer,
+                nitrogenFertilizer,
+                potassiumFertilizer,
+                manualRate: springFertilizerRate,
+                basicCarryover,
+                manualFertigationRates: isManual ? (report.fertigationRates || {}) : report.fertigationRates,
+                manualMode: isManual,
+            });
+            const kName =
+                potassiumFertilizer === 'potassium-nitrate'
+                    ? t('potassiumNitrate', lang)
+                    : t('potassiumSulfate', lang);
+            const kId =
+                potassiumFertilizer === 'potassium-nitrate' ? 'potassium-nitrate' : 'potassium-sulfate';
+            const nId = nitrogenFertilizer === 'urea' ? 'urea' : 'ammonium-nitrate';
+            const fertDefs: { name: string; id: string; cat: DeliveryCategoryKey }[] = [
+                { name: nitrogenFertilizer === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang), id: nId, cat: 'nitrogen' },
+                { name: t('phosphoricAcid', lang), id: 'phosphoric-acid', cat: 'phosphorus' },
+                { name: kName, id: kId, cat: 'potassium' },
+                { name: t('calciumNitrate', lang), id: 'calcium-nitrate', cat: 'calcium_magnesium' },
+                { name: t('magnesiumSulfate', lang), id: 'magnesium-sulfate', cat: 'calcium_magnesium' },
+            ];
+
+            if (weeklyPlan.length > 0) {
+                weeklyPlan.forEach((w) => {
+                    const weekDate = addCalendarDays(anchorDate, (w.week - 1) * 7);
+                    [w.nitrogen, w.phosphorus, w.potassium, w.calcium, w.magnesium].forEach((v, i) => {
+                        if (v > 0) {
+                            pushEvent(fertDefs[i].name, fertDefs[i].cat, weekDate, v * area, fertDefs[i].id);
+                        }
+                    });
+                });
+            } else {
+                [totals.nitrogen, totals.phosphorus, totals.potassium, totals.calcium, totals.magnesium].forEach(
+                    (v, i) => {
+                        if (v > 0) {
+                            pushEvent(fertDefs[i].name, fertDefs[i].cat, anchorDate, v * area, fertDefs[i].id);
+                        }
+                    }
+                );
+            }
+        }
+    });
+
+    return events;
+};
+
+const generateDeliveryScheduleSheet = (reports: ReportData[], lang: Language) => {
+    const loc: 'uk' | 'en' | 'es' = lang === 'uk' ? 'uk' : lang === 'es' ? 'es' : 'en';
+    const events = collectDeliveryEventsFromReports(reports, lang);
+    const schedule = buildMonthlyDeliverySchedule(events, loc, {
+        deductStock: false,
+        leadDays: DELIVERY_LEAD_TIME_DAYS,
+    });
+
+    const aoa: any[][] = [];
+    addCorporateHeader(
+        aoa,
+        loc === 'uk'
+            ? 'ГРАФІК ПОСТАВОК ДОБРИВ ПО МІСЯЦЯХ (−30 ДНІВ ДО ВНЕСЕННЯ)'
+            : loc === 'es'
+              ? 'CRONOGRAMA DE ENTREGAS POR MES (−30 DÍAS ANTES DE LA APLICACIÓN)'
+              : 'MONTHLY FERTILIZER DELIVERY SCHEDULE (−30 DAYS BEFORE APPLICATION)'
+    );
+
+    const headers =
+        loc === 'uk'
+            ? [
+                  'Місяць поставки',
+                  'Строк поставки (−30 дн.)',
+                  'Вид добрива',
+                  'Назва добрива',
+                  'Кількість, кг',
+                  'Кількість, т',
+                  'Ціна за 1 т',
+                  'Валюта',
+                  'Орієнтовна вартість, ₴',
+                  'Планова дата внесення',
+              ]
+            : [
+                  'Delivery Month',
+                  'Delivery Deadline (−30d)',
+                  'Fertilizer Type',
+                  'Fertilizer Name',
+                  'Quantity, kg',
+                  'Quantity, t',
+                  'Price / t',
+                  'Currency',
+                  'Estimated Cost, UAH',
+                  'Planned Application Date',
+              ];
+    aoa.push(headers);
+
+    let grandCostUah = 0;
+
+    schedule.months.forEach((mGroup) => {
+        let monthCostUah = 0;
+        mGroup.items.forEach((item) => {
+            const costUah =
+                item.estimatedCost !== null
+                    ? Math.round(item.estimatedCost * (CURRENCY_TO_UAH[item.currency] || 1))
+                    : '';
+            if (typeof costUah === 'number') monthCostUah += costUah;
+            aoa.push([
+                mGroup.monthLabel,
+                item.deliveryDeadlineLabel,
+                item.categoryLabel,
+                item.name,
+                item.quantityKg,
+                item.quantityTons,
+                item.pricePerTon !== null ? item.pricePerTon : '',
+                item.currency,
+                costUah,
+                item.applicationPeriodLabel,
+            ]);
+        });
+        grandCostUah += monthCostUah;
+        aoa.push([
+            loc === 'uk' ? `Разом за ${mGroup.monthLabel}` : `Subtotal ${mGroup.monthLabel}`,
+            '',
+            '',
+            '',
+            mGroup.totalKg,
+            mGroup.totalTons,
+            '',
+            'UAH',
+            monthCostUah > 0 ? monthCostUah : '',
+            '',
+        ]);
+    });
+
+    if (schedule.months.length > 0) {
+        aoa.push([]);
+        aoa.push([
+            loc === 'uk' ? 'УСЬОГО ЗА СЕЗОН' : 'SEASON TOTAL',
+            '',
+            '',
+            '',
+            schedule.grandTotalKg,
+            Math.round((schedule.grandTotalKg / 1000) * 1000) / 1000,
+            '',
+            'UAH',
+            grandCostUah > 0 ? grandCostUah : '',
+            '',
+        ]);
+    }
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = [
+        { wch: 22 },
+        { wch: 24 },
+        { wch: 24 },
+        { wch: 32 },
+        { wch: 15 },
+        { wch: 13 },
+        { wch: 14 },
+        { wch: 9 },
+        { wch: 22 },
+        { wch: 24 },
+    ];
+    ws['!merges'] = getMergesForHeader(0);
+    return ws;
+};
 
 export interface ReportData {
     formData: FormData;
@@ -526,21 +998,31 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
                 const kName = potassiumFertilizer === 'potassium-nitrate' ? t('potassiumNitrate', lang) : t('potassiumSulfate', lang);
                 const fNs = [nitrogenFertilizer === 'urea' ? t('urea', lang) : t('ammoniumNitrate', lang), t('phosphoricAcid', lang), kName, t('calciumNitrate', lang), t('magnesiumSulfate', lang)];
                 
-                aoa.push([t('week', lang), t('dateRangeHeader', lang), ...fNs.map(n => `${n} (kg/ha)`)]);
+                const stageColHeader =
+                    lang === 'uk'
+                        ? 'Фаза розвитку'
+                        : lang === 'es'
+                          ? 'Fase de desarrollo'
+                          : 'Growth stage';
+                aoa.push([stageColHeader, t('week', lang), t('dateRangeHeader', lang), ...fNs.map(n => `${n} (kg/ha)`)]);
                 weeklyPlan.forEach(w => {
-                    const row = [w.week, getWeekDateRangeText(formData.sowingDate, w.week)];
+                    const row: (string | number)[] = [
+                        getGrowthStageLabel(w.phase, lang),
+                        w.week,
+                        getWeekDateRangeText(formData.sowingDate, w.week),
+                    ];
                     [w.nitrogen, w.phosphorus, w.potassium, w.calcium, w.magnesium].forEach(v => row.push(v > 0 ? parseFloat(v.toFixed(1)) : ''));
                     aoa.push(row);
                 });
                 aoa.push(["-------------------------------------------------------------------------------------------------"]);
-                aoa.push([t('totalLabel', lang), '', parseFloat(totals.nitrogen.toFixed(1)), parseFloat(totals.phosphorus.toFixed(1)), parseFloat(totals.potassium.toFixed(1)), parseFloat(totals.calcium.toFixed(1)), parseFloat(totals.magnesium.toFixed(1))]);
-                aoa.push([`${t('totalLabel', lang)} на всю площу (${area} ha), kg`, '', parseFloat((totals.nitrogen * area).toFixed(1)), parseFloat((totals.phosphorus * area).toFixed(1)), parseFloat((totals.potassium * area).toFixed(1)), parseFloat((totals.calcium * area).toFixed(1)), parseFloat((totals.magnesium * area).toFixed(1))]);
+                aoa.push([t('totalLabel', lang), '', '', parseFloat(totals.nitrogen.toFixed(1)), parseFloat(totals.phosphorus.toFixed(1)), parseFloat(totals.potassium.toFixed(1)), parseFloat(totals.calcium.toFixed(1)), parseFloat(totals.magnesium.toFixed(1))]);
+                aoa.push([`${t('totalLabel', lang)} на всю площу (${area} ha), kg`, '', '', parseFloat((totals.nitrogen * area).toFixed(1)), parseFloat((totals.phosphorus * area).toFixed(1)), parseFloat((totals.potassium * area).toFixed(1)), parseFloat((totals.calcium * area).toFixed(1)), parseFloat((totals.magnesium * area).toFixed(1))]);
             }
         }
     });
 
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws['!cols'] = [{ wch: 30 }, { wch: 45 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 }];
+    ws['!cols'] = [{ wch: 28 }, { wch: 16 }, { wch: 26 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 }];
     ws['!merges'] = getMergesForHeader(0);
     return ws;
 };
@@ -548,6 +1030,13 @@ const generateDetailsSheet = (reports: ReportData[], lang: Language) => {
 export const generateXlsxReport = (reports: ReportData[], lang: Language) => {
     try {
         const wb = XLSX.utils.book_new();
+        const deliverySheetName =
+            lang === 'uk'
+                ? 'Графік поставок (-30 дн.)'
+                : lang === 'es'
+                  ? 'Entregas (-30 d.)'
+                  : 'Delivery Schedule (-30d)';
+        XLSX.utils.book_append_sheet(wb, generateDeliveryScheduleSheet(reports, lang), deliverySheetName);
         XLSX.utils.book_append_sheet(wb, generateSummarySheet(reports, lang), t('summarySheet', lang));
         XLSX.utils.book_append_sheet(wb, generateDetailsSheet(reports, lang), t('detailsSheet', lang));
         

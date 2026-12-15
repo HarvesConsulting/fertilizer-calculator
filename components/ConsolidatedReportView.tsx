@@ -819,59 +819,130 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
               </div>
             </section>
 
-            {/* Section 3: Monthly Procurement Schedule */}
-            {docData.monthlyRows.length > 0 && docData.monthlyColumns.length > 0 && (
-              <section className="space-y-2.5 pt-2">
-                <h2 className="text-base font-bold text-emerald-800 dark:text-emerald-300">
-                  {t('consolidatedSec3Title', lang)}{' '}
-                  <span>
-                    {deductStock
-                      ? t('consolidatedSec3WithStock', lang)
-                      : t('consolidatedSec3WithoutStock', lang)}
-                  </span>
-                </h2>
+            {/* Section 3: Monthly Delivery Schedule (-30 days before application) */}
+            {docData.deliverySchedule.months.length > 0 && (
+              <section className="space-y-3 pt-2">
+                <div>
+                  <h2 className="text-base font-bold text-emerald-800 dark:text-emerald-300">
+                    {loc === 'uk'
+                      ? '3. Графік поставок добрив по місяцях (−30 днів до внесення)'
+                      : loc === 'es'
+                        ? '3. Cronograma de entregas por mes (−30 días antes de la aplicación)'
+                        : '3. Monthly Fertilizer Delivery Schedule (−30 days before application)'}{' '}
+                    <span>
+                      {deductStock
+                        ? t('consolidatedSec3WithStock', lang)
+                        : t('consolidatedSec3WithoutStock', lang)}
+                    </span>
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {loc === 'uk'
+                      ? 'Строки поставки розраховано автоматично як дата планового внесення мінус 30 днів та згруповано за місяцями поставки.'
+                      : loc === 'es'
+                        ? 'Los plazos de entrega se calculan automáticamente como 30 días antes de la fecha de aplicación y se agrupan por mes.'
+                        : 'Delivery deadlines are calculated automatically as 30 days prior to planned application and grouped by delivery month.'}
+                  </p>
+                </div>
+
                 <div className="overflow-x-auto border border-slate-300 dark:border-slate-700 rounded-sm">
                   <table className="w-full text-xs md:text-sm border-collapse">
                     <thead className="bg-amber-50/90 dark:bg-amber-950/40 text-slate-900 dark:text-slate-100 border-b border-amber-200 dark:border-amber-800/70">
                       <tr>
                         <th className="py-2 px-3 text-left font-semibold border-r border-amber-100 dark:border-amber-800/70">
-                          {t('consolidatedFertilizersCol', lang)}
+                          {loc === 'uk' ? 'Вид та назва добрива' : loc === 'es' ? 'Tipo y fertilizante' : 'Fertilizer Type & Name'}
                         </th>
-                        {docData.monthlyColumns.map((col) => (
-                          <th
-                            key={col.key}
-                            className="py-2 px-3 text-right font-semibold border-r border-amber-100 dark:border-amber-800/70 whitespace-nowrap"
-                          >
-                            {col.label}
-                          </th>
-                        ))}
+                        <th className="py-2 px-3 text-left font-semibold border-r border-amber-100 dark:border-amber-800/70 whitespace-nowrap">
+                          {loc === 'uk' ? 'Строк поставки (−30 дн.)' : loc === 'es' ? 'Plazo entrega (−30 d.)' : 'Delivery Deadline (−30d)'}
+                        </th>
+                        <th className="py-2 px-3 text-right font-semibold border-r border-amber-100 dark:border-amber-800/70 whitespace-nowrap">
+                          {deductStock
+                            ? loc === 'uk'
+                              ? 'До закупівлі'
+                              : 'To Buy'
+                            : loc === 'uk'
+                              ? 'Кількість'
+                              : 'Quantity'}
+                        </th>
                         <th className="py-2 px-3 text-right font-semibold whitespace-nowrap">
-                          {t('consolidatedTotalRow', lang)}
+                          {loc === 'uk' ? 'Орієнтовна вартість' : loc === 'es' ? 'Costo estimado' : 'Estimated Cost'}
                         </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                      {docData.monthlyRows.map((row) => (
-                        <tr key={row.groupKey} className="pdf-avoid-break">
-                          <td className="py-2 px-3 font-medium text-slate-900 dark:text-slate-100 border-r border-slate-200 dark:border-slate-800">
-                            {row.name}
-                          </td>
-                          {docData.monthlyColumns.map((col) => {
-                            const val = row.monthKg[col.key] || 0;
-                            return (
+                      {docData.deliverySchedule.months.map((mGroup) => {
+                        const visibleItems = deductStock
+                          ? mGroup.items.filter((it) => it.toBuyKg > 0.05 || showCoveredByStock)
+                          : mGroup.items;
+                        if (visibleItems.length === 0) return null;
+                        const monthQty = deductStock ? mGroup.toBuyKg : mGroup.totalKg;
+                        const monthCostMap = deductStock
+                          ? mGroup.toBuyCostByCurrency
+                          : mGroup.costByCurrency;
+                        return (
+                          <React.Fragment key={mGroup.monthKey}>
+                            <tr className="bg-slate-100/90 dark:bg-slate-800/90 pdf-avoid-break">
                               <td
-                                key={col.key}
-                                className="py-2 px-3 text-right tabular-nums text-slate-700 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800 whitespace-nowrap"
+                                colSpan={2}
+                                className="py-1.5 px-3 text-xs font-bold tracking-wide text-amber-900 dark:text-amber-300 uppercase"
                               >
-                                {val > 0.05 ? formatKgValue(val, loc) : '—'}
+                                {mGroup.monthLabel}
                               </td>
-                            );
-                          })}
-                          <td className="py-2 px-3 text-right tabular-nums font-semibold text-emerald-800 dark:text-emerald-300 whitespace-nowrap">
-                            {formatKgValue(row.rowTotalKg, loc)}
-                          </td>
-                        </tr>
-                      ))}
+                              <td className="py-1.5 px-3 text-right text-xs font-bold tabular-nums text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                                {formatKgValue(monthQty, loc)}
+                              </td>
+                              <td className="py-1.5 px-3 text-right text-xs font-bold tabular-nums text-emerald-800 dark:text-emerald-300 whitespace-nowrap">
+                                {formatCurrencyMapSummary(monthCostMap, loc)}
+                              </td>
+                            </tr>
+                            {visibleItems.map((item) => {
+                              const qtyVal = deductStock ? item.toBuyKg : item.quantityKg;
+                              const costVal = deductStock
+                                ? item.toBuyEstimatedCost
+                                : item.estimatedCost;
+                              return (
+                                <tr
+                                  key={`${mGroup.monthKey}-${item.groupKey}`}
+                                  className="pdf-avoid-break"
+                                >
+                                  <td className="py-2 px-3 border-r border-slate-200 dark:border-slate-800 align-top">
+                                    <div className="font-medium text-slate-900 dark:text-slate-100">
+                                      {item.name}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                      {item.categoryLabel}
+                                    </div>
+                                  </td>
+                                  <td className="py-2 px-3 border-r border-slate-200 dark:border-slate-800 align-top whitespace-nowrap tabular-nums">
+                                    <div className="font-semibold text-amber-800 dark:text-amber-300">
+                                      {item.deliveryDeadlineLabel}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                      {loc === 'uk' ? 'внесення' : 'appl.'}: {item.applicationPeriodLabel}
+                                    </div>
+                                  </td>
+                                  <td className="py-2 px-3 text-right tabular-nums text-slate-800 dark:text-slate-100 border-r border-slate-200 dark:border-slate-800 whitespace-nowrap align-top">
+                                    <div className="font-semibold">{formatKgValue(qtyVal, loc)}</div>
+                                    {deductStock && item.toBuyKg < item.quantityKg && (
+                                      <div className="text-[11px] text-slate-400">
+                                        {loc === 'uk' ? 'потреба' : 'need'}: {formatKgValue(item.quantityKg, loc)}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="py-2 px-3 text-right tabular-nums whitespace-nowrap align-top">
+                                    {costVal !== null ? (
+                                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                                        ~ {formatMoneyValue(costVal, item.currency, loc)}
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-400">—</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </React.Fragment>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

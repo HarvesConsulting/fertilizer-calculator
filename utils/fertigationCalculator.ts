@@ -1,5 +1,5 @@
 
-import { getEffectiveSchedule } from './cropReferenceStorage';
+import { getEffectiveSchedule, inferDefaultGrowthStage } from './cropReferenceStorage';
 import { AMENDMENT_EFFECTS } from '../constants';
 import { loadCatalogFromStorage } from '../data/fertilizerDatabases';
 import { getBasicPotassiumUtilization } from './soilMineralization';
@@ -1081,14 +1081,23 @@ export const calculateFertigationPlan = ({
 
     if (hasCustomWeekly) {
         weeklyPlan = [...customRows]
-            .map((row) => ({
-                week: Math.max(1, Math.round(Number(row.week) || 1)),
-                nitrogen: Math.max(0, Number(row.nitrogen) || 0),
-                phosphorus: Math.max(0, Number(row.phosphorus) || 0),
-                potassium: Math.max(0, Number(row.potassium) || 0),
-                calcium: Math.max(0, Number(row.calcium) || 0),
-                magnesium: Math.max(0, Number(row.magnesium) || 0),
-            }))
+            .map((row, idx) => {
+                const weekNum = Math.max(1, Math.round(Number(row.week) || 1));
+                const schedIdx = schedule ? schedule.weeks.indexOf(weekNum) : -1;
+                const phase =
+                    row.phase ??
+                    (schedIdx >= 0 ? schedule?.distribution[schedIdx]?.phase : undefined) ??
+                    inferDefaultGrowthStage(idx, customRows.length);
+                return {
+                    week: weekNum,
+                    phase,
+                    nitrogen: Math.max(0, Number(row.nitrogen) || 0),
+                    phosphorus: Math.max(0, Number(row.phosphorus) || 0),
+                    potassium: Math.max(0, Number(row.potassium) || 0),
+                    calcium: Math.max(0, Number(row.calcium) || 0),
+                    magnesium: Math.max(0, Number(row.magnesium) || 0),
+                };
+            })
             .sort((a, b) => a.week - b.week);
         totals = sumWeeklyPlanTotals(weeklyPlan);
     } else {
@@ -1098,6 +1107,7 @@ export const calculateFertigationPlan = ({
                       if (index >= schedule.weeks.length) return null;
                       const weekData: WeeklyFertigationRow = {
                           week: schedule.weeks[index],
+                          phase: dist.phase ?? inferDefaultGrowthStage(index, schedule.distribution.length),
                           nitrogen: totalNitrogenFertilizer * dist.N,
                           phosphorus: totalPhosphoricAcid * dist.P,
                           potassium: totalPotassiumFertilizer * dist.K,

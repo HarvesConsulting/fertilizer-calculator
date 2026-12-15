@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { FarmProfile } from '../types';
 import { Language, t } from '../i18n';
-import { getFarmSummaryStats } from '../utils/farmProfiles';
+import { DEFAULT_FARM_ID, getFarmSummaryStats } from '../utils/farmProfiles';
 
 interface FarmProfilesModalProps {
   isOpen: boolean;
   initialMode?: 'list' | 'create';
+  initialEditFarmId?: string | null;
   profiles: FarmProfile[];
   activeFarmId: string;
   onClose: () => void;
@@ -19,6 +20,7 @@ interface FarmProfilesModalProps {
 export const FarmProfilesModal: React.FC<FarmProfilesModalProps> = ({
   isOpen,
   initialMode = 'list',
+  initialEditFarmId = null,
   profiles,
   activeFarmId,
   onClose,
@@ -41,14 +43,25 @@ export const FarmProfilesModal: React.FC<FarmProfilesModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    setConfirmDeleteId(null);
+    setFormError('');
+    if (initialEditFarmId) {
+      const target = profiles.find((p) => p.id === initialEditFarmId);
+      if (target) {
+        setIsCreating(false);
+        setEditingId(target.id);
+        setDraftName(target.name);
+        setDraftRegion(target.region || '');
+        setDraftNotes(target.notes || '');
+        return;
+      }
+    }
     setIsCreating(initialMode === 'create');
     setEditingId(null);
-    setConfirmDeleteId(null);
     setDraftName('');
     setDraftRegion('');
     setDraftNotes('');
-    setFormError('');
-  }, [isOpen, initialMode]);
+  }, [isOpen, initialMode, initialEditFarmId, profiles]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -179,7 +192,15 @@ export const FarmProfilesModal: React.FC<FarmProfilesModalProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  {editingId ? t('farmEditButton', lang) : t('farmAddNewButton', lang)}
+                  {editingId === DEFAULT_FARM_ID
+                    ? loc === 'uk'
+                      ? 'Назва основного господарства'
+                      : loc === 'es'
+                        ? 'Nombre de la explotación principal'
+                        : 'Primary Farm Name'
+                    : editingId
+                      ? t('farmEditButton', lang)
+                      : t('farmAddNewButton', lang)}
                 </h3>
                 <button
                   type="button"
@@ -313,6 +334,11 @@ export const FarmProfilesModal: React.FC<FarmProfilesModalProps> = ({
                         <span className="font-bold text-slate-900 dark:text-slate-100 text-base truncate">
                           {profile.name}
                         </span>
+                        {profile.id === DEFAULT_FARM_ID && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                            {loc === 'uk' ? 'Основне' : loc === 'es' ? 'Principal' : 'Primary'}
+                          </span>
+                        )}
                         {isActive && (
                           <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
                             · {t('farmActiveLabel', lang)}

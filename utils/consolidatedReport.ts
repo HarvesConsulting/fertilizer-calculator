@@ -22,6 +22,13 @@ import { getCultureDisplayName } from './cropReferenceStorage';
 import { Language, t } from '../i18n';
 import { auth } from '../firebase';
 import { pushPriceItemToCloud } from './cloudSync';
+import {
+  buildMonthlyDeliverySchedule,
+  DELIVERY_LEAD_TIME_DAYS,
+  getDeliveryDateFromApplication,
+  type DeliveryApplicationEvent,
+  type DeliveryScheduleResult,
+} from './deliverySchedule';
 
 declare const XLSX: any;
 
@@ -64,6 +71,8 @@ export interface ConsolidatedProcurementItem {
   toBuyCost: number | null;
   stagesUsed: string[];
   hasManualOverride: boolean;
+  deliveryDeadlineLabel: string;
+  deliveryMonthsLabel: string;
 }
 
 export interface ConsolidatedProcurementGroup {
@@ -116,6 +125,7 @@ export interface ConsolidatedReportDocument {
   allProcurementItems: ConsolidatedProcurementItem[];
   monthlyColumns: { key: string; label: string }[];
   monthlyRows: ConsolidatedMonthlyRow[];
+  deliverySchedule: DeliveryScheduleResult;
   detailedPrograms: DetailedFieldProgram[];
   totals: {
     totalNeedKg: number;
@@ -492,12 +502,18 @@ export function buildConsolidatedReport(
   const accMap = new Map<string, Accumulator>();
   const monthlyDemandByFert = new Map<string, Record<string, number>>();
   const allMonthKeys = new Set<string>();
+  const deliveryEvents: DeliveryApplicationEvent[] = [];
   const objects: ConsolidatedObjectRow[] = [];
   const detailedPrograms: DetailedFieldProgram[] = [];
 
-  const addMonthlyDemand = (groupKey: string, dateObj: Date, kg: number) => {
+  const addMonthlyDemand = (groupKey: string, applicationDateObj: Date, kg: number) => {
     if (kg <= 0.001) return;
-    const mk = toMonthKey(dateObj);
+    // Delivery deadline is 30 days before field application
+    const deliveryDateObj = getDeliveryDateFromApplication(
+      applicationDateObj,
+      DELIVERY_LEAD_TIME_DAYS
+    );
+    const mk = toMonthKey(deliveryDateObj);
     allMonthKeys.add(mk);
     const row = monthlyDemandByFert.get(groupKey) || {};
     row[mk] = (row[mk] || 0) + kg;
@@ -586,6 +602,17 @@ export function buildConsolidatedReport(
         );
         addMonthlyDemand(reg.groupKey, dateObj, reg.totalKg);
         const priceInfo = resolveItemPrice(reg.groupKey, e.fertilizerId, reg.displayName);
+        const catItem = e.fertilizerId ? catalogById.get(e.fertilizerId) : undefined;
+        deliveryEvents.push({
+          groupKey: reg.groupKey,
+          name: reg.displayName,
+          categoryKey: inferCategoryFromEntry(e.fertilizerId, e.stage, catItem),
+          applicationDate: dateObj,
+          quantityKg: reg.totalKg,
+          pricePerTon: priceInfo.pricePerTon,
+          currency: priceInfo.currency,
+          stockKg: resolveStockKg(e.fertilizerId, reg.displayName),
+        });
         return {
           name: reg.displayName,
           compositionLabel: reg.compositionLabel,
@@ -662,6 +689,16 @@ export function buildConsolidatedReport(
           const totalKg = Math.round(f.rateKgPerHa * areaHa * 10) / 10;
           addMonthlyDemand(groupKey, weekDate, totalKg);
           const priceInfo = resolveItemPrice(groupKey, f.fertilizerId, displayName);
+          deliveryEvents.push({
+            groupKey,
+            name: displayName,
+            categoryKey: inferCategoryFromEntry(f.fertilizerId, 'fertigation', catItem),
+            applicationDate: weekDate,
+            quantityKg: totalKg,
+            pricePerTon: priceInfo.pricePerTon,
+            currency: priceInfo.currency,
+            stockKg: resolveStockKg(f.fertilizerId, displayName),
+          });
           return {
             name: displayName,
             compositionLabel: formatCatalogComposition(catItem) || f.activeInfo,
@@ -729,7 +766,12 @@ export function buildConsolidatedReport(
     });
   });
 
-  // Finalize procurement items with stock, price, and cost
+  const deliverySchedule = buildMonthlyDeliverySchedule(deliveryEvents, loc, {
+    deductStock,
+    leadDays: DELIVERY_LEAD_TIME_DAYS,
+  });
+
+  // Finalize procurement items with stock, price, cost, and delivery deadlines
   const allProcurementItems: ConsolidatedProcurementItem[] = Array.from(accMap.values())
     .map((acc) => {
       const totalNeedKg = Math.round(acc.totalNeedKg * 10) / 10;
@@ -746,6 +788,7 @@ export function buildConsolidatedReport(
         priceInfo.pricePerTon !== null
           ? (toBuyKg / 1000) * priceInfo.pricePerTon
           : null;
+      const delivInfo = deliverySchedule.summaryByFertilizer.get(acc.groupKey);
 
       return {
         groupKey: acc.groupKey,
@@ -766,6 +809,8 @@ export function buildConsolidatedReport(
         toBuyCost,
         stagesUsed: Array.from(acc.stagesSet),
         hasManualOverride: priceInfo.hasManualOverride,
+        deliveryDeadlineLabel: delivInfo?.earliestDeliveryLabel || '—',
+        deliveryMonthsLabel: delivInfo?.deliveryMonthsLabel || '—',
       };
     })
     .sort((a, b) => {
@@ -862,6 +907,7 @@ export function buildConsolidatedReport(
     allProcurementItems,
     monthlyColumns,
     monthlyRows,
+    deliverySchedule,
     detailedPrograms,
     totals: {
       totalNeedKg: Math.round(totalNeedKg * 10) / 10,
@@ -975,7 +1021,181 @@ export function exportConsolidatedXlsx(
 
   const wb = XLSX.utils.book_new();
 
-  // Sheet 1: Objects & Areas
+  // Sheet 1: Monthly Delivery Schedule (-30 days before application)
+  const colMonth = loc === 'uk' ? 'Місяць поставки' : loc === 'es' ? 'Mes de entrega' : 'Delivery Month';
+  const colDeadline =
+    loc === 'uk'
+      ? 'Строк поставки (-30 дн.)'
+      : loc === 'es'
+        ? 'Plazo entrega (-30 d.)'
+        : 'Delivery Deadline (-30d)';
+  const colType = loc === 'uk' ? 'Вид добрива' : loc === 'es' ? 'Tipo de fertilizante' : 'Fertilizer Type';
+  const colName = t('fertilizerNameHeader', lang);
+  const colQtyKg = loc === 'uk' ? 'Кількість (потреба), кг' : 'Quantity (kg)';
+  const colQtyT = loc === 'uk' ? 'Кількість, т' : 'Quantity (t)';
+  const colToBuyKg = loc === 'uk' ? 'До закупівлі, кг' : 'To Buy (kg)';
+  const colPrice = t('consolidatedPricePerTonCol', lang);
+  const colCurr = loc === 'uk' ? 'Валюта' : 'Currency';
+  const colEstCost = loc === 'uk' ? 'Орієнтовна вартість (потреба)' : 'Estimated Cost (Total)';
+  const colToBuyCost = loc === 'uk' ? 'Орієнтовна вартість (до закупівлі)' : 'Estimated Cost (To Buy)';
+  const colAppDate = loc === 'uk' ? 'Планова дата внесення' : 'Planned Application Date';
+
+  const deliveryRows: Record<string, string | number>[] = [];
+  doc.deliverySchedule.months.forEach((mGroup) => {
+    mGroup.items.forEach((item) => {
+      deliveryRows.push({
+        [colMonth]: mGroup.monthLabel,
+        [colDeadline]: item.deliveryDeadlineLabel,
+        [colType]: item.categoryLabel,
+        [colName]: item.name,
+        [colQtyKg]: item.quantityKg,
+        [colQtyT]: item.quantityTons,
+        [colToBuyKg]: item.toBuyKg,
+        [colPrice]: item.pricePerTon !== null ? item.pricePerTon : '',
+        [colCurr]: item.currency,
+        [colEstCost]: item.estimatedCost !== null ? Math.round(item.estimatedCost * 100) / 100 : '',
+        [colToBuyCost]:
+          item.toBuyEstimatedCost !== null ? Math.round(item.toBuyEstimatedCost * 100) / 100 : '',
+        [colAppDate]: item.applicationPeriodLabel,
+      });
+    });
+    deliveryRows.push({
+      [colMonth]:
+        loc === 'uk'
+          ? `Разом за ${mGroup.monthLabel}`
+          : loc === 'es'
+            ? `Subtotal ${mGroup.monthLabel}`
+            : `Subtotal ${mGroup.monthLabel}`,
+      [colDeadline]: '',
+      [colType]: '',
+      [colName]: '',
+      [colQtyKg]: mGroup.totalKg,
+      [colQtyT]: mGroup.totalTons,
+      [colToBuyKg]: mGroup.toBuyKg,
+      [colPrice]: '',
+      [colCurr]: '',
+      [colEstCost]: formatCurrencyMapSummary(mGroup.costByCurrency, loc),
+      [colToBuyCost]: formatCurrencyMapSummary(mGroup.toBuyCostByCurrency, loc),
+      [colAppDate]: '',
+    });
+  });
+  if (doc.deliverySchedule.months.length > 0) {
+    deliveryRows.push({
+      [colMonth]: loc === 'uk' ? 'УСЬОГО ЗА СЕЗОН' : loc === 'es' ? 'TOTAL TEMPORADA' : 'SEASON TOTAL',
+      [colDeadline]: '',
+      [colType]: '',
+      [colName]: '',
+      [colQtyKg]: doc.deliverySchedule.grandTotalKg,
+      [colQtyT]: Math.round((doc.deliverySchedule.grandTotalKg / 1000) * 1000) / 1000,
+      [colToBuyKg]: doc.deliverySchedule.grandTotalToBuyKg,
+      [colPrice]: '',
+      [colCurr]: '',
+      [colEstCost]: formatCurrencyMapSummary(doc.deliverySchedule.grandCostByCurrency, loc),
+      [colToBuyCost]: formatCurrencyMapSummary(doc.deliverySchedule.grandToBuyCostByCurrency, loc),
+      [colAppDate]: '',
+    });
+  }
+  const wsDelivery = XLSX.utils.json_to_sheet(deliveryRows);
+  wsDelivery['!cols'] = [
+    { wch: 22 },
+    { wch: 24 },
+    { wch: 24 },
+    { wch: 32 },
+    { wch: 18 },
+    { wch: 13 },
+    { wch: 16 },
+    { wch: 15 },
+    { wch: 10 },
+    { wch: 22 },
+    { wch: 24 },
+    { wch: 24 },
+  ];
+  XLSX.utils.book_append_sheet(
+    wb,
+    wsDelivery,
+    loc === 'uk' ? 'Графік поставок (-30 дн.)' : 'Delivery Schedule (-30d)'
+  );
+
+  // Sheet 2: Consolidated Procurement & Prices (with delivery deadlines)
+  const procRows = doc.allProcurementItems.map((item) => ({
+    [loc === 'uk' ? 'Вид добрива' : 'Category']: item.categoryLabel,
+    [t('fertilizerNameHeader', lang)]: item.name,
+    [loc === 'uk' ? 'Склад / Виробник' : 'Composition / Manufacturer']:
+      [item.compositionLabel, item.manufacturer].filter(Boolean).join(' • '),
+    [colDeadline]: `${item.deliveryDeadlineLabel} (${item.deliveryMonthsLabel})`,
+    [`${t('consolidatedTotalNeedCol', lang)} (kg)`]: item.totalNeedKg,
+    [`${t('consolidatedInStockCol', lang)} (kg)`]: item.stockKg,
+    [`${t('consolidatedToBuyCol', lang)} (kg)`]: item.toBuyKg,
+    [t('consolidatedPricePerTonCol', lang)]:
+      item.pricePerTon !== null ? item.pricePerTon : '',
+    [loc === 'uk' ? 'Валюта' : 'Currency']: item.currency,
+    [t('consolidatedSumCol', lang)]:
+      item.toBuyCost !== null ? Math.round(item.toBuyCost * 100) / 100 : '',
+    [loc === 'uk' ? 'Орієнтовна вартість потреби' : 'Estimated Demand Cost']:
+      item.demandCost !== null ? Math.round(item.demandCost * 100) / 100 : '',
+  }));
+  procRows.push({
+    [loc === 'uk' ? 'Вид добрива' : 'Category']: t('consolidatedTotalRow', lang),
+    [t('fertilizerNameHeader', lang)]: '',
+    [loc === 'uk' ? 'Склад / Виробник' : 'Composition / Manufacturer']: '',
+    [colDeadline]: '',
+    [`${t('consolidatedTotalNeedCol', lang)} (kg)`]: doc.totals.totalNeedKg,
+    [`${t('consolidatedInStockCol', lang)} (kg)`]: doc.totals.totalStockUsedKg,
+    [`${t('consolidatedToBuyCol', lang)} (kg)`]: doc.totals.totalToBuyKg,
+    [t('consolidatedPricePerTonCol', lang)]: '' as any,
+    [loc === 'uk' ? 'Валюта' : 'Currency']: '',
+    [t('consolidatedSumCol', lang)]: formatCurrencyMapSummary(
+      doc.totals.toBuyCostByCurrency,
+      loc
+    ) as any,
+    [loc === 'uk' ? 'Орієнтовна вартість потреби' : 'Estimated Demand Cost']:
+      formatCurrencyMapSummary(doc.totals.demandCostByCurrency, loc) as any,
+  });
+  const wsProc = XLSX.utils.json_to_sheet(procRows);
+  wsProc['!cols'] = [
+    { wch: 28 },
+    { wch: 34 },
+    { wch: 30 },
+    { wch: 28 },
+    { wch: 18 },
+    { wch: 16 },
+    { wch: 18 },
+    { wch: 16 },
+    { wch: 10 },
+    { wch: 18 },
+    { wch: 22 },
+  ];
+  XLSX.utils.book_append_sheet(
+    wb,
+    wsProc,
+    loc === 'uk' ? 'Потреба та вартість' : 'Procurement & Cost'
+  );
+
+  // Sheet 3: Monthly Delivery Matrix (-30 days)
+  const monthRows = doc.monthlyRows.map((row) => {
+    const obj: Record<string, string | number> = {
+      [t('fertilizerNameHeader', lang)]: row.name,
+    };
+    doc.monthlyColumns.forEach((mc) => {
+      const v = row.monthKg[mc.key] || 0;
+      obj[mc.label] = v > 0 ? v : '';
+    });
+    obj[`${t('consolidatedTotalRow', lang)} (kg)`] = row.rowTotalKg;
+    return obj;
+  });
+  const wsMonths = XLSX.utils.json_to_sheet(monthRows);
+  wsMonths['!cols'] = [
+    { wch: 34 },
+    ...doc.monthlyColumns.map(() => ({ wch: 14 })),
+    { wch: 14 },
+  ];
+  XLSX.utils.book_append_sheet(
+    wb,
+    wsMonths,
+    loc === 'uk' ? 'Поставки по місяцях' : 'Monthly Deliveries'
+  );
+
+  // Sheet 4: Objects & Areas
   const objRows = doc.objects.map((o, idx) => ({
     '№': idx + 1,
     [t('cultureLabel', lang)]: o.cultureName,
@@ -1013,83 +1233,7 @@ export function exportConsolidatedXlsx(
     loc === 'uk' ? 'Обʼєкти та площі' : 'Objects & Areas'
   );
 
-  // Sheet 2: Consolidated Procurement & Prices
-  const procRows = doc.allProcurementItems.map((item) => ({
-    [loc === 'uk' ? 'Група добрив' : 'Category']: item.categoryLabel,
-    [t('fertilizerNameHeader', lang)]: item.name,
-    [loc === 'uk' ? 'Склад / Виробник' : 'Composition / Manufacturer']:
-      [item.compositionLabel, item.manufacturer].filter(Boolean).join(' • '),
-    [`${t('consolidatedTotalNeedCol', lang)} (kg)`]: item.totalNeedKg,
-    [`${t('consolidatedInStockCol', lang)} (kg)`]: item.stockKg,
-    [`${t('consolidatedToBuyCol', lang)} (kg)`]: item.toBuyKg,
-    [t('consolidatedPricePerTonCol', lang)]:
-      item.pricePerTon !== null ? item.pricePerTon : '',
-    [loc === 'uk' ? 'Валюта' : 'Currency']: item.currency,
-    [t('consolidatedSumCol', lang)]:
-      item.toBuyCost !== null ? Math.round(item.toBuyCost * 100) / 100 : '',
-    [loc === 'uk' ? 'Загальна вартість потреби' : 'Total Demand Cost']:
-      item.demandCost !== null ? Math.round(item.demandCost * 100) / 100 : '',
-  }));
-  procRows.push({
-    [loc === 'uk' ? 'Група добрив' : 'Category']: t('consolidatedTotalRow', lang),
-    [t('fertilizerNameHeader', lang)]: '',
-    [loc === 'uk' ? 'Склад / Виробник' : 'Composition / Manufacturer']: '',
-    [`${t('consolidatedTotalNeedCol', lang)} (kg)`]: doc.totals.totalNeedKg,
-    [`${t('consolidatedInStockCol', lang)} (kg)`]: doc.totals.totalStockUsedKg,
-    [`${t('consolidatedToBuyCol', lang)} (kg)`]: doc.totals.totalToBuyKg,
-    [t('consolidatedPricePerTonCol', lang)]: '' as any,
-    [loc === 'uk' ? 'Валюта' : 'Currency']: '',
-    [t('consolidatedSumCol', lang)]: formatCurrencyMapSummary(
-      doc.totals.toBuyCostByCurrency,
-      loc
-    ) as any,
-    [loc === 'uk' ? 'Загальна вартість потреби' : 'Total Demand Cost']:
-      formatCurrencyMapSummary(doc.totals.demandCostByCurrency, loc) as any,
-  });
-  const wsProc = XLSX.utils.json_to_sheet(procRows);
-  wsProc['!cols'] = [
-    { wch: 28 },
-    { wch: 34 },
-    { wch: 32 },
-    { wch: 18 },
-    { wch: 16 },
-    { wch: 18 },
-    { wch: 16 },
-    { wch: 10 },
-    { wch: 18 },
-    { wch: 22 },
-  ];
-  XLSX.utils.book_append_sheet(
-    wb,
-    wsProc,
-    loc === 'uk' ? 'Потреба та вартість' : 'Procurement & Cost'
-  );
-
-  // Sheet 3: Monthly Schedule
-  const monthRows = doc.monthlyRows.map((row) => {
-    const obj: Record<string, string | number> = {
-      [t('fertilizerNameHeader', lang)]: row.name,
-    };
-    doc.monthlyColumns.forEach((mc) => {
-      const v = row.monthKg[mc.key] || 0;
-      obj[mc.label] = v > 0 ? v : '';
-    });
-    obj[`${t('consolidatedTotalRow', lang)} (kg)`] = row.rowTotalKg;
-    return obj;
-  });
-  const wsMonths = XLSX.utils.json_to_sheet(monthRows);
-  wsMonths['!cols'] = [
-    { wch: 34 },
-    ...doc.monthlyColumns.map(() => ({ wch: 14 })),
-    { wch: 14 },
-  ];
-  XLSX.utils.book_append_sheet(
-    wb,
-    wsMonths,
-    loc === 'uk' ? 'Графік за місяцями' : 'Monthly Schedule'
-  );
-
-  // Sheet 4: Detailed Programs
+  // Sheet 5: Detailed Programs
   const detailRows: Record<string, string | number>[] = [];
   doc.detailedPrograms.forEach((prog) => {
     prog.stages.forEach((st) => {

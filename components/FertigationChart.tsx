@@ -1,8 +1,11 @@
 import React, { useState, useRef, useLayoutEffect } from 'react';
 import { Language, t } from '../i18n';
+import type { GrowthStageKey } from '../types';
+import { getGrowthStageLabel } from '../utils/cropReferenceStorage';
 
 interface ChartData {
     week: number;
+    phase?: GrowthStageKey;
     nitrogen: number;
     phosphorus: number;
     potassium: number;
@@ -19,7 +22,7 @@ interface FertigationChartProps {
 }
 
 const COLORS = ['#4f46e5', '#10b981', '#f59e0b', '#0ea5e9', '#e11d48'];
-const KEYS: (keyof Omit<ChartData, 'week'>)[] = ['nitrogen', 'phosphorus', 'potassium', 'calcium', 'magnesium'];
+const KEYS: ('nitrogen' | 'phosphorus' | 'potassium' | 'calcium' | 'magnesium')[] = ['nitrogen', 'phosphorus', 'potassium', 'calcium', 'magnesium'];
 
 const getWeekDateRange = (sowingDate: Date, week: number): string => {
     const startDate = new Date(sowingDate);
@@ -88,6 +91,11 @@ export const FertigationChart: React.FC<FertigationChartProps> = ({ data, labels
                 <div className="font-bold mb-1 border-b pb-1">
                     {t('chartWeekLabel', lang)} {weekData.week}
                     {dateRange && <span className="font-normal text-slate-600 dark:text-slate-300 ml-2">({dateRange})</span>}
+                    {weekData.phase && (
+                        <div className="text-xs font-medium text-emerald-700 dark:text-emerald-400 mt-0.5">
+                            {getGrowthStageLabel(weekData.phase, lang)}
+                        </div>
+                    )}
                 </div>
                 {KEYS.map((key, i) => (
                     <div key={key} className="flex items-center">

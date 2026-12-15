@@ -1,7 +1,24 @@
 import { CULTURES, CULTURE_PARAMS, FERTIGATION_CULTURES } from '../constants';
-import { FERTIGATION_SCHEDULES } from '../components/FertigationSchedules';
+import {
+    FERTIGATION_SCHEDULES,
+    GROWTH_STAGE_KEYS,
+    getGrowthStageBadgeClass,
+    getGrowthStageLabel,
+    inferDefaultGrowthStage,
+    isValidGrowthStage,
+    type GrowthStageKey,
+} from '../components/FertigationSchedules';
 import type { Language } from '../i18n';
 import type { CultureParams } from '../types';
+
+export {
+    GROWTH_STAGE_KEYS,
+    getGrowthStageBadgeClass,
+    getGrowthStageLabel,
+    inferDefaultGrowthStage,
+    isValidGrowthStage,
+    type GrowthStageKey,
+};
 
 export const CROP_REFERENCE_STORAGE_KEY = 'agro-crop-reference-v1';
 export const DEFAULT_NITROGEN_MINERALIZATION = 50;
@@ -12,6 +29,7 @@ export interface CropScheduleDistributionRow {
     K: number;
     Ca: number;
     Mg: number;
+    phase?: GrowthStageKey;
 }
 
 export interface CropScheduleData {
@@ -122,17 +140,38 @@ function sanitizeScheduleData(raw: unknown): CropScheduleData | null {
 
     const distribution: CropScheduleDistributionRow[] = obj.distribution.map((row) => {
         const r = (row || {}) as Partial<CropScheduleDistributionRow>;
-        return {
+        const cleanRow: CropScheduleDistributionRow = {
             N: sanitizeNumber(r.N, 0, 0),
             P: sanitizeNumber(r.P, 0, 0),
             K: sanitizeNumber(r.K, 0, 0),
             Ca: sanitizeNumber(r.Ca, 0, 0),
             Mg: sanitizeNumber(r.Mg, 0, 0),
         };
+        if (isValidGrowthStage(r.phase)) {
+            cleanRow.phase = r.phase;
+        }
+        return cleanRow;
     });
 
     const weeks = distribution.map((_, idx) => idx + 1);
     return { weeks, distribution };
+}
+
+function hydrateSchedulePhases(
+    schedule: CropScheduleData,
+    builtInKey?: string
+): CropScheduleData {
+    const builtIn = builtInKey ? FERTIGATION_SCHEDULES[builtInKey] : undefined;
+    const total = schedule.distribution.length;
+    return {
+        weeks: [...schedule.weeks],
+        distribution: schedule.distribution.map((row, idx) => ({
+            ...row,
+            phase: isValidGrowthStage(row.phase)
+                ? row.phase
+                : builtIn?.distribution[idx]?.phase ?? inferDefaultGrowthStage(idx, total),
+        })),
+    };
 }
 
 function buildLocalizedName(primaryName: string, existing?: Partial<Record<Language, string>>): Record<Language, string> {
@@ -299,16 +338,17 @@ export function createDefaultSchedule(weeksCount = 10): CropScheduleData {
     const activeWeeks = count - 1; // week 1 is 0% (adaptation)
     const evenShare = roundNum(1 / activeWeeks, 4);
     const distribution: CropScheduleDistributionRow[] = weeks.map((w, idx) => {
+        const phase = inferDefaultGrowthStage(idx, count);
         if (w === 1) {
-            return { N: 0, P: 0, K: 0, Ca: 0, Mg: 0 };
+            return { N: 0, P: 0, K: 0, Ca: 0, Mg: 0, phase };
         }
         // Adjust last week so sum is exactly 1.00
         if (idx === count - 1) {
             const prevSum = roundNum(evenShare * (activeWeeks - 1), 4);
             const rem = Math.max(0, roundNum(1 - prevSum, 4));
-            return { N: rem, P: rem, K: rem, Ca: rem, Mg: rem };
+            return { N: rem, P: rem, K: rem, Ca: rem, Mg: rem, phase };
         }
-        return { N: evenShare, P: evenShare, K: evenShare, Ca: evenShare, Mg: evenShare };
+        return { N: evenShare, P: evenShare, K: evenShare, Ca: evenShare, Mg: evenShare, phase };
     });
     return { weeks, distribution };
 }
@@ -421,17 +461,11 @@ export function getEffectiveFertigationSchedules(): Record<string, CropScheduleD
     const combined: Record<string, CropScheduleData> = {};
 
     Object.entries(FERTIGATION_SCHEDULES).forEach(([key, val]) => {
-        combined[key] = {
-            weeks: [...val.weeks],
-            distribution: val.distribution.map((row) => ({ ...row })),
-        };
+        combined[key] = hydrateSchedulePhases(val, key);
     });
 
     Object.entries(storage.scheduleOverrides).forEach(([key, val]) => {
-        combined[key] = {
-            weeks: [...val.weeks],
-            distribution: val.distribution.map((row) => ({ ...row })),
-        };
+        combined[key] = hydrateSchedulePhases(val, key);
     });
 
     return combined;
@@ -441,17 +475,11 @@ export function getEffectiveSchedule(scheduleKey: string): CropScheduleData | un
     const storage = loadCropReferenceStorage();
     const override = storage.scheduleOverrides[scheduleKey];
     if (override) {
-        return {
-            weeks: [...override.weeks],
-            distribution: override.distribution.map((row) => ({ ...row })),
-        };
+        return hydrateSchedulePhases(override, scheduleKey);
     }
     const builtIn = FERTIGATION_SCHEDULES[scheduleKey];
     if (!builtIn) return undefined;
-    return {
-        weeks: [...builtIn.weeks],
-        distribution: builtIn.distribution.map((row) => ({ ...row })),
-    };
+    return hydrateSchedulePhases(builtIn, scheduleKey);
 }
 
 export function findScheduleKeyForCulture(cultureKey: string): string | undefined {
@@ -614,13 +642,17 @@ export function saveCropReferenceChanges(input: {
 
             if (targetScheduleKey) {
                 const builtInSched = FERTIGATION_SCHEDULES[targetScheduleKey];
+                const hydratedClean = hydrateSchedulePhases(cleanSchedule, targetScheduleKey);
+                const hydratedBuiltIn = builtInSched
+                    ? hydrateSchedulePhases(builtInSched, targetScheduleKey)
+                    : null;
                 if (
-                    builtInSched &&
-                    JSON.stringify(cleanSchedule.distribution) === JSON.stringify(builtInSched.distribution)
+                    hydratedBuiltIn &&
+                    JSON.stringify(hydratedClean.distribution) === JSON.stringify(hydratedBuiltIn.distribution)
                 ) {
                     delete storage.scheduleOverrides[targetScheduleKey];
                 } else {
-                    storage.scheduleOverrides[targetScheduleKey] = cleanSchedule;
+                    storage.scheduleOverrides[targetScheduleKey] = hydratedClean;
                 }
             }
         }

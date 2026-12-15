@@ -20,8 +20,12 @@ import {
     getEffectiveBaseCultureParams,
     getEffectiveCultures,
     getEffectiveSchedule,
+    getGrowthStageBadgeClass,
+    getGrowthStageLabel,
     getSchedulesForCulture,
+    GROWTH_STAGE_KEYS,
     hasAnyCropReferenceModifications,
+    inferDefaultGrowthStage,
     isCropModified,
     isCustomCrop,
     resetAllCropReferences,
@@ -29,6 +33,7 @@ import {
     saveCropReferenceChanges,
     type CropScheduleData,
     type CropScheduleDistributionRow,
+    type GrowthStageKey,
 } from '../utils/cropReferenceStorage';
 
 interface ReferenceGuideProps {
@@ -40,8 +45,10 @@ interface ReferenceGuideProps {
 
 type RefTab = 'crops' | 'methodology' | 'fertilizers';
 type CropSubView = 'detail' | 'matrix';
+type ScheduleNutrientCol = 'N' | 'P' | 'K' | 'Ca' | 'Mg';
 
 interface EditableScheduleRow {
+    phase: GrowthStageKey;
     N: string;
     P: string;
     K: string;
@@ -272,7 +279,8 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
         );
         setEditScheduleRows(
             sched
-                ? sched.distribution.map((row) => ({
+                ? sched.distribution.map((row, idx) => ({
+                      phase: row.phase ?? inferDefaultGrowthStage(idx, sched.distribution.length),
                       N: roundPctDisplay(row.N),
                       P: roundPctDisplay(row.P),
                       K: roundPctDisplay(row.K),
@@ -293,7 +301,8 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
             const sched = getEffectiveSchedule(nextKey);
             setEditScheduleRows(
                 sched
-                    ? sched.distribution.map((row) => ({
+                    ? sched.distribution.map((row, idx) => ({
+                          phase: row.phase ?? inferDefaultGrowthStage(idx, sched.distribution.length),
                           N: roundPctDisplay(row.N),
                           P: roundPctDisplay(row.P),
                           K: roundPctDisplay(row.K),
@@ -333,6 +342,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
         let nextSchedule: CropScheduleData | null = null;
         if (editScheduleRows && editScheduleRows.length > 0) {
             const distribution: CropScheduleDistributionRow[] = editScheduleRows.map((row) => ({
+                phase: row.phase,
                 N: Math.round((parseLocaleNum(row.N, 0) / 100) * 10000) / 10000,
                 P: Math.round((parseLocaleNum(row.P, 0) / 100) * 10000) / 10000,
                 K: Math.round((parseLocaleNum(row.K, 0) / 100) * 10000) / 10000,
@@ -463,7 +473,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
 
     const handleUpdateScheduleCell = (
         weekIdx: number,
-        col: keyof EditableScheduleRow,
+        col: ScheduleNutrientCol,
         val: string
     ) => {
         setEditScheduleRows((prev) =>
@@ -471,10 +481,18 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
         );
     };
 
-    const handleAddScheduleWeek = () => {
+    const handleUpdateSchedulePhase = (weekIdx: number, phase: GrowthStageKey) => {
         setEditScheduleRows((prev) =>
-            prev ? [...prev, { N: '0', P: '0', K: '0', Ca: '0', Mg: '0' }] : prev
+            prev ? prev.map((row, i) => (i === weekIdx ? { ...row, phase } : row)) : prev
         );
+    };
+
+    const handleAddScheduleWeek = () => {
+        setEditScheduleRows((prev) => {
+            if (!prev) return prev;
+            const lastPhase = prev[prev.length - 1]?.phase ?? 'ripening';
+            return [...prev, { phase: lastPhase, N: '0', P: '0', K: '0', Ca: '0', Mg: '0' }];
+        });
     };
 
     const handleRemoveLastScheduleWeek = () => {
@@ -484,7 +502,8 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
     const handleCreateEmptyScheduleInEdit = () => {
         const def = createDefaultSchedule(12);
         setEditScheduleRows(
-            def.distribution.map((row) => ({
+            def.distribution.map((row, idx) => ({
+                phase: row.phase ?? inferDefaultGrowthStage(idx, def.distribution.length),
                 N: roundPctDisplay(row.N),
                 P: roundPctDisplay(row.P),
                 K: roundPctDisplay(row.K),
@@ -495,7 +514,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
         setEditCreatedNewSchedule(true);
     };
 
-    const handleNormalizeScheduleColumn = (col: keyof EditableScheduleRow) => {
+    const handleNormalizeScheduleColumn = (col: ScheduleNutrientCol) => {
         if (!editScheduleRows) return;
         const sum = editScheduleRows.reduce((acc, r) => acc + parseLocaleNum(r[col], 0), 0);
         if (sum <= 0) return;
@@ -1168,6 +1187,13 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                         <table className="min-w-full text-sm">
                                                             <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                                                                 <tr>
+                                                                    <th className="py-2.5 px-3 text-left font-semibold whitespace-nowrap">
+                                                                        {lang === 'uk'
+                                                                            ? 'Фаза розвитку'
+                                                                            : lang === 'es'
+                                                                              ? 'Fase de desarrollo'
+                                                                              : 'Growth stage'}
+                                                                    </th>
                                                                     <th className="py-2.5 px-3 text-left font-semibold">{t('refWeekCol', lang)}</th>
                                                                     <th className="py-2.5 px-2 text-right font-semibold">N (%)</th>
                                                                     <th className="py-2.5 px-2 text-right font-semibold">P₂O₅ (%)</th>
@@ -1179,6 +1205,25 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             <tbody className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
                                                                 {editScheduleRows.map((row, idx) => (
                                                                     <tr key={idx}>
+                                                                        <td className="py-1.5 px-3 whitespace-nowrap">
+                                                                            <select
+                                                                                value={row.phase}
+                                                                                onChange={(e) =>
+                                                                                    handleUpdateSchedulePhase(
+                                                                                        idx,
+                                                                                        e.target.value as GrowthStageKey
+                                                                                    )
+                                                                                }
+                                                                                aria-label={`${lang === 'uk' ? 'Фаза розвитку' : 'Growth stage'}, ${t('chartWeekLabel', lang)} ${idx + 1}`}
+                                                                                className="px-2 py-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-emerald-600"
+                                                                            >
+                                                                                {GROWTH_STAGE_KEYS.map((stageKey) => (
+                                                                                    <option key={stageKey} value={stageKey}>
+                                                                                        {getGrowthStageLabel(stageKey, lang)}
+                                                                                    </option>
+                                                                                ))}
+                                                                            </select>
+                                                                        </td>
                                                                         <td className="py-1.5 px-3 font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
                                                                             {t('chartWeekLabel', lang)} {idx + 1}
                                                                         </td>
@@ -1203,7 +1248,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                             {editScheduleTotals && (
                                                                 <tfoot className="bg-slate-100 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 font-bold text-slate-800 dark:text-slate-100 tabular-nums">
                                                                     <tr>
-                                                                        <td className="py-2.5 px-3">{t('totalLabel', lang)}</td>
+                                                                        <td colSpan={2} className="py-2.5 px-3">{t('totalLabel', lang)}</td>
                                                                         {(['N', 'P', 'K', 'Ca', 'Mg'] as const).map((col) => {
                                                                             const sum = Math.round(editScheduleTotals[col] * 10) / 10;
                                                                             const ok = sum === 0 || Math.abs(sum - 100) <= 0.2;
@@ -1561,6 +1606,13 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                     <table className="min-w-full text-sm">
                                                         <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                                                             <tr>
+                                                                <th className="py-2.5 px-3 text-left font-semibold whitespace-nowrap">
+                                                                    {lang === 'uk'
+                                                                        ? 'Фаза розвитку'
+                                                                        : lang === 'es'
+                                                                          ? 'Fase de desarrollo'
+                                                                          : 'Growth stage'}
+                                                                </th>
                                                                 <th className="py-2.5 px-3 text-left font-semibold">{t('refWeekCol', lang)}</th>
                                                                 <th className="py-2.5 px-3 text-right font-semibold">N (%)</th>
                                                                 <th className="py-2.5 px-3 text-right font-semibold">P₂O₅ (%)</th>
@@ -1577,11 +1629,22 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                                     K: 0,
                                                                     Ca: 0,
                                                                     Mg: 0,
+                                                                    phase: inferDefaultGrowthStage(idx, activeSchedule.weeks.length),
                                                                 };
+                                                                const resolvedPhase =
+                                                                    dist.phase ??
+                                                                    inferDefaultGrowthStage(idx, activeSchedule.weeks.length);
                                                                 const pct = (v: number) => `${roundPctDisplay(v)}%`;
                                                                 return (
                                                                     <tr key={weekNum} className="hover:bg-slate-50 dark:hover:bg-slate-800/70">
-                                                                        <td className="py-2 px-3 font-medium text-slate-700 dark:text-slate-200">
+                                                                        <td className="py-2 px-3 whitespace-nowrap">
+                                                                            <span
+                                                                                className={`inline-flex items-center px-2 py-0.5 rounded-md border text-xs font-semibold ${getGrowthStageBadgeClass(resolvedPhase)}`}
+                                                                            >
+                                                                                {getGrowthStageLabel(resolvedPhase, lang)}
+                                                                            </span>
+                                                                        </td>
+                                                                        <td className="py-2 px-3 font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
                                                                             {t('chartWeekLabel', lang)} {weekNum}
                                                                         </td>
                                                                         <td className={`py-2 px-3 text-right ${dist.N > 0 ? 'font-semibold text-slate-900 dark:text-slate-100' : 'text-slate-300 dark:text-slate-600'}`}>
@@ -1606,7 +1669,7 @@ export const ReferenceGuide: React.FC<ReferenceGuideProps> = ({
                                                         {scheduleTotals && (
                                                             <tfoot className="bg-slate-100 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 font-bold text-slate-800 dark:text-slate-100 tabular-nums">
                                                                 <tr>
-                                                                    <td className="py-2.5 px-3">{t('totalLabel', lang)}</td>
+                                                                    <td colSpan={2} className="py-2.5 px-3">{t('totalLabel', lang)}</td>
                                                                     <td className="py-2.5 px-3 text-right">{roundPctDisplay(scheduleTotals.N)}%</td>
                                                                     <td className="py-2.5 px-3 text-right">{roundPctDisplay(scheduleTotals.P)}%</td>
                                                                     <td className="py-2.5 px-3 text-right">{roundPctDisplay(scheduleTotals.K)}%</td>

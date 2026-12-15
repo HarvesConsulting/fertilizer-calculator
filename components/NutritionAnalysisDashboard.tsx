@@ -48,8 +48,43 @@ import {
   type StageKey,
 } from './NutritionAnalysisView';
 import { CURRENCY_TO_UAH } from '../utils/autoSystemOptimizer';
+import {
+  addCalendarDays,
+  buildMonthlyDeliverySchedule,
+  DELIVERY_LEAD_TIME_DAYS,
+  getFertilizerTypeLabel,
+  parseApplicationAnchorDate,
+  type DeliveryApplicationEvent,
+  type DeliveryCategoryKey,
+} from '../utils/deliverySchedule';
 
 declare const XLSX: any;
+
+function inferDeliveryCategory(
+  fertId: string | null,
+  stage: StageKey,
+  catalogItem: FertilizerCatalogItem | undefined
+): DeliveryCategoryKey {
+  if (catalogItem) return catalogItem.category;
+  if (stage === 'amendment') return 'amendment';
+  if (stage === 'starter') return 'complex';
+  if (fertId === 'ammonium-nitrate' || fertId === 'urea' || fertId === 'kas-32') return 'nitrogen';
+  if (
+    fertId === 'phosphoric-acid' ||
+    fertId === 'superphosphate' ||
+    fertId === 'double-superphosphate' ||
+    fertId === 'ammophos'
+  ) {
+    return 'phosphorus';
+  }
+  if (fertId === 'potassium-sulfate' || fertId === 'potassium-chloride' || fertId === 'potassium-nitrate') {
+    return 'potassium';
+  }
+  if (fertId === 'calcium-nitrate' || fertId === 'magnesium-sulfate' || fertId === 'gypsum') {
+    return 'calcium_magnesium';
+  }
+  return 'other';
+}
 
 function toUah(amount: number, currency: CurrencyCode): number {
   return amount * (CURRENCY_TO_UAH[currency] || 1);
@@ -620,6 +655,76 @@ export const NutritionAnalysisDashboard: React.FC<NutritionAnalysisViewProps> = 
         ? `${cultureName} (${formData.hybridName})`
         : cultureName;
 
+      // Build application events for the -30 day delivery schedule
+      const anchorDate = parseApplicationAnchorDate(
+        formData.sowingDate,
+        opt.report?.timestamp
+      );
+      const deliveryEvents: DeliveryApplicationEvent[] = [];
+
+      const pushLineEvent = (line: NomenclatureLine, appDate: Date) => {
+        if (line.totalKg <= 0.001) return;
+        const cat = line.fertilizerId ? catalogMap.get(line.fertilizerId) : undefined;
+        deliveryEvents.push({
+          groupKey: line.fertilizerId || normalizeFertNameKey(line.name),
+          name: line.name,
+          categoryKey: inferDeliveryCategory(line.fertilizerId, line.stage, cat),
+          applicationDate: appDate,
+          quantityKg: line.totalKg,
+          pricePerTon: line.bestPrice ? line.bestPrice.currentPricePerTon : null,
+          currency: line.currency,
+          stockKg: line.stockAvailableKg,
+        });
+      };
+
+      lines
+        .filter((l) => l.stage === 'amendment')
+        .forEach((l) => pushLineEvent(l, addCalendarDays(anchorDate, -14)));
+      lines
+        .filter((l) => l.stage === 'basic')
+        .forEach((l) => pushLineEvent(l, addCalendarDays(anchorDate, -7)));
+      lines
+        .filter((l) => l.stage === 'starter')
+        .forEach((l) => pushLineEvent(l, anchorDate));
+
+      if (breakdown.weeklyFertigation.length > 0) {
+        breakdown.weeklyFertigation.forEach((wf) => {
+          const weekDate = addCalendarDays(anchorDate, (wf.week - 1) * 7);
+          wf.fertilizers.forEach((f) => {
+            const totalKg = Math.round(f.rateKgPerHa * area * 10) / 10;
+            if (totalKg <= 0.001) return;
+            const cat = catalogMap.get(f.fertilizerId);
+            const displayName = cat?.name || f.fallbackName;
+            const customKey = `custom:${displayName.trim()}`;
+            const normNameKey = normalizeFertNameKey(displayName);
+            const bestPrice =
+              priceByFertId.get(f.fertilizerId) ??
+              priceByFertId.get(customKey) ??
+              priceByNormName.get(normNameKey) ??
+              null;
+            const stockAvailableKg =
+              stockByFertId.get(f.fertilizerId) ??
+              stockByFertId.get(customKey) ??
+              stockByNormName.get(normNameKey) ??
+              0;
+            deliveryEvents.push({
+              groupKey: f.fertilizerId || normNameKey,
+              name: displayName,
+              categoryKey: inferDeliveryCategory(f.fertilizerId, 'fertigation', cat),
+              applicationDate: weekDate,
+              quantityKg: totalKg,
+              pricePerTon: bestPrice ? bestPrice.currentPricePerTon : null,
+              currency: bestPrice?.currency || 'UAH',
+              stockKg: stockAvailableKg,
+            });
+          });
+        });
+      } else {
+        lines
+          .filter((l) => l.stage === 'fertigation')
+          .forEach((l) => pushLineEvent(l, addCalendarDays(anchorDate, 21)));
+      }
+
       return {
         option: opt,
         system: sys,
@@ -635,6 +740,7 @@ export const NutritionAnalysisDashboard: React.FC<NutritionAnalysisViewProps> = 
         effectiveAmendmentKey,
         lines,
         consolidatedLines,
+        deliveryEvents,
         distinctStagesCount,
         totalPhysicalKg,
         totalDeficitKg,
@@ -1026,46 +1132,83 @@ export const NutritionAnalysisDashboard: React.FC<NutritionAnalysisViewProps> = 
     );
   };
 
+  const filteredDeliverySchedule = useMemo(() => {
+    const allowedGroupKeys = new Set(displayedFertilizers.map((f) => f.groupKey));
+    const events = filteredSystems
+      .flatMap((s) => s.deliveryEvents)
+      .filter((ev) => allowedGroupKeys.size === 0 || allowedGroupKeys.has(ev.groupKey));
+    return buildMonthlyDeliverySchedule(events, loc, {
+      deductStock: true,
+      leadDays: DELIVERY_LEAD_TIME_DAYS,
+    });
+  }, [filteredSystems, displayedFertilizers, loc]);
+
   const handleExportCsv = () => {
     const BOM = '\uFEFF';
     if (activeTab === 'fertilizers') {
       const headers = [
+        'Місяць поставки',
+        'Строк поставки (-30 дн.)',
+        'Вид добрива',
         'Добриво',
-        'Етапи',
-        'Систем',
-        'Внесень',
         'Кількість (кг)',
-        'На складі (кг)',
-        'Потреба до закупівлі (кг)',
-        'Фасування (орієнт.)',
+        'Кількість (т)',
+        'До закупівлі (кг)',
         'Ціна за т',
         'Валюта',
-        'Загальна вартість (₴)',
+        'Орієнтовна вартість (₴)',
         'До закупівлі (₴)',
+        'Планова дата внесення',
       ];
-      const rows = displayedFertilizers.map((r) => {
-        const pack = estimatePackaging(r.deficitKg, r.catalogItem, r.primaryStage, loc);
-        return [
-          r.name,
-          r.stageLabel,
-          r.systemsCount,
-          r.applicationsCount,
-          Number(r.totalKg.toFixed(1)),
-          Number(r.stockAvailableKg.toFixed(1)),
-          Number(r.deficitKg.toFixed(1)),
-          pack.detail ? `${pack.primary} ${pack.detail}` : pack.primary,
-          r.bestPrice ? r.bestPrice.currentPricePerTon : '',
-          r.currency,
-          r.grossCostUah !== null ? Math.round(r.grossCostUah) : '',
-          r.netBuyCostUah !== null ? Math.round(r.netBuyCostUah) : '',
-        ];
+      const rows: (string | number)[][] = [];
+      filteredDeliverySchedule.months.forEach((mGroup) => {
+        let monthGrossUah = 0;
+        let monthBuyUah = 0;
+        mGroup.items.forEach((item) => {
+          const grossUah =
+            item.estimatedCost !== null ? Math.round(toUah(item.estimatedCost, item.currency)) : '';
+          const buyUah =
+            item.toBuyEstimatedCost !== null
+              ? Math.round(toUah(item.toBuyEstimatedCost, item.currency))
+              : '';
+          if (typeof grossUah === 'number') monthGrossUah += grossUah;
+          if (typeof buyUah === 'number') monthBuyUah += buyUah;
+          rows.push([
+            mGroup.monthLabel,
+            item.deliveryDeadlineLabel,
+            item.categoryLabel,
+            item.name,
+            item.quantityKg,
+            item.quantityTons,
+            item.toBuyKg,
+            item.pricePerTon !== null ? item.pricePerTon : '',
+            item.currency,
+            grossUah,
+            buyUah,
+            item.applicationPeriodLabel,
+          ]);
+        });
+        rows.push([
+          `Разом за ${mGroup.monthLabel}`,
+          '',
+          '',
+          '',
+          mGroup.totalKg,
+          mGroup.totalTons,
+          mGroup.toBuyKg,
+          '',
+          'UAH',
+          monthGrossUah > 0 ? monthGrossUah : '',
+          monthBuyUah > 0 ? monthBuyUah : '',
+          '',
+        ]);
       });
       const csv =
         BOM +
         [headers, ...rows].map((row) => row.map(escapeCsvCell).join(';')).join('\r\n');
       triggerFileDownload(
         new Blob([csv], { type: 'text/csv;charset=utf-8;' }),
-        `analiz_po_dobryvah_${displayedFertilizers.length}.csv`
+        `grafik_postavok_dobryv_${filteredDeliverySchedule.months.length}m.csv`
       );
     } else {
       const headers = [
@@ -1106,11 +1249,84 @@ export const NutritionAnalysisDashboard: React.FC<NutritionAnalysisViewProps> = 
     setShowReportMenu(false);
     if (typeof XLSX === 'undefined') return;
 
+    const deliveryRows: Record<string, string | number>[] = [];
+    let grandGrossUah = 0;
+    let grandBuyUah = 0;
+    filteredDeliverySchedule.months.forEach((mGroup) => {
+      let monthGrossUah = 0;
+      let monthBuyUah = 0;
+      mGroup.items.forEach((item) => {
+        const grossUah =
+          item.estimatedCost !== null ? Math.round(toUah(item.estimatedCost, item.currency)) : null;
+        const buyUah =
+          item.toBuyEstimatedCost !== null
+            ? Math.round(toUah(item.toBuyEstimatedCost, item.currency))
+            : null;
+        if (grossUah !== null) monthGrossUah += grossUah;
+        if (buyUah !== null) monthBuyUah += buyUah;
+        deliveryRows.push({
+          'Місяць поставки': mGroup.monthLabel,
+          'Строк поставки (-30 дн.)': item.deliveryDeadlineLabel,
+          'Вид добрива': item.categoryLabel,
+          'Добриво': item.name,
+          'Кількість, кг': item.quantityKg,
+          'Кількість, т': item.quantityTons,
+          'До закупівлі, кг': item.toBuyKg,
+          'Ціна за 1 т': item.pricePerTon !== null ? item.pricePerTon : 'Немає ціни',
+          'Валюта': item.currency,
+          'Орієнтовна вартість, ₴': grossUah !== null ? grossUah : '',
+          'Вартість закупівлі, ₴': buyUah !== null ? buyUah : '',
+          'Планова дата внесення': item.applicationPeriodLabel,
+        });
+      });
+      grandGrossUah += monthGrossUah;
+      grandBuyUah += monthBuyUah;
+      deliveryRows.push({
+        'Місяць поставки': `Разом за ${mGroup.monthLabel}`,
+        'Строк поставки (-30 дн.)': '',
+        'Вид добрива': '',
+        'Добриво': '',
+        'Кількість, кг': mGroup.totalKg,
+        'Кількість, т': mGroup.totalTons,
+        'До закупівлі, кг': mGroup.toBuyKg,
+        'Ціна за 1 т': '',
+        'Валюта': 'UAH',
+        'Орієнтовна вартість, ₴': monthGrossUah > 0 ? monthGrossUah : '',
+        'Вартість закупівлі, ₴': monthBuyUah > 0 ? monthBuyUah : '',
+        'Планова дата внесення': '',
+      });
+    });
+    if (filteredDeliverySchedule.months.length > 0) {
+      deliveryRows.push({
+        'Місяць поставки': 'УСЬОГО ЗА СЕЗОН',
+        'Строк поставки (-30 дн.)': '',
+        'Вид добрива': '',
+        'Добриво': '',
+        'Кількість, кг': filteredDeliverySchedule.grandTotalKg,
+        'Кількість, т': Math.round((filteredDeliverySchedule.grandTotalKg / 1000) * 1000) / 1000,
+        'До закупівлі, кг': filteredDeliverySchedule.grandTotalToBuyKg,
+        'Ціна за 1 т': '',
+        'Валюта': 'UAH',
+        'Орієнтовна вартість, ₴': grandGrossUah > 0 ? grandGrossUah : '',
+        'Вартість закупівлі, ₴': grandBuyUah > 0 ? grandBuyUah : '',
+        'Планова дата внесення': '',
+      });
+    }
+
     const fertRows = displayedFertilizers.map((r) => {
       const pack = estimatePackaging(r.deficitKg, r.catalogItem, r.primaryStage, loc);
+      const delivSummary = filteredDeliverySchedule.summaryByFertilizer.get(r.groupKey);
+      const fertType = getFertilizerTypeLabel(
+        inferDeliveryCategory(r.fertilizerId, r.primaryStage, r.catalogItem),
+        loc
+      );
       return {
+        'Вид добрива': fertType,
         'Добриво': r.name,
         'Етапи': r.stageLabel,
+        'Строки поставки (-30 дн.)': delivSummary
+          ? `${delivSummary.earliestDeliveryLabel} (${delivSummary.deliveryMonthsLabel})`
+          : '—',
         'Систем': r.systemsCount,
         'Внесень': r.applicationsCount,
         'Кількість, кг': Number(r.totalKg.toFixed(1)),
@@ -1120,7 +1336,7 @@ export const NutritionAnalysisDashboard: React.FC<NutritionAnalysisViewProps> = 
         'Фасування (орієнт.)': pack.detail ? `${pack.primary} ${pack.detail}` : pack.primary,
         'Ціна за 1 т': r.bestPrice ? r.bestPrice.currentPricePerTon : 'Немає ціни',
         'Валюта': r.currency,
-        'Загальна вартість, ₴': r.grossCostUah !== null ? Math.round(r.grossCostUah) : '',
+        'Орієнтовна вартість, ₴': r.grossCostUah !== null ? Math.round(r.grossCostUah) : '',
         'Вартість закупівлі (чиста), ₴': r.netBuyCostUah !== null ? Math.round(r.netBuyCostUah) : '',
         'Економія зі складу, ₴': Math.round(r.stockSavingsUah),
       };
@@ -1142,6 +1358,22 @@ export const NutritionAnalysisDashboard: React.FC<NutritionAnalysisViewProps> = 
     }));
 
     const wb = XLSX.utils.book_new();
+    const wsDeliv = XLSX.utils.json_to_sheet(deliveryRows);
+    wsDeliv['!cols'] = [
+      { wch: 22 },
+      { wch: 24 },
+      { wch: 22 },
+      { wch: 32 },
+      { wch: 15 },
+      { wch: 13 },
+      { wch: 16 },
+      { wch: 15 },
+      { wch: 9 },
+      { wch: 22 },
+      { wch: 22 },
+      { wch: 24 },
+    ];
+    XLSX.utils.book_append_sheet(wb, wsDeliv, 'Графік поставок (-30 дн.)');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(fertRows), 'Аналіз по добривах');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(fieldRows), 'Аналіз по полях');
     XLSX.writeFile(wb, `analiz_system_zhyvlennia_${displayedFields.length}.xlsx`);
@@ -1150,13 +1382,50 @@ export const NutritionAnalysisDashboard: React.FC<NutritionAnalysisViewProps> = 
   const handleExportHtml = () => {
     setShowReportMenu(false);
     const dateNow = new Date().toLocaleDateString('uk-UA');
+
+    const deliverySectionsHtml = filteredDeliverySchedule.months
+      .map((mGroup) => {
+        let monthGrossUah = 0;
+        let monthBuyUah = 0;
+        const rowsHtml = mGroup.items
+          .map((item) => {
+            const grossUah =
+              item.estimatedCost !== null ? Math.round(toUah(item.estimatedCost, item.currency)) : null;
+            const buyUah =
+              item.toBuyEstimatedCost !== null
+                ? Math.round(toUah(item.toBuyEstimatedCost, item.currency))
+                : null;
+            if (grossUah !== null) monthGrossUah += grossUah;
+            if (buyUah !== null) monthBuyUah += buyUah;
+            return `<tr>
+              <td><strong>${escapeHtmlText(item.name)}</strong><div class="sub">${escapeHtmlText(item.categoryLabel)}</div></td>
+              <td class="num"><strong>${escapeHtmlText(item.deliveryDeadlineLabel)}</strong><div class="sub">внесення: ${escapeHtmlText(item.applicationPeriodLabel)}</div></td>
+              <td class="num">${escapeHtmlText(formatMassKg(item.quantityKg, loc))}</td>
+              <td class="num em">${escapeHtmlText(formatMassKg(item.toBuyKg, loc))}</td>
+              <td class="num"><strong>${grossUah !== null ? escapeHtmlText(formatMoneyUah(grossUah)) : '—'}</strong>${buyUah !== null && item.toBuyKg < item.quantityKg ? `<div class="sub">до закупівлі: ${escapeHtmlText(formatMoneyUah(buyUah))}</div>` : ''}</td>
+            </tr>`;
+          })
+          .join('');
+        return `<tr class="month-row">
+          <td colspan="2"><strong>${escapeHtmlText(mGroup.monthLabel.toUpperCase())}</strong></td>
+          <td class="num"><strong>${escapeHtmlText(formatMassKg(mGroup.totalKg, loc))}</strong></td>
+          <td class="num em"><strong>${escapeHtmlText(formatMassKg(mGroup.toBuyKg, loc))}</strong></td>
+          <td class="num"><strong>${monthGrossUah > 0 ? escapeHtmlText(formatMoneyUah(monthGrossUah)) : '—'}</strong></td>
+        </tr>${rowsHtml}`;
+      })
+      .join('');
+
     const fertTrs = displayedFertilizers
       .map((r) => {
         const pack = estimatePackaging(r.deficitKg, r.catalogItem, r.primaryStage, loc);
+        const delivSummary = filteredDeliverySchedule.summaryByFertilizer.get(r.groupKey);
+        const fertType = getFertilizerTypeLabel(
+          inferDeliveryCategory(r.fertilizerId, r.primaryStage, r.catalogItem),
+          loc
+        );
         return `<tr>
-          <td><strong>${escapeHtmlText(r.name)}</strong><div class="sub">${escapeHtmlText(r.stageLabel)}</div></td>
-          <td class="num">${r.systemsCount}</td>
-          <td class="num">${r.applicationsCount}</td>
+          <td><strong>${escapeHtmlText(r.name)}</strong><div class="sub">${escapeHtmlText(fertType)} · ${escapeHtmlText(r.stageLabel)}</div></td>
+          <td class="num">${delivSummary ? escapeHtmlText(`${delivSummary.earliestDeliveryLabel} (${delivSummary.deliveryMonthsLabel})`) : '—'}</td>
           <td class="num">${escapeHtmlText(formatMassKg(r.totalKg, loc))}</td>
           <td class="num">${r.stockAvailableKg > 0 ? escapeHtmlText(formatMassKg(r.stockAvailableKg, loc)) : '—'}</td>
           <td class="num em">${escapeHtmlText(formatMassKg(r.deficitKg, loc))}</td>
@@ -1201,6 +1470,7 @@ export const NutritionAnalysisDashboard: React.FC<NutritionAnalysisViewProps> = 
   table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 24px; }
   th, td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
   th { font-size: 10px; text-transform: uppercase; color: #64748b; background: #f8fafc; }
+  .month-row td { background: #fef3c7; color: #92400e; border-top: 2px solid #f59e0b; }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .em { color: #047857; font-weight: 600; }
   .sub { font-size: 11px; color: #64748b; }
@@ -1216,9 +1486,14 @@ export const NutritionAnalysisDashboard: React.FC<NutritionAnalysisViewProps> = 
     <div class="kpi"><div class="lbl">До закупівлі (чиста)</div><div class="val em">${escapeHtmlText(formatMoneyUah(Math.round(kpiSummary.netBuyTotalUah)))}</div></div>
     <div class="kpi"><div class="lbl">Економія зі складу</div><div class="val">${escapeHtmlText(formatMoneyUah(Math.round(kpiSummary.stockSavingsUah)))}</div></div>
   </div>
+  <h2>Графік поставок добрив по місяцях (−30 днів до внесення)</h2>
+  <table>
+    <thead><tr><th>Вид та назва добрива</th><th class="num">Строк поставки (−30 дн.)</th><th class="num">Кількість</th><th class="num">До закупівлі</th><th class="num">Орієнтовна вартість</th></tr></thead>
+    <tbody>${deliverySectionsHtml}</tbody>
+  </table>
   <h2>Аналіз по добривах (${displayedFertilizers.length})</h2>
   <table>
-    <thead><tr><th>Добриво</th><th class="num">Систем</th><th class="num">Внесень</th><th class="num">Кількість</th><th class="num">На складі</th><th class="num">До закупівлі</th><th class="num">Фасування</th><th class="num">Ціна за т</th><th class="num">Вартість</th></tr></thead>
+    <thead><tr><th>Вид та назва добрива</th><th class="num">Строки поставки (−30 дн.)</th><th class="num">Кількість</th><th class="num">На складі</th><th class="num">До закупівлі</th><th class="num">Фасування</th><th class="num">Ціна за т</th><th class="num">Вартість</th></tr></thead>
     <tbody>${fertTrs}</tbody>
   </table>
   <h2>Аналіз по полях (${displayedFields.length})</h2>

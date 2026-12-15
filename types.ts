@@ -190,8 +190,19 @@ export interface TopdressingItem {
     };
 }
 
+export type GrowthStageKey =
+    | 'vegetative'
+    | 'flowering_fruiting'
+    | 'head_formation'
+    | 'bulb_formation'
+    | 'root_formation'
+    | 'tuber_formation'
+    | 'rosette_formation'
+    | 'ripening';
+
 export interface WeeklyFertigationRow {
     week: number;
+    phase?: GrowthStageKey;
     nitrogen: number;
     phosphorus: number;
     potassium: number;

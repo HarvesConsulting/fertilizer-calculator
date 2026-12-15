@@ -91,6 +91,7 @@ import {
     loadFromDbStorage,
 } from './data/fertilizerDatabases';
 import {
+    DEFAULT_FARM_ID,
     deleteFarmSoilAnalysis,
     deleteFarmStorage,
     initializeEmptyFarmStorage,
@@ -248,6 +249,9 @@ function App() {
     const [isFarmMenuOpen, setIsFarmMenuOpen] = useState(false);
     const [isFarmModalOpen, setIsFarmModalOpen] = useState(false);
     const [farmModalInitialMode, setFarmModalInitialMode] = useState<'list' | 'create'>('list');
+    const [farmModalInitialEditId, setFarmModalInitialEditId] = useState<string | null>(null);
+    const [inlineRenameFarmId, setInlineRenameFarmId] = useState<string | null>(null);
+    const [inlineRenameDraft, setInlineRenameDraft] = useState('');
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isTickerPaused, setIsTickerPaused] = useState(false);
     const [toastMessage, setToastMessage] = useState<{ text: string; tone: 'success' | 'error' } | null>(null);
@@ -581,6 +585,7 @@ function App() {
             }
             if (farmMenuRef.current && !farmMenuRef.current.contains(e.target as Node)) {
                 setIsFarmMenuOpen(false);
+                setInlineRenameFarmId(null);
             }
         };
         document.addEventListener('mousedown', handleClickOutside);
@@ -1350,11 +1355,36 @@ function App() {
         }
     };
 
-    const openFarmModal = (mode: 'list' | 'create' = 'list') => {
+    const openFarmModal = (mode: 'list' | 'create' = 'list', editFarmId: string | null = null) => {
         setIsFarmMenuOpen(false);
         setIsMobileMenuOpen(false);
+        setInlineRenameFarmId(null);
         setFarmModalInitialMode(mode);
+        setFarmModalInitialEditId(editFarmId);
         setIsFarmModalOpen(true);
+    };
+
+    const startInlineRenameFarm = (profile: FarmProfile) => {
+        setInlineRenameFarmId(profile.id);
+        setInlineRenameDraft(profile.name);
+    };
+
+    const cancelInlineRenameFarm = () => {
+        setInlineRenameFarmId(null);
+        setInlineRenameDraft('');
+    };
+
+    const submitInlineRenameFarm = (e: React.FormEvent, profile: FarmProfile) => {
+        e.preventDefault();
+        const trimmed = inlineRenameDraft.trim();
+        if (!trimmed) return;
+        handleUpdateFarm(profile.id, {
+            name: trimmed,
+            region: profile.region,
+            notes: profile.notes,
+        });
+        setInlineRenameFarmId(null);
+        setInlineRenameDraft('');
     };
 
     const startNewConstructor = () => {
@@ -1939,9 +1969,13 @@ function App() {
             <FarmProfilesModal
                 isOpen={isFarmModalOpen}
                 initialMode={farmModalInitialMode}
+                initialEditFarmId={farmModalInitialEditId}
                 profiles={farmProfiles}
                 activeFarmId={activeFarm.id}
-                onClose={() => setIsFarmModalOpen(false)}
+                onClose={() => {
+                    setIsFarmModalOpen(false);
+                    setFarmModalInitialEditId(null);
+                }}
                 onSelectFarm={handleSelectFarm}
                 onCreateFarm={handleCreateFarm}
                 onUpdateFarm={handleUpdateFarm}
@@ -2255,50 +2289,180 @@ function App() {
                                                 {farmProfiles.length}
                                             </span>
                                         </div>
-                                        <div className="max-h-64 overflow-y-auto py-1">
+                                        <div className="max-h-72 overflow-y-auto py-1">
                                             {farmProfiles.map(profile => {
                                                 const isCurrent = profile.id === activeFarm?.id;
+                                                const isPrimary = profile.id === DEFAULT_FARM_ID;
+                                                const isRenamingThis = inlineRenameFarmId === profile.id;
+
+                                                if (isRenamingThis) {
+                                                    return (
+                                                        <form
+                                                            key={profile.id}
+                                                            onSubmit={(e) => submitInlineRenameFarm(e, profile)}
+                                                            className="px-3 py-2 bg-emerald-50/60 dark:bg-emerald-950/40 border-y border-emerald-200 dark:border-emerald-800/70 space-y-2"
+                                                        >
+                                                            <label className="block text-[11px] font-semibold text-emerald-900 dark:text-emerald-200">
+                                                                {isPrimary
+                                                                    ? loc === 'uk'
+                                                                        ? 'Назва основного господарства'
+                                                                        : loc === 'es'
+                                                                          ? 'Nombre de la explotación principal'
+                                                                          : 'Primary farm name'
+                                                                    : loc === 'uk'
+                                                                      ? 'Нова назва господарства'
+                                                                      : loc === 'es'
+                                                                        ? 'Nuevo nombre'
+                                                                        : 'New farm name'}
+                                                            </label>
+                                                            <input
+                                                                type="text"
+                                                                value={inlineRenameDraft}
+                                                                onChange={(e) => setInlineRenameDraft(e.target.value)}
+                                                                onKeyDown={(e) => {
+                                                                    if (e.key === 'Escape') {
+                                                                        e.stopPropagation();
+                                                                        cancelInlineRenameFarm();
+                                                                    }
+                                                                }}
+                                                                placeholder={t('farmNamePlaceholder', language)}
+                                                                autoFocus
+                                                                className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-emerald-300 dark:border-emerald-700 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                                            />
+                                                            <div className="flex items-center justify-end gap-1.5">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={cancelInlineRenameFarm}
+                                                                    className="px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                                                                >
+                                                                    {t('farmCancelButton', language)}
+                                                                </button>
+                                                                <button
+                                                                    type="submit"
+                                                                    disabled={!inlineRenameDraft.trim()}
+                                                                    className="px-2.5 py-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 rounded-md cursor-pointer"
+                                                                >
+                                                                    {t('farmSaveButton', language)}
+                                                                </button>
+                                                            </div>
+                                                        </form>
+                                                    );
+                                                }
+
                                                 return (
-                                                    <button
+                                                    <div
                                                         key={profile.id}
-                                                        type="button"
-                                                        role="menuitem"
-                                                        onClick={() => handleSelectFarm(profile.id)}
-                                                        className={`w-full text-left px-3.5 py-2 text-sm flex items-center justify-between gap-2 transition-colors ${
+                                                        className={`flex items-center justify-between gap-1 px-2 py-0.5 transition-colors ${
                                                             isCurrent
-                                                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 font-semibold'
-                                                                : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70 font-medium'
+                                                                ? 'bg-emerald-50 dark:bg-emerald-950/40'
+                                                                : 'hover:bg-slate-50 dark:hover:bg-slate-800/70'
                                                         }`}
                                                     >
-                                                        <div className="min-w-0">
-                                                            <div className="truncate">{profile.name}</div>
-                                                            {profile.region && (
-                                                                <div className="text-xs text-slate-500 dark:text-slate-400 font-normal truncate">
-                                                                    {profile.region}
+                                                        <button
+                                                            type="button"
+                                                            role="menuitem"
+                                                            onClick={() => handleSelectFarm(profile.id)}
+                                                            className={`flex-1 min-w-0 text-left px-1.5 py-1.5 text-sm flex items-center justify-between gap-2 cursor-pointer ${
+                                                                isCurrent
+                                                                    ? 'text-emerald-800 dark:text-emerald-300 font-semibold'
+                                                                    : 'text-slate-700 dark:text-slate-200 font-medium'
+                                                            }`}
+                                                        >
+                                                            <div className="min-w-0">
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <span className="truncate">{profile.name}</span>
+                                                                    {isPrimary && (
+                                                                        <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                                                                            {loc === 'uk' ? 'Основне' : loc === 'es' ? 'Ppal.' : 'Main'}
+                                                                        </span>
+                                                                    )}
                                                                 </div>
+                                                                {profile.region && (
+                                                                    <div className="text-xs text-slate-500 dark:text-slate-400 font-normal truncate">
+                                                                        {profile.region}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                            {isCurrent && (
+                                                                <svg
+                                                                    xmlns="http://www.w3.org/2000/svg"
+                                                                    className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0"
+                                                                    fill="none"
+                                                                    viewBox="0 0 24 24"
+                                                                    stroke="currentColor"
+                                                                    strokeWidth={2.4}
+                                                                >
+                                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                                                                </svg>
                                                             )}
-                                                        </div>
-                                                        {isCurrent && (
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                startInlineRenameFarm(profile);
+                                                            }}
+                                                            title={
+                                                                loc === 'uk'
+                                                                    ? 'Змінити назву господарства'
+                                                                    : loc === 'es'
+                                                                      ? 'Cambiar nombre'
+                                                                      : 'Rename farm'
+                                                            }
+                                                            aria-label={
+                                                                loc === 'uk'
+                                                                    ? `Змінити назву: ${profile.name}`
+                                                                    : `Rename: ${profile.name}`
+                                                            }
+                                                            className="p-1.5 rounded-md text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-100/60 dark:hover:bg-emerald-900/40 transition-colors shrink-0 cursor-pointer"
+                                                        >
                                                             <svg
                                                                 xmlns="http://www.w3.org/2000/svg"
-                                                                className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0"
+                                                                className="h-3.5 w-3.5"
                                                                 fill="none"
                                                                 viewBox="0 0 24 24"
                                                                 stroke="currentColor"
-                                                                strokeWidth={2.4}
+                                                                strokeWidth={2}
                                                             >
-                                                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                                                                <path
+                                                                    strokeLinecap="round"
+                                                                    strokeLinejoin="round"
+                                                                    d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                                                                />
                                                             </svg>
-                                                        )}
-                                                    </button>
+                                                        </button>
+                                                    </div>
                                                 );
                                             })}
                                         </div>
                                         <div className="border-t border-slate-100 dark:border-slate-800/80 mt-1 pt-1 px-1.5 space-y-0.5">
+                                            {(() => {
+                                                const primaryFarm =
+                                                    farmProfiles.find(p => p.id === DEFAULT_FARM_ID) || farmProfiles[0];
+                                                if (!primaryFarm) return null;
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => startInlineRenameFarm(primaryFarm)}
+                                                        className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors flex items-center gap-2 cursor-pointer"
+                                                    >
+                                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                                            <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                                        </svg>
+                                                        <span>
+                                                            {loc === 'uk'
+                                                                ? 'Назва основного господарства'
+                                                                : loc === 'es'
+                                                                  ? 'Nombre de la explotación principal'
+                                                                  : 'Rename Primary Farm'}
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })()}
                                             <button
                                                 type="button"
                                                 onClick={() => openFarmModal('create')}
-                                                className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 transition-colors flex items-center gap-2"
+                                                className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 transition-colors flex items-center gap-2 cursor-pointer"
                                             >
                                                 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                                                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
@@ -2308,7 +2472,7 @@ function App() {
                                             <button
                                                 type="button"
                                                 onClick={() => openFarmModal('list')}
-                                                className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors flex items-center gap-2"
+                                                className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors flex items-center gap-2 cursor-pointer"
                                             >
                                                 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                                                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
@@ -2434,16 +2598,30 @@ function App() {
                                 <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                                     {t('farmLabel', language)}
                                 </span>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setIsMobileMenuOpen(false);
-                                        openFarmModal('list');
-                                    }}
-                                    className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
-                                >
-                                    {t('farmManageButton', language)}
-                                </button>
+                                <div className="flex items-center gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setIsMobileMenuOpen(false);
+                                            const primaryFarm =
+                                                farmProfiles.find(p => p.id === DEFAULT_FARM_ID) || activeFarm;
+                                            openFarmModal('list', primaryFarm?.id || null);
+                                        }}
+                                        className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:underline"
+                                    >
+                                        {loc === 'uk' ? 'Змінити назву' : loc === 'es' ? 'Renombrar' : 'Rename'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setIsMobileMenuOpen(false);
+                                            openFarmModal('list');
+                                        }}
+                                        className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
+                                    >
+                                        {t('farmManageButton', language)}
+                                    </button>
+                                </div>
                             </div>
                             <select
                                 aria-label={t('farmLabel', language)}
