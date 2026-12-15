@@ -1,6 +1,12 @@
 /// <reference types="vite/client" />
 import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  getAuth,
+  GoogleAuthProvider,
+  setPersistence,
+  type Auth,
+} from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/firestore';
 
 interface FirebaseAppletConfig {
@@ -70,6 +76,9 @@ if (IS_FIREBASE_CONFIGURED) {
         ? getFirestore(appInstance, firebaseConfig.firestoreDatabaseId)
         : getFirestore(appInstance);
     authInstance = getAuth(appInstance);
+    void setPersistence(authInstance, browserLocalPersistence).catch(() => {
+      // Keep Firebase default persistence if browser storage is restricted
+    });
   } catch (err) {
     initError = err instanceof Error ? err.message : String(err);
     console.error('Firebase initialization failed (app will continue in local mode):', initError);
@@ -86,6 +95,24 @@ export const auth: Auth | null = authInstance;
 export const IS_FIREBASE_READY = Boolean(dbInstance && authInstance);
 export const FIREBASE_INIT_ERROR: string | null = initError;
 export const googleProvider = new GoogleAuthProvider();
+
+export function createGoogleAuthProvider(options?: {
+  loginHint?: string;
+  selectAccount?: boolean;
+}): GoogleAuthProvider {
+  const provider = new GoogleAuthProvider();
+  const params: Record<string, string> = {};
+  if (options?.selectAccount) {
+    params.prompt = 'select_account';
+  } else if (options?.loginHint) {
+    params.login_hint = options.loginHint;
+  }
+  if (Object.keys(params).length > 0) {
+    provider.setCustomParameters(params);
+  }
+  return provider;
+}
+
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 export const FIRESTORE_DATABASE_ID = firebaseConfig.firestoreDatabaseId || '(default)';
 

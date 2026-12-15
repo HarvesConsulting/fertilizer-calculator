@@ -22,9 +22,23 @@ import {
 import { Step2CropYield } from './components/Step2CropYield';
 import { Step4Results } from './components/Step4Results';
 import { LiveNutrientTrackerBar } from './components/LiveNutrientTrackerBar';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { auth, googleProvider } from './firebase';
+import {
+    browserLocalPersistence,
+    onAuthStateChanged,
+    setPersistence,
+    signInWithPopup,
+    signOut,
+    type User,
+} from 'firebase/auth';
+import { auth, createGoogleAuthProvider } from './firebase';
 import { CloudSyncButton } from './components/CloudSyncButton';
+import { GoogleAuthGate, type SavedGoogleProfileHint } from './components/GoogleAuthGate';
+import { AdminVisitorCounter } from './components/AdminVisitorCounter';
+import {
+    clearSessionVisitorFlag,
+    isGoogleAuthenticatedUser,
+    recordUniqueUserVisit,
+} from './utils/visitorAnalytics';
 import {
     clearCloudSyncCache,
     CLOUD_SYNC_EVENT,
@@ -344,7 +358,35 @@ function App() {
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
 
+    // Firebase Auth & Cloud Sync state
+    const [authReady, setAuthReady] = useState(false);
+    const [cloudUser, setCloudUser] = useState<User | null>(null);
+    const [isCloudSyncing, setIsCloudSyncing] = useState(false);
+    const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+    const [cloudSyncSummary, setCloudSyncSummary] = useState<SyncSummary | null>(null);
+    const [cloudInitialSyncDone, setCloudInitialSyncDone] = useState(false);
+    const [visitorRefreshSignal, setVisitorRefreshSignal] = useState(0);
+    const [savedGoogleProfile, setSavedGoogleProfile] = useState<SavedGoogleProfileHint | null>(() => {
+        try {
+            const raw = localStorage.getItem('agro-calc-last-google-profile');
+            if (!raw) return null;
+            const parsed = JSON.parse(raw) as Partial<SavedGoogleProfileHint>;
+            if (typeof parsed.email === 'string' && parsed.email.includes('@')) {
+                return {
+                    email: parsed.email,
+                    displayName: typeof parsed.displayName === 'string' ? parsed.displayName : undefined,
+                    photoURL: typeof parsed.photoURL === 'string' ? parsed.photoURL : undefined,
+                };
+            }
+        } catch {
+            // ignore storage errors
+        }
+        return null;
+    });
+    const syncedUidRef = useRef<string | null>(null);
+
     useEffect(() => {
+        if (!authReady || !cloudUser) return;
         try {
             if (localStorage.getItem(ONBOARDING_STORAGE_KEY) !== '1') {
                 const timer = window.setTimeout(() => {
@@ -355,16 +397,7 @@ function App() {
         } catch {
             // ignore storage errors
         }
-    }, []);
-
-    // Firebase Auth & Cloud Sync state
-    const [authReady, setAuthReady] = useState(false);
-    const [cloudUser, setCloudUser] = useState<User | null>(null);
-    const [isCloudSyncing, setIsCloudSyncing] = useState(false);
-    const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
-    const [cloudSyncSummary, setCloudSyncSummary] = useState<SyncSummary | null>(null);
-    const [cloudInitialSyncDone, setCloudInitialSyncDone] = useState(false);
-    const syncedUidRef = useRef<string | null>(null);
+    }, [authReady, cloudUser]);
 
     // Auto-save state & refs for immediate constructor persistence
     const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
@@ -496,17 +529,40 @@ function App() {
 
     useEffect(() => {
         if (!auth) {
+            setCloudSyncError('firebase/not-configured');
             setAuthReady(true);
             return;
         }
         const unsub = onAuthStateChanged(auth, (user) => {
+            if (user && !isGoogleAuthenticatedUser(user)) {
+                void signOut(auth);
+                setCloudUser(null);
+                setIsCloudSyncing(false);
+                setAuthReady(true);
+                return;
+            }
             setCloudUser(user);
             setAuthReady(true);
+            if (user && user.email) {
+                const hint: SavedGoogleProfileHint = {
+                    email: user.email,
+                    displayName: user.displayName || undefined,
+                    photoURL: user.photoURL || undefined,
+                };
+                setSavedGoogleProfile(hint);
+                try {
+                    localStorage.setItem('agro-calc-last-google-profile', JSON.stringify(hint));
+                } catch {
+                    // ignore storage errors
+                }
+            }
             if (!user) {
                 syncedUidRef.current = null;
                 setCloudInitialSyncDone(false);
                 setCloudSyncSummary(null);
+                setIsCloudSyncing(false);
                 clearCloudSyncCache();
+                clearSessionVisitorFlag();
             }
         });
         return unsub;
@@ -516,6 +572,15 @@ function App() {
         if (!authReady || !cloudUser?.uid) return;
         if (syncedUidRef.current === cloudUser.uid) return;
         syncedUidRef.current = cloudUser.uid;
+        void recordUniqueUserVisit(cloudUser)
+            .then((recorded) => {
+                if (recorded) {
+                    setVisitorRefreshSignal((prev) => prev + 1);
+                }
+            })
+            .catch((err) => {
+                console.error('Visitor tracking error:', err);
+            });
         void runCloudSync(cloudUser.uid, false);
     }, [authReady, cloudUser?.uid]);
 
@@ -528,7 +593,7 @@ function App() {
         return unsubscribe;
     }, [authReady, cloudUser?.uid, activeFarmId, cloudInitialSyncDone]);
 
-    const handleCloudSignIn = async () => {
+    const handleCloudSignIn = async (options?: { loginHint?: string; selectAccount?: boolean }) => {
         if (!auth) {
             setCloudSyncError('firebase/not-configured');
             return;
@@ -536,7 +601,9 @@ function App() {
         setCloudSyncError(null);
         setIsCloudSyncing(true);
         try {
-            await signInWithPopup(auth, googleProvider);
+            await setPersistence(auth, browserLocalPersistence).catch(() => {});
+            const provider = createGoogleAuthProvider(options);
+            await signInWithPopup(auth, provider);
         } catch (err: any) {
             const code = String(err?.code || '');
             if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
@@ -559,9 +626,10 @@ function App() {
     const handleCloudSignOut = async () => {
         if (!auth) return;
         try {
+            clearSessionVisitorFlag();
             await signOut(auth);
             setCloudSyncError(null);
-            showToast(loc === 'uk' ? 'Вихід із хмарної синхронізації виконано.' : 'Signed out of cloud sync.', 'success');
+            showToast(loc === 'uk' ? 'Ви вийшли з облікового запису Google.' : 'Signed out of Google account.', 'success');
         } catch {
             // ignore signout error
         }
@@ -1945,6 +2013,24 @@ function App() {
         { id: 'reference', label: t('reference', language) },
     ];
 
+    if (!authReady || !cloudUser) {
+        return (
+            <GoogleAuthGate
+                brandTitle={brandTitle}
+                customLogoUrl={customLogoUrl}
+                isLoading={!authReady}
+                isSigningIn={isCloudSyncing}
+                authError={cloudSyncError}
+                savedProfile={savedGoogleProfile}
+                onSignIn={handleCloudSignIn}
+                language={language}
+                onChangeLanguage={setLanguage}
+                theme={theme}
+                onToggleTheme={toggleTheme}
+            />
+        );
+    }
+
     return (
         <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans flex flex-col transition-colors duration-150">
             {isSaveModalOpen && (
@@ -2124,6 +2210,12 @@ function App() {
                             <span className="hidden sm:inline text-slate-400">·</span>
                             <span className="text-emerald-700 dark:text-emerald-400 font-bold tabular-nums">{reports.length}</span>
                         </button>
+
+                        <AdminVisitorCounter
+                            user={cloudUser}
+                            lang={language}
+                            refreshSignal={visitorRefreshSignal}
+                        />
 
                         <CloudSyncButton
                             user={cloudUser}

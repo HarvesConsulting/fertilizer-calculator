@@ -6,7 +6,9 @@
 3. **Immutable Ownership & Timestamps**: `ownerId`, `id`, `farmId`, and `createdAt` can never be mutated after document creation. `createdAt == request.time` on create; `updatedAt == request.time` on create and update.
 4. **Immutable Ledger Entries**: Stock movement logs (`/movements/{movementId}`) are append-only (or deleted on farm cleanup) and cannot be updated after creation.
 5. **Bounded Payload & Key Integrity**: Every write enforces strict `hasAll` + `hasOnly` key allowlists, string `.size()` bounds, array `.size()` caps, regex ID validation (`^[a-zA-Z0-9_\-]+$`), and valid enum values.
-6. **Zero Blanket Reads**: No collection allows blanket `isSignedIn()` reads or client-delegated list queries; every `allow list` verifies `isOwner(userId) && resource.data.ownerId == request.auth.uid`.
+6. **Zero Blanket Reads**: No collection allows blanket `isSignedIn()` reads or client-delegated list queries; every `allow list` verifies `isOwner(userId) && resource.data.ownerId == request.auth.uid`, except `/visitors` and `/admins` which allow `list` exclusively for verified administrators (`isAdmin()`).
+7. **Admin-Only Unique Visitor Analytics & PII Isolation**: `/visitors/{userId}` stores one unique document per authenticated Google user (`uid`, `email`, `displayName`, `photoURL`, `firstVisitAt`, `lastVisitAt`, `visitCount`). Non-admin users may only `get`, `create` (`visitCount == 1`, `firstVisitAt == request.time`), and `update` (`visitCount == existing().visitCount + 1`, `firstVisitAt` immutable, `lastVisitAt == request.time`) their own document where `email == request.auth.token.email`. Only verified administrators (`isAdmin()`, requiring `email_verified == true` for bootstrapped admin or server-managed `/admins/{uid}`) may `list`/count all visitors or `get` other visitors' documents.
+8. **Zero Client Privilege Escalation**: `/admins/{adminId}` denies all client writes (`create`, `update`, `delete`).
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. **Cross-Tenant Read**: User B attempts `get` on `/users/userA/prices/price-1`. Expected: `PERMISSION_DENIED`.
@@ -22,3 +24,7 @@
 11. **Value Poisoning on Update**: User A updates `/users/userA/prices/price-1` setting `currentPricePerTon: -500` or `currency: "BTC"`. Expected: `PERMISSION_DENIED`.
 12. **Immutable Ledger Mutation**: User A attempts to `update` an existing `/users/userA/farms/default/movements/mov-1`. Expected: `PERMISSION_DENIED`.
 13. **Cross-Tenant & Oversized Soil Analysis Injection**: User B attempts to list `/users/userA/farms/default/soilAnalyses` or User A creates a `soilAnalyses` document with `fieldName` > 120 chars or ghost keys. Expected: `PERMISSION_DENIED`.
+14. **Non-Admin Visitor List / Count Snooping**: Regular User B attempts `list` or `count()` on `/visitors` or `get` on `/visitors/userA`. Expected: `PERMISSION_DENIED`.
+15. **Unverified Admin Email Spoof**: Attacker signs in with `email: "lashyn.aleksandr@gmail.com"` and `email_verified: false` and attempts `list` on `/visitors`. Expected: `PERMISSION_DENIED`.
+16. **Admin Self-Escalation**: Regular User A attempts `create` on `/admins/userA`. Expected: `PERMISSION_DENIED`.
+17. **Visitor Email / Counter Tampering**: User A attempts to create `/visitors/userA` with `visitCount: 999` or another user's email, or update `firstVisitAt` / jump `visitCount` by more than +1. Expected: `PERMISSION_DENIED`.

@@ -678,9 +678,90 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AdminDoc": {
+      "title": "AdminDoc",
+      "description": "Server-managed administrator role document granting read-only access to unique visitor analytics.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "createdAt"
+      ]
+    },
+    "VisitorDoc": {
+      "title": "VisitorDoc",
+      "description": "Unique authenticated visitor record keyed by Google user UID for admin-only unique visitor analytics.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "firstVisitAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastVisitAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "visitCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "firstVisitAt",
+        "lastVisitAt",
+        "visitCount"
+      ]
     }
   },
   "firestore": {
+    "/admins/{adminId}": {
+      "schema": {
+        "$ref": "#/entities/AdminDoc"
+      },
+      "description": "Server-managed administrator registry (client writes strictly denied)."
+    },
+    "/visitors/{userId}": {
+      "schema": {
+        "$ref": "#/entities/VisitorDoc"
+      },
+      "description": "Unique authenticated users who visited the calculator (1 document per uid; readable in aggregate only by admins)."
+    },
     "/users/{userId}/meta/{metaId}": {
       "schema": {
         "$ref": "#/entities/WorkspaceMeta"
