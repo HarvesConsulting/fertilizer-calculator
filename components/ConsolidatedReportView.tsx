@@ -12,6 +12,7 @@ import {
   savePriceOverridesToDatabase,
   type PriceOverrideEntry,
 } from '../utils/consolidatedReport';
+import { exportConsolidatedPdf } from '../utils/consolidatedPdfExport';
 
 interface ConsolidatedReportViewProps {
   reports: SavedReport[];
@@ -138,43 +139,17 @@ export const ConsolidatedReportView: React.FC<ConsolidatedReportViewProps> = ({
   };
 
   const handleDownloadPdf = async () => {
-    const element = documentRef.current;
-    const html2pdf = (window as any).html2pdf;
-    if (!element || !html2pdf) {
-      window.print();
-      return;
-    }
+    if (selectedReports.length === 0) return;
     setIsExportingPdf(true);
     const dateSlug = new Date().toISOString().slice(0, 10);
     const filename = `HarvestConsulting_Zvedenyi_Zvit_${dateSlug}.pdf`;
     try {
-      const worker = html2pdf()
-        .set({
-          margin: [8, 8, 12, 8],
-          filename,
-          image: { type: 'jpeg', quality: 0.96 },
-          html2canvas: { scale: 2, useCORS: true, logging: false },
-          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-          pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.pdf-avoid-break'] },
-        })
-        .from(element)
-        .toPdf();
-
-      await worker.get('pdf').then((pdf: any) => {
-        const totalPages = pdf.internal.getNumberOfPages();
-        const pageWidth = pdf.internal.pageSize.getWidth();
-        const pageHeight = pdf.internal.pageSize.getHeight();
-        for (let i = 1; i <= totalPages; i += 1) {
-          pdf.setPage(i);
-          pdf.setFontSize(8.5);
-          pdf.setTextColor(120, 130, 145);
-          pdf.text(`${i} / ${totalPages}`, pageWidth - 18, pageHeight - 5, {
-            align: 'right',
-          });
-        }
+      await exportConsolidatedPdf(docData, lang, {
+        deductStock,
+        showCoveredByStock,
+        farmName,
+        filename,
       });
-
-      await worker.save();
     } catch (err) {
       console.error('Consolidated PDF export failed, falling back to print', err);
       window.print();

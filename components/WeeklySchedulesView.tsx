@@ -655,14 +655,29 @@ export const WeeklySchedulesView: React.FC<WeeklySchedulesViewProps> = ({
     }
     setIsExportingPdf(true);
     try {
+      const rect = element.getBoundingClientRect();
+      const rawHeight = Math.max(element.scrollHeight || 0, rect.height || 0, 1);
+      // Prevent exceeding browser canvas height limits (causes blank PDFs on long schedules)
+      const safeScale = rawHeight > 7000 ? 1 : rawHeight > 4000 ? 1.5 : 2;
       await html2pdf()
         .set({
           margin: [10, 10, 10, 10],
           filename,
           image: { type: 'jpeg', quality: 0.96 },
-          html2canvas: { scale: 2, useCORS: true, logging: false },
+          html2canvas: {
+            scale: safeScale,
+            useCORS: true,
+            logging: false,
+            scrollX: 0,
+            scrollY: 0,
+            backgroundColor: '#ffffff',
+            onclone: (clonedDoc: Document) => {
+              clonedDoc.documentElement.classList.remove('dark');
+              clonedDoc.body.style.backgroundColor = '#ffffff';
+            },
+          },
           jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-          pagebreak: { mode: ['avoid-all', 'css', 'legacy'] },
+          pagebreak: { mode: ['css', 'legacy'] },
         })
         .from(element)
         .save();
